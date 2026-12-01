@@ -44,6 +44,11 @@ export interface SlotLayerConstants {
 
   carryEnabled: boolean;
   carryWiReversionPct: number;
+  carryType: "cost" | "wi_given_up";
+  /** Cost carry: the seller's WI (retained acres / unit acres x % unitized) and the part of it whose D&C we pay. */
+  sellerWorkingInterest: number;
+  sellerCarryWorkingInterest: number;
+  sellerCarryNetWells: number;
   preCarryWorkingInterest: number;
   postCarryWorkingInterest: number;
   preCarryEffectiveNri: number;
@@ -80,6 +85,8 @@ export interface SlotMonth {
   slotPromoteOcf: number;
   slotBaseCapex: number;
   slotDaleCarryCapex: number;
+  /** Cost carry: the seller's D&C we pay, on top of our own share (zero otherwise). */
+  slotSellerCarryCapex: number;
   slotCapex: number;
   slotPudCashFlow: number;
   slotAssetPurchase: number; // set by the calendar module (effective month)
@@ -106,7 +113,14 @@ export function applyOwnershipLayers(
 
   const carryEnabled = slot.carryEnabled;
   const carryPct = clip01(carryEnabled ? slot.carryWiReversionPct : 0.0);
-  const postCarryFactor = 1.0 - carryPct;
+  // Two carry structures. "wi_given_up" (the original): our WI drops by carryPct from first production.
+  // "cost": our WI is untouched; we also pay carryPct of the seller's D&C share (its WI from its retained acres).
+  const costCarry = carryEnabled && slot.carryType === "cost";
+  const wiGivenUpPct = costCarry ? 0.0 : carryPct;
+  const postCarryFactor = 1.0 - wiGivenUpPct;
+  const sellerWi = costCarry && ownership.unitAcresFinal > 0 ? (slot.sellerNetAcres / ownership.unitAcresFinal) * slot.pctUnitized : 0.0;
+  const sellerCarryWi = sellerWi * (costCarry ? carryPct : 0.0);
+  const sellerCarryNetWells = sellerCarryWi * grossWells;
 
   const daleInitialPct = clip01(settings.daleInitialInterestPct);
   const daleInitialWi = slot.dalePromote ? baseWi * daleInitialPct : 0.0;
@@ -116,7 +130,7 @@ export function applyOwnershipLayers(
   const daleFirstWellCarryWells =
     slot.dalePromote && slot.daleFirstWellCarry ? Math.min(1.0, Math.max(0.0, grossWells)) : 0.0;
   const daleCarryDncNetWells = daleInitialWi * daleFirstWellCarryWells;
-  const fundedDncNetWells = grNetWells + daleCarryDncNetWells;
+  const fundedDncNetWells = grNetWells + daleCarryDncNetWells + sellerCarryNetWells;
 
   const constants: SlotLayerConstants = {
     slotId: slot.slotId, tcName: slot.tcName, grossWells,
@@ -127,14 +141,15 @@ export function applyOwnershipLayers(
     daleFirstWellCarry: slot.daleFirstWellCarry, daleInitialInterestPct: daleInitialPct,
     daleInitialWorkingInterest: daleInitialWi, grPartiesWorkingInterest: grWi, grPartiesNetWells: grNetWells,
     daleFirstWellCarryWells, daleCarryDncNetWells, fundedDncNetWells,
-    carryEnabled, carryWiReversionPct: carryPct,
+    carryEnabled, carryWiReversionPct: carryPct, carryType: costCarry ? "cost" : "wi_given_up",
+    sellerWorkingInterest: sellerWi, sellerCarryWorkingInterest: sellerCarryWi, sellerCarryNetWells,
     preCarryWorkingInterest: grWi, postCarryWorkingInterest: grWi * postCarryFactor,
     preCarryEffectiveNri: grWi * leaseNri, postCarryEffectiveNri: grWi * postCarryFactor * leaseNri,
     preCarryNetWells: grNetWells, postCarryNetWells: grNetWells * postCarryFactor,
   };
 
   const rows: SlotMonth[] = well.rows.map((w) => {
-    const active = carryEnabled && w.period > 0;
+    const active = carryEnabled && !costCarry && w.period > 0;
     const ownershipFactor = active ? postCarryFactor : 1.0;
     const effWi = grWi * ownershipFactor;
     const effNw = grNetWells * ownershipFactor;
@@ -148,7 +163,8 @@ export function applyOwnershipLayers(
     const slotOperatingProfit = slotTotalRevenue + slotLoe + slotTax;
     const slotBaseCapex = w.capex * grNetWells;
     const slotDaleCarryCapex = w.capex * daleCarryDncNetWells;
-    const slotCapex = slotBaseCapex + slotDaleCarryCapex;
+    const slotSellerCarryCapex = w.capex * sellerCarryNetWells;
+    const slotCapex = slotBaseCapex + slotDaleCarryCapex + slotSellerCarryCapex;
     const slotPudCashFlow = slotOperatingProfit + slotCapex;
 
     return {
@@ -164,7 +180,7 @@ export function applyOwnershipLayers(
       slotNetBoe: (w.equityOilProduction + w.equityNglProduction + w.equityGasProduction / 6.0) * effNw,
       slotOilRevenue, slotGasRevenue, slotNglRevenue, slotTotalRevenue, slotLoe, slotTax, slotOperatingProfit,
       slotPromoteOcf: w.operatingCf * grNetWells,
-      slotBaseCapex, slotDaleCarryCapex, slotCapex, slotPudCashFlow,
+      slotBaseCapex, slotDaleCarryCapex, slotSellerCarryCapex, slotCapex, slotPudCashFlow,
       slotAssetPurchase: 0.0,
       slotTotalCashFlow: slotPudCashFlow + 0.0 + 0.0,
     };

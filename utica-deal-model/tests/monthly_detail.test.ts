@@ -28,8 +28,9 @@ const runCase = (c: string) => {
 // ---- C07: three units, pooled Dale group, promote on ----
 const a = runCase("C07");
 check("header: unit identity, interests each month, clear Dale payout names, no 'theoretical'",
-  ["Unit", "Slot", "Month", "WI Before Dale (decimal)", "Our WI (decimal)", "Lease NRI 8/8ths (decimal)", "Our NRI = Our WI x Lease NRI (decimal)", "Carry in Effect (WI given up)", "Dale Back-in Active", "Net NGL (bbl)", "Cumulative Net Cash Flow ($)", "Dale Payout: Cumulative Investment ($)", "Dale Payout: Multiple (Distributions / Investment)"].every((h) => a.head.includes(h))
+  ["Unit", "Slot", "Month", "WI Before Dale (decimal)", "Our WI (decimal)", "Lease NRI 8/8ths (decimal)", "Our NRI = Our WI x Lease NRI (decimal)", "Carry Type", "Carry in Effect (WI given up)", "Our Average D&C Share incl. Carries (decimal)", "D&C Seller Carry Paid by Us ($)", "Dale Back-in Active", "Net NGL (bbl)", "Cumulative Net Cash Flow ($)", "Dale Payout: Cumulative Investment ($)", "Dale Payout: Multiple (Distributions / Investment)"].every((h) => a.head.includes(h))
     && !a.head.some((h) => /theoretical/i.test(h)), `${a.head.length} columns`);
+check("every row, unit and deal total, has one value per column", a.body.every((row) => row.length === a.head.length));
 const units = a.body.map((row) => row[a.col("Unit")]);
 const order = [...new Set(units)];
 check("one contiguous block per unit, then the deal total last", order.join("|") === [...a.r.slots.map((s) => s.prepared.daleUnitId), "Deal Total"].join("|") && order.every((u) => { const idx = units.map((x, i) => (x === u ? i : -1)).filter((i) => i >= 0); return idx[idx.length - 1] - idx[0] + 1 === idx.length; }), order.join(" | "));
@@ -65,6 +66,7 @@ const pct = carried.carryWiReversionPct / 100;   // entered as a whole percent (
 check("a carried unit: the carry is not in effect in the spud month, in effect from production month 1",
   spud[b.col("Carry in Effect (WI given up)")] === "No" && prod1[b.col("Carry in Effect (WI given up)")] === "Yes", `${spud[b.col("Month")]} / ${prod1[b.col("Month")]}`);
 check("its WI steps down by the carry % when production starts", near(Number(prod1[b.col("Our WI (decimal)")]), Number(spud[b.col("Our WI (decimal)")]) * (1 - pct)), `${spud[b.col("Our WI (decimal)")]} -> ${prod1[b.col("Our WI (decimal)")]} at ${pct}`);
+check("the carried unit is labelled WI given up, with no seller carry D&C", cRows.every((row) => row[b.col("Carry Type")] === "WI given up" && Number(row[b.col("D&C Seller Carry Paid by Us ($)")]) === 0));
 const uncarried = b.body.filter((row) => row[b.col("Unit")] === b.slots.find((s) => !s.carryEnabled)!.daleUnitId);
 check("the uncarried unit never shows a carry in effect", uncarried.every((row) => row[b.col("Carry in Effect (WI given up)")] === "No"));
 

@@ -57,7 +57,7 @@ export function defaultSlot(slotId: number, spud: string): SlotInput {
     drillingSpudMonth: spud, flowbackDelay: 4, netRevenueInterest: 0.80, lateralLength: 15000, dcCosts: 750.0, tcRisk: 1.00,
     bidPerAcre: 8000.0, oilDiff: -10.00, gasDiff: -2.75, oilOpexBbl: 1.78, gasOpexMcf: 0.25, nglOpex: 2.50, fixedLoe: 3534.0, nglYield: 4.2,
     dalePromote: false, daleUnitId: `UNIT-${slotId}`, dalePayoutGroup: `UNIT-${slotId}`, daleFirstWellCarry: false,
-    carryEnabled: false, carryWiReversionPct: 0.0,
+    carryEnabled: false, carryWiReversionPct: 0.0, carryType: "cost", sellerNetAcres: 0.0,
   };
 }
 

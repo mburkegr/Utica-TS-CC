@@ -21,6 +21,8 @@ export function prepareRun(inputs: ModelInputs, ui: Pick<UiState, "includeSlot">
   for (const s of slots) if (s.dalePromote && s.daleFirstWellCarry) perUnit.set(s.daleUnitId, (perUnit.get(s.daleUnitId) ?? 0) + 1);
   const dup = [...perUnit.entries()].filter(([, n]) => n > 1).map(([u]) => u);
   if (dup.length) errors.push(`More than one first-well carry is flagged for Dale unit(s): ${dup.join(", ")}.`);
+  const noSeller = slots.filter((s) => s.carryEnabled && s.carryType === "cost" && !(Number(s.sellerNetAcres) > 0));
+  if (noSeller.length) errors.push(`A cost carry needs the seller's retained net acres (the share whose D&C we carry) on slot(s): ${noSeller.map((s) => s.slotId).join(", ")}.`);
   for (const s of slots) if (!Number.isInteger(s.flowbackDelay) || s.flowbackDelay < 0) errors.push(`Slot ${s.slotId}: flowback delay must be a whole number of months (0 allowed).`);
   const promoteEnabled = slots.some((s) => s.dalePromote);
   const deal: DealInputs = { ...inputs.deal, baseOilPrice: inputs.deal.oilPrice, baseGasPrice: inputs.deal.gasPrice, promoteEnabled,

@@ -152,3 +152,34 @@ the golden fixtures were generated from:
 test does. The app's "Load validation case C11" button was removed at the same time: its curves are not in
 the live library, and validation lives in this suite.
 
+
+## 10. Cost carry: an owner-approved second carry structure (added 2026-12-01)
+
+The owner approved adding a cost carry beside the original carry, with the
+original kept and clearly labelled. Each slot now has a carry type:
+
+- **WI given up (earning / farmout)**, the original and the Python reference's
+  method. D&C is paid at our full post-Dale WI; from production month 1 our WI
+  is reduced by the carry %. This is unchanged, and a slot with no carry type
+  (saved drafts, every Python fixture) uses it, so C05, C06 and C12 still
+  reconcile exactly with no new divergence.
+- **Cost carry** (new; the default for new slots). Our WI stays at net acres /
+  unit acres x % unitized for the life of the deal, so revenue, LOE and taxes
+  are unchanged. We also pay the carry % of the seller's D&C share, where the
+  seller's WI is its retained net acres / unit acres x % unitized. That D&C is a
+  separate line (`slotSellerCarryCapex`, "D&C Seller Carry Paid by Us" in the
+  monthly CSV) and is not scaled by the Dale back-in.
+
+Terms are the standard ones only: a straight, non-recoupable carry on D&C for
+every well in the slot, with no cap. Dale is untouched: its initial interest,
+first-well carry and back-in work as before.
+
+Worked check (`tests/carry_cost.test.ts`, the owner's example): 640-acre unit,
+we buy 80 of the seller's 160 net acres. Our WI is 12.5%, the seller keeps
+12.5%. A 100% carry gives a 25% D&C share (D&C dollars 2.0x uncarried); a 50%
+carry gives 18.75% (1.5x). Revenue, LOE, taxes and net volumes match the
+uncarried run exactly.
+
+The deal-level carry override (used by the Carry vs. D&C sensitivity) keeps
+each slot's carry type; on a cost-carry slot it moves the result only when
+seller net acres are entered.

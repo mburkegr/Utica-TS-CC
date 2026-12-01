@@ -4,11 +4,12 @@ import { NumberField, MonthField } from "./fields";
 import { columnTabKeyDown } from "./columnTab";
 
 export type SlotColumn =
-  | { key: keyof SlotInput; label: string; kind: "number"; step?: number; min?: number; max?: number; decimals?: number; prefix?: string; suffix?: string; help?: string; readOnly?: boolean }
+  | { key: keyof SlotInput; label: string; kind: "number"; step?: number; min?: number; max?: number; decimals?: number; prefix?: string; suffix?: string; help?: string; readOnly?: boolean; fallback?: number }
   | { key: keyof SlotInput; label: string; kind: "text"; help?: string; readOnly?: boolean }
   | { key: keyof SlotInput; label: string; kind: "month"; help?: string }
   | { key: keyof SlotInput; label: string; kind: "bool"; help?: string }
-  | { key: keyof SlotInput; label: string; kind: "select"; options: { value: string; label: string }[]; help?: string; readOnly?: boolean };
+  | { key: keyof SlotInput; label: string; kind: "select"; options: { value: string; label: string }[]; help?: string; readOnly?: boolean;
+      /** The empty first option ("Choose TC" by default); null for none. */ placeholder?: string | null; /** Shown when the slot has no value (an optional field). */ fallback?: string };
 
 export interface SlotTableProps {
   slots: SlotInput[];
@@ -61,7 +62,7 @@ function renderCell(s: SlotInput, c: SlotColumn, onChange: SlotTableProps["onCha
   switch (c.kind) {
     case "number":
       if (c.readOnly) return <span className="ro">{c.prefix ?? ""}{Number(v).toLocaleString("en-US", { maximumFractionDigits: c.decimals ?? 2 })}{c.suffix ?? ""}</span>;
-      return <NumberField value={Number(v)} step={c.step} min={c.min} max={c.max} decimals={c.decimals} prefix={c.prefix} suffix={c.suffix} onChange={(x) => onChange(s.slotId, { [c.key]: x } as Partial<SlotInput>)} />;
+      return <NumberField value={Number(v ?? c.fallback ?? 0)} step={c.step} min={c.min} max={c.max} decimals={c.decimals} prefix={c.prefix} suffix={c.suffix} onChange={(x) => onChange(s.slotId, { [c.key]: x } as Partial<SlotInput>)} />;
     case "text":
       if (c.readOnly) return <span className="ro">{String(v)}</span>;
       return <input type="text" value={String(v)} onChange={(e) => onChange(s.slotId, { [c.key]: e.target.value } as Partial<SlotInput>)} />;
@@ -72,8 +73,8 @@ function renderCell(s: SlotInput, c: SlotColumn, onChange: SlotTableProps["onCha
     case "select":
       if (c.readOnly) return <span className="ro">{String(v) || "-"}</span>;
       return (
-        <select value={String(v)} onChange={(e) => onChange(s.slotId, { [c.key]: e.target.value } as Partial<SlotInput>)}>
-          <option value="">Choose TC</option>
+        <select value={String(v ?? c.fallback ?? "")} onChange={(e) => onChange(s.slotId, { [c.key]: e.target.value } as Partial<SlotInput>)}>
+          {c.placeholder !== null && <option value="">{c.placeholder ?? "Choose TC"}</option>}
           {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       );

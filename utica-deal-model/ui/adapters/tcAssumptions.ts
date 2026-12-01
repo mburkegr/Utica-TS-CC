@@ -8,6 +8,13 @@ import { monthToIso, EUR_LABELS } from "../../engine/index";
 import type { TcAssumptionRow } from "../format/csv";
 import { fmtNumber, fmtPct, fmtMultiple, fmtMonth } from "../format/format";
 
+/** "Cost carry 50% of seller (80 ac)", "WI given up 20%" or "None"; the percent is the prepared fraction. */
+function carryLabel(p: DealResult["slots"][number]["prepared"]): string {
+  if (!p.carryEnabled || p.carryWiReversionPct <= 0) return "None";
+  const pc = fmtPct(Math.min(1, p.carryWiReversionPct), 0);
+  return p.carryType === "cost" ? `Cost carry ${pc} of seller (${fmtNumber(p.sellerNetAcres, 1, "", "", false)} ac)` : `WI given up ${pc}`;
+}
+
 export function buildTcAssumptions(r: DealResult, eur: SlotEur[], perSlot: Record<number, FullCycleSummary | null> | null): { heads: { id: number; unit: string }[]; rows: TcAssumptionRow[] } {
   type V = string | number | null;
   const money = (d: number) => (x: V) => fmtNumber(x as number | null, d, "$", "", false);
@@ -23,6 +30,7 @@ export function buildTcAssumptions(r: DealResult, eur: SlotEur[], perSlot: Recor
     { label: "Spud Month", values: r.slots.map((s) => monthToIso(s.prepared.spudMonth)), show: (v) => fmtMonth(String(v)) },
     { label: "Flowback Delay (months)", values: r.slots.map((s) => s.prepared.flowbackDelay), show: num(0) },
     { label: "Lateral Length (ft)", values: r.slots.map((s) => s.prepared.lateralLength), show: num(0) },
+    { label: "Carry", values: r.slots.map((s) => carryLabel(s.prepared)), show: (v) => String(v) },
     { label: "Dale Promote", values: r.slots.map((s) => (s.prepared.dalePromote ? "Yes" : "No")), show: (v) => String(v) },
     { group: "Production" },
     { label: "TC Risk", values: r.slots.map((s) => s.prepared.tcRisk), show: pct(0) },

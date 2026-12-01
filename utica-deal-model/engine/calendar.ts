@@ -57,7 +57,7 @@ export interface AlignedSlotMonth {
   slotNetOilProduction: number; slotNetGasProduction: number; slotNetNglProduction: number; slotNetBoe: number;
   slotOilRevenue: number; slotGasRevenue: number; slotNglRevenue: number; slotTotalRevenue: number;
   slotLoe: number; slotTax: number; slotOperatingProfit: number; slotPromoteOcf: number;
-  slotBaseCapex: number; slotDaleCarryCapex: number; slotCapex: number; slotPudCashFlow: number;
+  slotBaseCapex: number; slotDaleCarryCapex: number; slotSellerCarryCapex: number; slotCapex: number; slotPudCashFlow: number;
   slotAssetPurchase: number; slotTotalCashFlow: number;
 }
 
@@ -87,7 +87,7 @@ const SLOT_SUM_FIELDS = [
   "slotGrossOilProduction", "slotGrossGasProduction", "slotGrossNglProduction", "slotGrossBoe",
   "slotNetOilProduction", "slotNetGasProduction", "slotNetNglProduction", "slotNetBoe",
   "slotOilRevenue", "slotGasRevenue", "slotNglRevenue", "slotTotalRevenue", "slotLoe", "slotTax", "slotOperatingProfit", "slotPromoteOcf",
-  "slotBaseCapex", "slotDaleCarryCapex", "slotCapex", "slotPudCashFlow",
+  "slotBaseCapex", "slotDaleCarryCapex", "slotSellerCarryCapex", "slotCapex", "slotPudCashFlow",
 ] as const;
 
 export function buildDealCalendar(
@@ -173,6 +173,6 @@ function emptyRow(month: MonthIndex, idxOil: number, idxGas: number): AlignedSlo
     slotGrossOilProduction: 0, slotGrossGasProduction: 0, slotGrossNglProduction: 0, slotGrossBoe: 0,
     slotNetOilProduction: 0, slotNetGasProduction: 0, slotNetNglProduction: 0, slotNetBoe: 0,
     slotOilRevenue: 0, slotGasRevenue: 0, slotNglRevenue: 0, slotTotalRevenue: 0, slotLoe: 0, slotTax: 0, slotOperatingProfit: 0, slotPromoteOcf: 0,
-    slotBaseCapex: 0, slotDaleCarryCapex: 0, slotCapex: 0, slotPudCashFlow: 0, slotAssetPurchase: 0, slotTotalCashFlow: 0,
+    slotBaseCapex: 0, slotDaleCarryCapex: 0, slotSellerCarryCapex: 0, slotCapex: 0, slotPudCashFlow: 0, slotAssetPurchase: 0, slotTotalCashFlow: 0,
   };
 }

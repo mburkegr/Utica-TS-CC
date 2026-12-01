@@ -133,7 +133,7 @@ export function applyPromote(cal: DealCalendar, settings: DealSettings): Promote
         r.promote.postWorkingInterest = r.promote.preWorkingInterest * postFactor;
         r.promote.postNetWells = r.promote.preNetWells * postFactor;
         for (const f of SCALE_FIELDS) (r as any)[f] = (r as any)[f] * postFactor;
-        r.slotCapex = r.slotBaseCapex + r.slotDaleCarryCapex;
+        r.slotCapex = r.slotBaseCapex + r.slotDaleCarryCapex + r.slotSellerCarryCapex;
         r.effectiveWorkingInterest = r.promote.postWorkingInterest;
         r.effectiveNetWells = r.promote.postNetWells;
         r.ownershipFactor = r.ownershipFactor * postFactor;
