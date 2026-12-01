@@ -73,7 +73,7 @@ async function main() {
   // ---- the Results controls ----
   render(<App data={data} initial={{ ...st, ui: { ...st.ui, tab: "results" } }} restoreDraft={false} />);
   check("Results offers Copy for email (Download for export appears where the artifact grants downloads)", !!screen.getByTestId("copy-export") && screen.getByTestId("copy-export").textContent === "Copy for email");
-  check("Results says which sensitivities the export will include", screen.getByTestId("export-meta").textContent === "1 of 10 sensitivity tables generated, scenario matrix not generated.", screen.getByTestId("export-meta").textContent ?? "");
+  check("Results says which sensitivities the export will include", screen.getByTestId("export-meta").textContent === `1 of ${sens.grids.length} sensitivity tables generated, scenario matrix not generated.`, screen.getByTestId("export-meta").textContent ?? "");
   check("the deal log sits beside it, with the model-run time", /Copy deal log/.test(document.body.textContent ?? "") && /Model run \d{2}\/\d{2}\/\d{4}/.test(screen.getByTestId("deal-log-meta").textContent ?? ""), screen.getByTestId("deal-log-meta").textContent ?? "");
   void fireEvent; void waitFor;
 
