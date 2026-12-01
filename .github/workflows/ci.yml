@@ -45,6 +45,17 @@ jobs:
             exit 1
           fi
 
+      # The live type-curve library is generated from the tracked rows beside it,
+      # the same way as the price deck.
+      - name: Type-curve library matches its tracked rows
+        run: |
+          python3 data/scripts/build_type_curves.py build data/source/type_curves.csv data/type_curve_library.json
+          if ! git diff --quiet -- data/type_curve_library.json; then
+            echo "::error::data/type_curve_library.json does not match data/source/type_curves.csv. Re-run build_type_curves.py and commit the result."
+            git diff --stat -- data/type_curve_library.json
+            exit 1
+          fi
+
       - name: Build
         run: npm run build
 

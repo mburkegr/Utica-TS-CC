@@ -137,3 +137,18 @@ Refreshing prices is therefore a data change with no bearing on section 1's resu
 `data/source/price_deck.csv` (the tracked rows), the generated `data/price_file_library.json`, and
 `dist/index.html`. If the Python fixtures are ever regenerated from a newer workbook, replace the
 validation deck and the pinned hash in the same commit.
+
+**Type curves, frozen the same way (added 2026-12-01).** The type-curve library is also an input. When
+the live library was replaced by the December 2026 workbook (36 curves, numbered to the GIS Type Curve
+Areas, replacing 67), the previous library became `data/validation_type_curve_library.json`, the library
+the golden fixtures were generated from:
+
+| File | Read by | Changes when |
+|---|---|---|
+| `data/validation_type_curve_library.json` | the reconciliation suite (`tests/adapters.ts`, `reconcile_well`) | never, unless the Python golden fixtures are regenerated |
+| `data/type_curve_library.json` | the app (`ui/main.tsx`), built from `data/source/type_curves.csv` | every type-curve refresh |
+
+`tests/type_curve_library.test.ts` pins the frozen file's sha256 and asserts the split, as the price-deck
+test does. The app's "Load validation case C11" button was removed at the same time: its curves are not in
+the live library, and validation lives in this suite.
+

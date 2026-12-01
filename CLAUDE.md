@@ -60,7 +60,7 @@ build that reverted the artifact's title).
 | `engine/` | the locked calculation engine; public surface is `engine/index.ts` |
 | `ui/` | React; reaches the engine only via `engine/index`, the GIS library only via `gis/index` |
 | `gis/` | framework-free GIS library, no React and no engine imports |
-| `tests/` | 28 test programs, run in order by `tests/run_all.ts` |
+| `tests/` | 29 test programs, run in order by `tests/run_all.ts` |
 
 `tests/ui_boundary.test.ts` enforces those import rules. Adding a GIS layer
 is a registry entry plus data plus CSS tokens; the map has no per-dataset
@@ -76,17 +76,20 @@ them.
 | Generated | From | By |
 |---|---|---|
 | `data/price_file_library.json` | `data/source/price_deck.csv` | `data/scripts/build_price_deck.py build` |
+| `data/type_curve_library.json` | `data/source/type_curves.csv` | `data/scripts/build_type_curves.py build` |
 | `gis-data/layers/ODNR_Units_DC_EPSG4326.geojson` | `gis-data/source/unit_dc.csv` | `gis-data/scripts/build_unit_dc.py build` |
 | `dist/index.html` | all source | `npm run build` |
 
-The two CSVs are the tracked source of truth, deliberately, so a single new
+The CSVs are the tracked source of truth, deliberately, so a single new
 unit or a single corrected month is a one-line diff rather than a new
 spreadsheet.
 
-`data/validation_price_deck.json` is frozen. The reconciliation suite reads
-it, not the live deck, so refreshing prices cannot move a validation result.
-Its sha256 is pinned in `tests/price_deck.test.ts`. If the Python golden
-fixtures are ever regenerated, replace the deck and the hash together.
+`data/validation_price_deck.json` and `data/validation_type_curve_library.json`
+are frozen. The reconciliation suite reads them, not the live deck and curves,
+so refreshing prices or type curves cannot move a validation result. Their
+sha256s are pinned in `tests/price_deck.test.ts` and
+`tests/type_curve_library.test.ts`. If the Python golden fixtures are ever
+regenerated, replace the frozen files and the hashes together.
 
 ## Commands
 
@@ -94,7 +97,7 @@ fixtures are ever regenerated, replace the deck and the hash together.
 cd utica-deal-model
 npm ci
 npm run typecheck
-FIXTURE_ROOT=/path/to/utica_fixtures npm test     # full suite, 28 modules
+FIXTURE_ROOT=/path/to/utica_fixtures npm test     # full suite, 29 modules
 npm run build                                      # writes dist/index.html
 ```
 

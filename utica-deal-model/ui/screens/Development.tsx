@@ -5,7 +5,6 @@ import { Section, Row, NumberField, TextField, MonthField, Banner, ConfirmButton
 import { fmtPct, fmtMultiple, fmtNumber, fmtMonth } from "../format/format";
 import { cleanTcName, dealSummary, monthToIso, runDealMetrics } from "../../engine/index";
 import { clearDraft } from "../state/draft";
-import { C11_DEAL, C11_SLOTS, C11_NAME } from "../validation/c11";
 import { ExportButtons } from "../components/ExportButtons";
 import { inputsJson, safeFileStem } from "../format/csv";
 import { prepareRun } from "../adapters/prepareRun";
@@ -69,7 +68,7 @@ export function Development() {
         />
       </Section>
 
-      <Disclosure title="Misc" note="model basis, validation case, reconciliation tools" testId="misc-disclosure">
+      <Disclosure title="Misc" note="model basis, reconciliation tools" testId="misc-disclosure">
         <Section title="How the model treats ownership" note="Slot WI and net acres are the original working interest before any Dale interest. Dale's initial interest comes off first. A carry means we fund 100% of the D&C for the remaining interest and, in exchange, give up the carry percentage of our working interest to the carried party from first production onward; the carried party can be anyone. The Dale back-in, if it vests, then comes out of each party's then-current WI. Acquisition cost is net acres x $/acre and is not reduced by unitization or by any of these interests.">
           <div className="kv">
             <div><span>Type curves</span><b>{data.typeCurves.size} in library</b></div>
@@ -88,9 +87,6 @@ export function Development() {
             </div>
           </Section>
         )}
-        <Section title="Validation case" note="Loads the C11 golden-fixture inputs used to reconcile the engine against the Python model (three slots, monthly pricing file). Expected after Run Model: IRR 35.6%, MOIC 2.10x (full life; the Python 360-month reference is 2.09x).">
-          <Row><ConfirmButton label="Load validation case C11" confirmLabel="Replace current inputs with C11" testId="load-c11" onConfirm={() => { dispatch({ type: "LOAD_INPUTS", inputs: { deal: { ...C11_DEAL }, slots: C11_SLOTS.map((x) => ({ ...x })) }, ui: { opportunityName: C11_NAME, includeSlot: {} } }); setNotice("Validation case C11 loaded. Click Run Model."); }} /></Row>
-        </Section>
         <Section title="Reconciliation: parity mode and input export"
           note="Parity mode runs the identical inputs on the legacy 360-month master calendar the Python model uses, so the two can be compared directly. The full-life run is the production result. Use Download inputs JSON to send the exact inputs for a monthly cash-flow comparison."
           right={<ExportButtons filename={`${safeFileStem(state.ui.opportunityName)}_Inputs.json`} csv={() => inputsJson(state.inputs, state.ui.opportunityName, { includeSlot: state.ui.includeSlot })} label="inputs JSON" />}>

@@ -7,9 +7,9 @@ import { loadTypeCurveLibrary } from "../engine/typecurve";
 import { runSingleWell } from "../engine/well";
 import { monthToIso } from "../engine/months";
 
-// Frozen validation deck, not the live one; see ENGINE_VALIDATION_SUMMARY.md section 9.
+// Frozen validation deck and type curves, not the live ones; see ENGINE_VALIDATION_SUMMARY.md section 9.
 const deck = loadPriceDeck(JSON.parse(fs.readFileSync(new URL("../data/validation_price_deck.json", import.meta.url), "utf8")));
-const lib = loadTypeCurveLibrary(JSON.parse(fs.readFileSync(new URL("../data/type_curve_library.json", import.meta.url), "utf8")));
+const lib = loadTypeCurveLibrary(JSON.parse(fs.readFileSync(new URL("../data/validation_type_curve_library.json", import.meta.url), "utf8")));
 
 const reports: CaseReport[] = [];
 const shutIns: string[] = [];

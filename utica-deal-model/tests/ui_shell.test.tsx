@@ -7,6 +7,7 @@ import "global-jsdom/register";
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { AppShell } from "../ui/shell/AppShell";
+import { loadJson, toDealInputs, toSlotInputs, type Frame } from "./harness";
 import { MODULES, MODULE_STORAGE_KEY } from "../ui/shell/moduleRegistry";
 import { initialState } from "../ui/state/defaults";
 import { deck, lib } from "./adapters";
@@ -19,15 +20,15 @@ const frame = (k: string) => document.querySelector(`.app[data-module="${k}"]`) 
 async function main() {
   console.log("\nMaster shell");
   check("module registry lists Deal Model and GIS as peers", MODULES.map((m) => m.key).join("|") === "deal|gis");
-  render(<AppShell data={data} initial={initialState(deck)} restoreDraft={false} initialModule="deal" />);
+  // A complete deal to run: the C11 golden-fixture inputs, as ui_integration loads them.
+  const L0 = loadJson("C11", "L00_inputs.json");
+  const inputs = { deal: toDealInputs(L0.run_deal_inputs_after_app_preprocessing), slots: toSlotInputs(L0.model_slot_df_after_app_preprocessing as Frame) };
+  render(<AppShell data={data} initial={{ ...initialState(deck), inputs }} restoreDraft={false} initialModule="deal" />);
   check("Deal Model frame visible by default", frame("deal") !== null && !frame("deal")!.classList.contains("hidden"));
   check("GIS not mounted until first opened", frame("gis") === null);
   check("module nav rendered inside the Deal Model rail", frame("deal")!.querySelector(".rail .module-nav") !== null);
 
   // Run the model, switch to GIS, come back: results must still be there.
-  fireEvent.click(screen.getByTestId("misc-disclosure"));
-  fireEvent.click(screen.getByTestId("load-c11"));
-  fireEvent.click(screen.getByTestId("load-c11-confirm"));
   fireEvent.click(screen.getByTestId("run-model"));
   await waitFor(() => screen.getByTestId("irr"), { timeout: 5000 });
   const irr = screen.getByTestId("irr").textContent;

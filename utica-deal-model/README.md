@@ -14,8 +14,8 @@ reference geography with a registry-driven Layer Library). See
 | `ui/` | React interface. Imports the engine only through `engine/index`. `ui/shell/` is the master `Deal Model | GIS` navigation; `ui/gis/` the GIS module. |
 | `gis/` | Framework-free GIS library: layer registry, loaders, geometry, map adapter. No engine or React imports. |
 | `gis-data/` | Browser-ready GeoJSON (`base/` reference layers, `layers/` optional datasets), `manifest.json` with published asset ids, maintenance script. |
-| `tests/` | 28 test programs: Python-fixture reconciliation, regressions, price decks, full-cycle slot returns, UI integration, master shell, GIS data/registry/store/search/unit selection/UI. |
-| `data/` | Type-curve library and price decks as JSON. `price_file_library.json` is the live deck the app bundles, generated from the tracked rows in `source/price_deck.csv` by `scripts/build_price_deck.py`; `validation_price_deck.json` is the frozen deck the reconciliation suite reads (ENGINE_VALIDATION_SUMMARY.md section 9). |
+| `tests/` | 29 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, full-cycle slot returns, UI integration, master shell, GIS data/registry/store/search/unit selection/UI. |
+| `data/` | Type-curve libraries and price decks as JSON. `price_file_library.json` and `type_curve_library.json` are the live deck and curves the app bundles, generated from the tracked rows in `source/price_deck.csv` and `source/type_curves.csv` by `scripts/build_price_deck.py` and `scripts/build_type_curves.py`; `validation_price_deck.json` and `validation_type_curve_library.json` are the frozen copies the reconciliation suite reads (ENGINE_VALIDATION_SUMMARY.md section 9). |
 | `diagnostics/` | `compare_inputs.ts`: runs a deal in full-life and 360-month parity mode and diffs the monthly cash flows against a Python audit export. |
 | `harness/` | Python harness that generated the golden fixtures from the pinned reference model. |
 | `fixtures/` | `utica_fixtures.zip`: the golden fixture set (14 cases, L00-L12 exports, manifests). |
@@ -49,6 +49,29 @@ npm test && npm run build      # then commit, including dist/index.html
 `gas_price` columns; `build` is stdlib only. The deck is bundled into
 `dist/index.html` rather than fetched, so the artifact shows new prices only
 after a rebuild and a republish.
+
+## Refreshing the type-curve library
+
+The same pattern. The reconciliation suite reads a frozen copy of the curves,
+so a new library cannot move a reconciliation result.
+
+```bash
+python3 data/scripts/build_type_curves.py extract <workbook.xlsx> data/source/type_curves.csv
+python3 data/scripts/build_type_curves.py build data/source/type_curves.csv data/type_curve_library.json
+npm test && npm run build      # then commit, including dist/index.html
+```
+
+`extract` needs openpyxl and expects two sheets: `tc_metadata` (`tc_name`,
+`base_lateral`) and `tc_monthly` (`tc_name`, `month`, `oil`, `gas`), with oil
+in bbl/month and raw gas in Mcf/month per well at the base lateral. Corrections
+the owner approved for a workbook live in `CORRECTIONS` in the script (the
+December 2026 workbook: TC 24 and 25 scaled from thousands, TC 5's base lateral
+set to 10,000 ft); each refuses to apply once the workbook no longer has the
+error, so delete an entry when the source is fixed. The library replaces the
+previous one entirely: a draft that names a retired curve stops with "Type
+curve not found" until the slot is given a current curve.
+`tests/type_curve_library.test.ts` checks every curve is in bbl/Mcf and that
+TC 1-30 match the GIS Type Curve Areas' gas EUR per foot within 15%.
 
 ## Provenance and validation
 

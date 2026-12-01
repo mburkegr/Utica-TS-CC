@@ -6,7 +6,7 @@
  */
 import "global-jsdom/register";
 import React from "react";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { App } from "../ui/App";
 import { initialState } from "../ui/state/defaults";
 import { prepareRun } from "../ui/adapters/prepareRun";
@@ -86,15 +86,6 @@ async function main() {
   check("heatmap base cell equals engine grid", cell === fmtPct(grid.irr[4][4], 1), `${cell} vs ${fmtPct(grid.irr[4][4], 1)}`);
   check("heatmap base cell within 0.1% of Python fixture (legacy calendar)", Math.abs(parseFloat(cell) / 100 - pyCell) < 0.001, `${cell} vs python ${fmtPct(pyCell, 2)}`);
   check("inputs unchanged by run and sensitivity (immutability)", JSON.stringify(inputs) === JSON.stringify({ deal: toDealInputs(L0.run_deal_inputs_after_app_preprocessing), slots: toSlotInputs(L0.model_slot_df_after_app_preprocessing as Frame) }));
-  // Load C11 through the Deal Setup button (user path) and confirm the same IRR
-  cleanup();
-  render(<App data={data} initial={initialState(deck)} restoreDraft={false} />);
-  fireEvent.click(screen.getByTestId("misc-disclosure"));
-  fireEvent.click(screen.getByTestId("load-c11"));
-  fireEvent.click(screen.getByTestId("load-c11-confirm"));
-  fireEvent.click(screen.getByTestId("run-model"));
-  await waitFor(() => screen.getByTestId("irr"), { timeout: 5000 });
-  check("Load validation case C11 button reproduces the fixture IRR and MOIC", screen.getByTestId("irr").textContent === fmtPct(ref.irr, 1) && screen.getByTestId("moic").textContent === fmtMultiple(ref.moic), `${screen.getByTestId("irr").textContent} / ${screen.getByTestId("moic").textContent}`);
   console.log(failures ? `\n${failures} UI check(s) FAILED` : "\nUI integration: all checks passed");
   process.exit(failures ? 1 : 0);
 }
