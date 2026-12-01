@@ -73,6 +73,16 @@ async function main() {
   fireEvent.click(screen.getByText("Development"));
   const st = document.querySelector('[data-standalone-irr="1"]')!.textContent;
   check("standalone slot 1 IRR equals fixture at display precision", st === fmtPct(L10.standalone_slot_returns["1"].irr, 1), `${st}`);
+
+  // Type-curve dropdown: numbered curves by their leading number (2 before 10), then named curves alphabetically.
+  const tcValues = [...document.querySelector(".slot-table select")!.querySelectorAll("option")].map((o) => o.value).filter(Boolean);
+  const num = (v: string) => { const m = /^(\d+)_/.exec(v); return m ? Number(m[1]) : null; };
+  const firstNamed = tcValues.findIndex((v) => num(v) === null);
+  const numbered = tcValues.slice(0, firstNamed).map((v) => num(v)!), named = tcValues.slice(firstNamed);
+  check("type-curve dropdown lists numbered curves in numeric order, then named curves alphabetically",
+    tcValues.length === lib.size && firstNamed > 0 && named.every((v) => num(v) === null) && numbered.every((n, i) => i === 0 || numbered[i - 1] <= n)
+      && named.every((v, i) => i === 0 || named[i - 1].localeCompare(v, undefined, { sensitivity: "base" }) <= 0),
+    `${tcValues.slice(0, 4).join(", ")} ... ${tcValues.slice(firstNamed - 1, firstNamed + 2).join(", ")}`);
   check("Development standalone IRR equals the full-cycle table for every slot", inputs.slots.every((sl, i) => fcIrrBySlot[i] !== "" && document.querySelector(`[data-standalone-irr="${sl.slotId}"]`)!.textContent === fcIrrBySlot[i]), fcIrrBySlot.join(" | "));
 
   // Sensitivity: generate dc_main and compare the rendered base cell with the engine grid and the fixture grid

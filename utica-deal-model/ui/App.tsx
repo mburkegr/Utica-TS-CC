@@ -16,6 +16,7 @@ import { Results } from "./screens/Results";
 import { Sensitivities } from "./screens/Sensitivities";
 import { UnitAnalysis, type UnitAnalysisProps } from "./screens/UnitAnalysis";
 import { safeFileStem } from "./format/csv";
+import { compareCurveNames } from "./format/curveOrder";
 import { Banner } from "./components/fields";
 import { FootnoteScope, FootnoteList } from "./components/footnotes";
 import { Logo } from "./components/Logo";
@@ -65,7 +66,7 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
   const tcOptions = React.useMemo(() => [...data.typeCurves.values()].map((c) => ({
     value: c.name,
     label: `${c.rawName}  (${(c.baseLateral / 1000).toFixed(1)}k ft, mo 1: ${(c.oil[0] / 1000).toFixed(1)} Mbbl / ${(c.gas[0] / 1000).toFixed(0)} MMcf)`,
-  })).sort((a, b) => a.label.localeCompare(b.label)), [data]);
+  })).sort((a, b) => compareCurveNames(a.value, b.value)), [data]);
   const signature = inputSignature(state.inputs, state.ui.includeSlot);
   const stale = state.results.signature !== null && state.results.signature !== signature;
   const [busy, setBusy] = React.useState<string | null>(null);
