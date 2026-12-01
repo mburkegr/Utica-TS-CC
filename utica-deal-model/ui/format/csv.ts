@@ -30,7 +30,7 @@ export function periodTableCsv(t: PeriodTable): string {
 /**
  * Monthly production and cash flow, full life: one block per unit (slot), then
  * the deal total, in one table with a Unit column so Excel can filter it. Each
- * unit row carries the interests in force that month, so a carry reversion or a
+ * unit row carries the interests in force that month, so a carry or a
  * Dale back-in shows as the month the WI and NRI step down. Costs are negative,
  * as in the engine. Values come from the run; the only arithmetic here is the
  * running cumulative cash flow, the deal's net-well total, and "Our NRI" =
@@ -42,7 +42,7 @@ export function monthlyDetailCsv(r: DealResult): string {
   const head = ["Unit", "Slot", "Type Curve", "Month", "Production Month (well age)",
     "Index Oil ($/bbl)", "Index Gas ($/Mcf)", "Realized Oil ($/bbl)", "Realized Residue Gas ($/Mcf)", "Realized NGL ($/bbl)",
     "Gross Wells", "WI Before Dale (decimal)", "Our WI (decimal)", "Lease NRI 8/8ths (decimal)", "Our NRI = Our WI x Lease NRI (decimal)", "Net Wells",
-    "Carry Reversion Active", "Dale Back-in Active",
+    "Carry in Effect (WI given up)", "Dale Back-in Active",
     "Gross Oil (bbl)", "Gross Residue Gas (Mcf)", "Gross NGL (bbl)", "Net Oil (bbl)", "Net Residue Gas (Mcf)", "Net NGL (bbl)", "Net BOE",
     "Oil Revenue ($)", "Gas Revenue ($)", "NGL Revenue ($)", "Total Revenue ($)", "LOE ($)", "Severance and Ad Valorem Taxes ($)", "Operating Cash Flow ($)",
     "D&C Our Share ($)", "D&C Dale Carry Paid by Us ($)", "D&C Total ($)", "Acquisition ($)", "Net Cash Flow ($)", "Cumulative Net Cash Flow ($)",

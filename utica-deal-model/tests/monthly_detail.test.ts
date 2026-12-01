@@ -2,7 +2,7 @@
  * The monthly production and cash-flow CSV: one block per unit, then the deal
  * total, with the interests in force each month. C07 (three units, two in a
  * pooled Dale payout group, promote on) shows the back-in; C05 (two units, one
- * carried) shows the carry reversion.
+ * carried) shows the carry.
  */
 import { loadJson, toDealInputs, toSlotInputs, type Frame } from "./harness";
 import { deck, lib } from "./adapters";
@@ -28,7 +28,7 @@ const runCase = (c: string) => {
 // ---- C07: three units, pooled Dale group, promote on ----
 const a = runCase("C07");
 check("header: unit identity, interests each month, clear Dale payout names, no 'theoretical'",
-  ["Unit", "Slot", "Month", "WI Before Dale (decimal)", "Our WI (decimal)", "Lease NRI 8/8ths (decimal)", "Our NRI = Our WI x Lease NRI (decimal)", "Carry Reversion Active", "Dale Back-in Active", "Net NGL (bbl)", "Cumulative Net Cash Flow ($)", "Dale Payout: Cumulative Investment ($)", "Dale Payout: Multiple (Distributions / Investment)"].every((h) => a.head.includes(h))
+  ["Unit", "Slot", "Month", "WI Before Dale (decimal)", "Our WI (decimal)", "Lease NRI 8/8ths (decimal)", "Our NRI = Our WI x Lease NRI (decimal)", "Carry in Effect (WI given up)", "Dale Back-in Active", "Net NGL (bbl)", "Cumulative Net Cash Flow ($)", "Dale Payout: Cumulative Investment ($)", "Dale Payout: Multiple (Distributions / Investment)"].every((h) => a.head.includes(h))
     && !a.head.some((h) => /theoretical/i.test(h)), `${a.head.length} columns`);
 const units = a.body.map((row) => row[a.col("Unit")]);
 const order = [...new Set(units)];
@@ -62,11 +62,11 @@ const carried = b.slots.find((s) => s.carryEnabled)!;
 const cRows = b.body.filter((row) => row[b.col("Unit")] === carried.daleUnitId && row[b.col("Production Month (well age)")] !== "");
 const spud = cRows.find((row) => row[b.col("Production Month (well age)")] === "0")!, prod1 = cRows.find((row) => row[b.col("Production Month (well age)")] === "1")!;
 const pct = carried.carryWiReversionPct / 100;   // entered as a whole percent (20 = 20%)
-check("a carried unit: no carry reversion in the spud month, active from production month 1",
-  spud[b.col("Carry Reversion Active")] === "No" && prod1[b.col("Carry Reversion Active")] === "Yes", `${spud[b.col("Month")]} / ${prod1[b.col("Month")]}`);
+check("a carried unit: the carry is not in effect in the spud month, in effect from production month 1",
+  spud[b.col("Carry in Effect (WI given up)")] === "No" && prod1[b.col("Carry in Effect (WI given up)")] === "Yes", `${spud[b.col("Month")]} / ${prod1[b.col("Month")]}`);
 check("its WI steps down by the carry % when production starts", near(Number(prod1[b.col("Our WI (decimal)")]), Number(spud[b.col("Our WI (decimal)")]) * (1 - pct)), `${spud[b.col("Our WI (decimal)")]} -> ${prod1[b.col("Our WI (decimal)")]} at ${pct}`);
 const uncarried = b.body.filter((row) => row[b.col("Unit")] === b.slots.find((s) => !s.carryEnabled)!.daleUnitId);
-check("the uncarried unit never shows a carry reversion", uncarried.every((row) => row[b.col("Carry Reversion Active")] === "No"));
+check("the uncarried unit never shows a carry in effect", uncarried.every((row) => row[b.col("Carry in Effect (WI given up)")] === "No"));
 
 if (failures) { console.error(`\n${failures} monthly-detail check(s) failed`); process.exit(1); }
 console.log("  monthly detail: all checks passed");
