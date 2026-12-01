@@ -42,16 +42,18 @@ export function monthlyDetailCsv(r: DealResult): string {
   const head = ["Unit", "Slot", "Type Curve", "Month", "Production Month (well age)",
     "Index Oil ($/bbl)", "Index Gas ($/Mcf)", "Realized Oil ($/bbl)", "Realized Residue Gas ($/Mcf)", "Realized NGL ($/bbl)",
     "Gross Wells", "WI Before Dale (decimal)", "Our WI (decimal)", "Lease NRI 8/8ths (decimal)", "Our NRI = Our WI x Lease NRI (decimal)", "Net Wells",
-    "Carry in Effect (WI given up)", "Dale Back-in Active",
+    "Carry Type", "Carry in Effect (WI given up)", "Our Average D&C Share incl. Carries (decimal)", "Dale Back-in Active",
     "Gross Oil (bbl)", "Gross Residue Gas (Mcf)", "Gross NGL (bbl)", "Net Oil (bbl)", "Net Residue Gas (Mcf)", "Net NGL (bbl)", "Net BOE",
     "Oil Revenue ($)", "Gas Revenue ($)", "NGL Revenue ($)", "Total Revenue ($)", "LOE ($)", "Severance and Ad Valorem Taxes ($)", "Operating Cash Flow ($)",
-    "D&C Our Share ($)", "D&C Dale Carry Paid by Us ($)", "D&C Total ($)", "Acquisition ($)", "Net Cash Flow ($)", "Cumulative Net Cash Flow ($)",
+    "D&C Our Share ($)", "D&C Dale Carry Paid by Us ($)", "D&C Seller Carry Paid by Us ($)", "D&C Total ($)", "Acquisition ($)", "Net Cash Flow ($)", "Cumulative Net Cash Flow ($)",
     "Dale Payout: Operating Cash Flow Counted ($)", "Dale Payout: Cumulative Investment ($)", "Dale Payout: Cumulative Distributions ($)",
     "Dale Payout: Multiple (Distributions / Investment)", "Dale Payout: Hurdle Reached", "Dale Payout: Groups with Back-in Active"];
   const out: unknown[][] = [head];
   const yn = (b: boolean | null | undefined) => (b ? "Yes" : "No");
   r.promote.slots.forEach((sf, i) => {
     const p = r.slots[i].prepared, k = sf.constants;
+    const carryLabel = !k.carryEnabled ? "None" : k.carryType === "cost" ? "Cost carry" : "WI given up";
+    const dncShare = k.grossWells > 0 ? k.fundedDncNetWells / k.grossWells : "";
     let cum = 0;
     for (const m of sf.rows) {
       if (m.month > end) break;
@@ -60,10 +62,10 @@ export function monthlyDetailCsv(r: DealResult): string {
       out.push([p.daleUnitId, p.slotId, p.tcName, monthToIso(m.month), live ? m.period : "",
         m.indexOilPrice, m.indexGasPrice, live ? m.localOilPrice : "", live ? m.localGasPrice : "", live ? m.localNglPrice : "",
         k.grossWells, k.preDaleWorkingInterest, m.effectiveWorkingInterest, k.leaseNri, m.effectiveWorkingInterest * k.leaseNri, m.effectiveNetWells,
-        yn(m.carryReversionActive), yn(m.promote.ownershipFactor < 1),
+        carryLabel, yn(m.carryReversionActive), dncShare, yn(m.promote.ownershipFactor < 1),
         m.slotGrossOilProduction, m.slotGrossGasProduction, m.slotGrossNglProduction, m.slotNetOilProduction, m.slotNetGasProduction, m.slotNetNglProduction, m.slotNetBoe,
         m.slotOilRevenue, m.slotGasRevenue, m.slotNglRevenue, m.slotTotalRevenue, m.slotLoe, m.slotTax, m.slotOperatingProfit,
-        m.slotBaseCapex, m.slotDaleCarryCapex, m.slotCapex, m.slotAssetPurchase, m.slotTotalCashFlow, cum,
+        m.slotBaseCapex, m.slotDaleCarryCapex, m.slotSellerCarryCapex, m.slotCapex, m.slotAssetPurchase, m.slotTotalCashFlow, cum,
         k.dalePromote ? m.slotPromoteOcf : "", sch?.cumulativeInvestment ?? "", sch?.cumulativeDistributions ?? "", sch?.runningMultiple ?? "", sch ? yn(sch.hurdleReached) : "", sch ? (sch.active ? 1 : 0) : ""]);
     }
   });
@@ -74,10 +76,10 @@ export function monthlyDetailCsv(r: DealResult): string {
     const netWells = r.promote.slots.reduce((s, sf) => s + (sf.rows[j]?.effectiveNetWells ?? 0), 0);
     const pr = m.promote;
     out.push(["Deal Total", "", "", monthToIso(m.month), "", m.indexOilPrice, m.indexGasPrice, "", "", "",
-      grossWells, "", "", "", "", netWells, "", "",
+      grossWells, "", "", "", "", netWells, "", "", "", "",
       m.slotGrossOilProduction, m.slotGrossGasProduction, m.slotGrossNglProduction, m.slotNetOilProduction, m.slotNetGasProduction, m.slotNetNglProduction, m.slotNetBoe,
       m.slotOilRevenue, m.slotGasRevenue, m.slotNglRevenue, m.slotTotalRevenue, m.slotLoe, m.slotTax, m.slotOperatingProfit,
-      m.slotBaseCapex, m.slotDaleCarryCapex, m.slotCapex, m.slotAssetPurchase, m.slotTotalCashFlow, cum,
+      m.slotBaseCapex, m.slotDaleCarryCapex, m.slotSellerCarryCapex, m.slotCapex, m.slotAssetPurchase, m.slotTotalCashFlow, cum,
       pr ? m.slotPromoteOcf : "", pr?.cumulativeInvestment ?? "", pr?.cumulativeDistributions ?? "", pr?.runningMultiple ?? "", pr ? yn(pr.hurdleReached) : "", pr?.activeGroupCount ?? ""]);
   });
   return rows(out);
@@ -209,7 +211,7 @@ export function dealLogCsv(x: DealLogInput): string {
   out.push(["TC INPUTS USED FOR MODEL RUN"]);
   const cols: [string, (s: SlotInput) => unknown][] = [
     ["dale_promote", (s) => s.dalePromote], ["dale_unit_id", (s) => s.daleUnitId], ["dale_payout_group", (s) => s.dalePayoutGroup], ["dale_first_well_carry", (s) => s.daleFirstWellCarry],
-    ["carry_enabled", (s) => s.carryEnabled], ["carry_wi_reversion_pct", (s) => s.carryWiReversionPct], ["slot_id", (s) => s.slotId], ["tc_name", (s) => s.tcName],
+    ["carry_enabled", (s) => s.carryEnabled], ["carry_wi_reversion_pct", (s) => s.carryWiReversionPct], ["carry_type", (s) => (s.carryType === "cost" ? "cost" : "wi_given_up")], ["seller_net_acres", (s) => s.sellerNetAcres ?? 0], ["slot_id", (s) => s.slotId], ["tc_name", (s) => s.tcName],
     ["gross_wells", (s) => s.grossWells], ["net_acres", (s) => s.netAcres], ["unit_acres", (s) => s.unitAcres], ["use_calc_unit_acres", (s) => s.useCalcUnitAcres],
     ["pct_unitized", (s) => s.pctUnitized], ["drilling_spud_month", (s) => s.drillingSpudMonth], ["flowback_delay", (s) => s.flowbackDelay], ["net_revenue_interest", (s) => s.netRevenueInterest],
     ["lateral_length", (s) => s.lateralLength], ["dc_costs", (s) => s.dcCosts], ["tc_risk", (s) => s.tcRisk], ["bid_per_acre", (s) => s.bidPerAcre],

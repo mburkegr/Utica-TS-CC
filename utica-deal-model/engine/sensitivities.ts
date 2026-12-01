@@ -180,7 +180,7 @@ export function buildCarryEntrySpecs(b: SensitivityBases): SensitivitySpec[] {
   return [
     { key: "carry_dc_custom", title: "Carry vs. D&C Costs Sensitivity", xValues: b.dcValues, xVariable: "dc", xTitle: "D&C Costs ($/ft)", xFormat: "dollar",
       yValues: b.carrySensValues, yVariable: "carry", yTitle: "Carry", yFormat: "percent1", forcing: "bid_to_one_dollar",
-      caption: "Acquisition forced to $1/acre; carry applies as a deal-level override to every included slot." },
+      caption: "Acquisition forced to $1/acre; carry applies as a deal-level override to every included slot, using each slot's carry type. A cost carry moves only on slots with seller net acres entered." },
     { key: "bid_dc_custom", title: "$/Acre vs. D&C Costs Sensitivity", xValues: b.dcValues, xVariable: "dc", xTitle: "D&C Costs ($/ft)", xFormat: "dollar",
       yValues: b.bidSensValues, yVariable: "bid", yTitle: "$/Acre Bid", yFormat: "dollar", forcing: "carry_off",
       caption: "Carry forced off on every slot; the $/acre axis starts at the entered value and increases by the entered step for seven levels." },

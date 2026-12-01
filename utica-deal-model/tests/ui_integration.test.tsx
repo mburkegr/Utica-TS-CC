@@ -84,7 +84,7 @@ async function main() {
   const tcaHeads = [...tca.querySelectorAll("thead th")].slice(1).map((h) => h.textContent);
   const eurs = calcSlotEur(ref);
   check("TC assumptions has one column per slot, headed by its unit", tcaHeads.join("|") === ref.slots.map((s) => s.prepared.daleUnitId).join("|"), tcaHeads.join("|"));
-  check("TC assumptions carries the five groups and 25 rows", tca.querySelectorAll("tr.group").length === 5 && tca.querySelectorAll("tbody tr[data-tc-row]").length === 25);
+  check("TC assumptions carries the five groups and 26 rows", tca.querySelectorAll("tr.group").length === 5 && tca.querySelectorAll("tbody tr[data-tc-row]").length === 26);
   check("type curve, net acres, unit acres and bid are the values the run used",
     tcaRow("Type Curve").join("|") === ref.slots.map((s) => s.prepared.tcName).join("|")
       && tcaRow("Net Acres").join("|") === ref.slots.map((s) => fmtNumber(s.prepared.netAcres, 1, "", "", false)).join("|")

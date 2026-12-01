@@ -140,9 +140,22 @@ export interface SlotInput {
   dalePayoutGroup: string;
   daleFirstWellCarry: boolean;
   carryEnabled: boolean;
-  /** Whole percent of our post-Dale WI given to the carried party (any party) in exchange for funding 100% of D&C. */
+  /**
+   * Whole percent. With carryType "wi_given_up": the share of our post-Dale WI given to the carried party
+   * from first production. With carryType "cost": the share of the seller's D&C we pay on top of our own.
+   */
   carryWiReversionPct: number; // whole percent
+  /**
+   * How the carry works (owner-approved 2026-12-01). "cost": we keep our full WI and also pay the carry % of
+   * the seller's D&C share; revenue, LOE and taxes stay at our WI. "wi_given_up" (also when absent, the
+   * original method): we pay D&C at our full WI and give up the carry % of our WI from first production.
+   */
+  carryType?: CarryType;
+  /** Cost carry: the seller's retained net acres in the unit; its WI is these acres / unit acres x % unitized. */
+  sellerNetAcres?: number;
 }
+
+export type CarryType = "cost" | "wi_given_up";
 
 // ---------------------------------------------------------------------------
 // Prepared inputs (output of prepare.ts; mirrors model.prepare_* outputs)
@@ -206,4 +219,6 @@ export interface PreparedSlot {
   daleFirstWellCarry: boolean;
   carryEnabled: boolean;
   carryWiReversionPct: number; // decimal
+  carryType: CarryType;
+  sellerNetAcres: number;
 }

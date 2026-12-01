@@ -12,8 +12,14 @@ export function CarryDale() {
   const set = (patch: Partial<typeof d>) => dispatch({ type: "SET_DEAL", patch });
   const cols: SlotColumn[] = [
     { key: "tcName", label: "Type Curve", kind: "select", options: tcOptions, readOnly: true },
-    { key: "carryEnabled", label: "Carry", kind: "bool", help: "We fund 100% of this slot's D&C and give up the carry % of our WI to the carried party from first production" },
-    { key: "carryWiReversionPct", label: "Carry: WI given up (%)", kind: "number", step: 1, min: 0, max: 100, decimals: 1, suffix: "%", help: "Percent of our post-Dale WI transferred to the carried party. Example: 20 means we keep 80% of our production share while paying 100% of D&C" },
+    { key: "carryEnabled", label: "Carry", kind: "bool", help: "This slot has a carry; choose its structure in Carry type" },
+    { key: "carryType", label: "Carry type", kind: "select", placeholder: null, fallback: "wi_given_up",
+      options: [{ value: "cost", label: "Cost carry: keep WI, pay seller's D&C" }, { value: "wi_given_up", label: "WI given up (earning / farmout)" }],
+      help: "Cost carry (the usual structure): we keep our full WI and also pay the carry % of the seller's D&C share. WI given up: we pay D&C at our full WI and give up the carry % of our WI from first production." },
+    { key: "carryWiReversionPct", label: "Carry %", kind: "number", step: 1, min: 0, max: 100, decimals: 1, suffix: "%",
+      help: "Cost carry: the share of the seller's D&C we pay (100 = all of it). WI given up: the share of our post-Dale WI given to the carried party (20 keeps 80% of our WI)." },
+    { key: "sellerNetAcres", label: "Seller net acres (cost carry)", kind: "number", step: 1, min: 0, decimals: 2, fallback: 0,
+      help: "The seller's retained net acres in the unit. Its WI is these acres / unit acres x % unitized; the carry % of that WI's D&C is ours to pay." },
     { key: "dalePromote", label: "Dale", kind: "bool", help: "Include this slot in its Dale payout group" },
     { key: "daleUnitId", label: "Dale Unit", kind: "text", help: "Physical unit id; only one first-well flag per unit" },
     { key: "dalePayoutGroup", label: "Payout Group", kind: "text", help: "Pool id when several units share one payout test" },
@@ -23,7 +29,7 @@ export function CarryDale() {
   const promote = state.results.base?.promote;
   return (
     <>
-      <Section title="Carry and Dale eligibility (per slot)" note="A carry is us carrying another party: we pay 100% of the D&C on our interest and give up the entered percent of our working interest to that party from first production. Order of layers: Dale initial interest comes off the original WI first, then the carry reduces our production share from period 1, then the Dale back-in comes out of each party's then-current WI after payout.">
+      <Section title="Carry and Dale eligibility (per slot)" note="Two carry structures. Cost carry (the usual one): we keep the full WI from our net acres and also pay the carry % of the seller's D&C share, so our D&C share is our WI plus that part of the seller's WI, while revenue, LOE and taxes stay at our WI x lease NRI. Example: 80 of 640 acres is 12.5% WI; carrying 50% of a seller keeping 80 acres means paying 18.75% of D&C for 12.5% WI. WI given up (earning / farmout): we pay D&C at our full WI and give up the carry % of our WI from first production. Both are straight carries on D&C for every well in the slot. Dale's initial interest comes off our WI first; the Dale first-well carry and back-in are separate.">
         <SlotTable slots={state.inputs.slots} columns={cols} include={state.ui.includeSlot} onChange={(id, patch) => dispatch({ type: "SET_SLOT", slotId: id, patch })} />
         {errors.map((e, i) => <Banner key={i} kind="warn">{e}</Banner>)}
       </Section>

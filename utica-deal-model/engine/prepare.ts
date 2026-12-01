@@ -136,6 +136,8 @@ export function prepareSlotInputs(slots: SlotInput[], d: DealInputs): PreparedSl
       daleFirstWellCarry: Boolean(s.daleFirstWellCarry),
       carryEnabled,
       carryWiReversionPct: clip(carryPct, 0.0, 100.0) / 100.0,
+      carryType: s.carryType === "cost" ? "cost" : "wi_given_up",
+      sellerNetAcres: Math.max(0.0, num(s.sellerNetAcres, 0.0)),
     };
   });
 }
