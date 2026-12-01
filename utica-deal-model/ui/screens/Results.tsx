@@ -62,7 +62,7 @@ export function Results() {
                 return dealLogCsv({ dealName: state.ui.opportunityName, downloadedAt: new Date(), ranAt: state.results.ranAt, runInputs: state.results.runInputs,
                   inputsChangedSinceRun: state.results.signature !== inputSignature(state.inputs, state.ui.includeSlot), result: r, deck: data.priceDeck, tcHeads: tc.heads, tcRows: tc.rows });
               }} /></td></tr>
-            <tr><td><b>Monthly production and cash-flow detail (full life)</b><div className="muted">Each unit month by month, then the deal total; WI and NRI each month, so carry reversions and the Dale back-in show; prices, volumes, revenue, costs and cash flow.</div></td>
+            <tr><td><b>Monthly production and cash-flow detail (full life)</b><div className="muted">Each unit month by month, then the deal total; WI and NRI each month, so carries and the Dale back-in show; prices, volumes, revenue, costs and cash flow.</div></td>
               <td><ExportButtons filename={`${stem}_Monthly_Production_Cash_Flow.csv`} label="monthly detail" csv={() => monthlyDetailCsv(r)} /></td></tr>
           </tbody>
         </table></div>
