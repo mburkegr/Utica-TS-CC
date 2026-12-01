@@ -88,7 +88,7 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
           standalone[Number(id)] = run ? { irr: run.irr, moic: run.moic } : { irr: null, moic: null };
           fullCycle[Number(id)] = run ? fullCycleSummary(run) : null;
         }
-        dispatch({ type: "RUN_DONE", signature, base, standalone, fullCycle });
+        dispatch({ type: "RUN_DONE", signature, base, standalone, fullCycle, ranAt: new Date().toISOString(), runInputs: { deal: prep.deal, slots: prep.slots } });
         dispatch({ type: "SET_UI", patch: { tab: "results" } });
       } catch (e) {
         dispatch({ type: "RUN_FAILED", error: e instanceof Error ? e.message : String(e), validation: [] });

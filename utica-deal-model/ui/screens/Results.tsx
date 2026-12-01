@@ -6,9 +6,14 @@ import { ProductionChart, CumulativeFcfChart } from "../charts/TimeCharts";
 import { buildPeriodTable, calcSlotEur, productionSeries, cumulativeFcfSeries, windowSeries, dealSummary, fullCycleSummary, monthToIso, EUR_LABELS } from "../../engine/index";
 import type { DealResult, DisplayWindow, FullCycleSummary, SlotEur } from "../../engine/index";
 import type { ChartWindowKey } from "../state/types";
-import { fmtNumber, fmtPct, fmtMultiple, fmtMonth, fmtThousands } from "../format/format";
+import { fmtNumber, fmtPct, fmtMultiple, fmtMonth, fmtThousands, fmtTimestamp } from "../format/format";
 import { ExportButtons } from "../components/ExportButtons";
-import { periodTableCsv, monthlyDealCsv, fullCycleCsv, tcAssumptionsCsv, safeFileStem, type FullCycleRow, type TcAssumptionRow } from "../format/csv";
+import { periodTableCsv, monthlyDealCsv, fullCycleCsv, tcAssumptionsCsv, dealLogCsv, safeFileStem, type FullCycleRow } from "../format/csv";
+import { inputSignature } from "../state/signature";
+import { buildTcAssumptions } from "../adapters/tcAssumptions";
+import { currentSensitivities } from "../adapters/sensitivityState";
+import { buildEmailReport } from "../export/emailReport";
+import { ReportButtons } from "../components/ReportButtons";
 
 function windowFor(key: ChartWindowKey, r: DealResult): DisplayWindow {
   const years = key === "5Y" ? 5 : key === "10Y" ? 10 : key === "20Y" ? 20 : null;
@@ -16,7 +21,7 @@ function windowFor(key: ChartWindowKey, r: DealResult): DisplayWindow {
 }
 
 export function Results() {
-  const { state, dispatch } = useApp();
+  const { state, dispatch, data } = useApp();
   const r = state.results.base;
   if (!r) return (
     <div className="empty">
@@ -53,6 +58,19 @@ export function Results() {
       {s.promoteEnabled && (s.earliestPromoteEffective !== null
         ? <Banner kind="info">WI reversion becomes effective {fmtMonth(monthToIso(s.earliestPromoteEffective))} (earliest active Dale payout group): {fmtPct(r.settings.promoteWiReversionPct, 2)} of each party's then-current WI transfers after the {r.settings.promoteMultiple.toFixed(2)}x OCF hurdle.</Banner>
         : <Banner kind="info">WI reversion is enabled but no payout group reaches its investment multiple during the modeled life.</Banner>)}
+      <Section title="Export for email" note="An HTML report of this run for pasting into an email: the summary above, the type-curve assumptions, the quarterly output, and every sensitivity table and the scenario matrix as pictures. Tables paste as editable tables; charts paste as images. Sensitivities appear only once generated on the Sensitivities tab. Download for export saves the file; Copy for email puts the same report on your clipboard to paste straight into a new message."
+        right={<ReportButtons filename={`${stem}_Export.html`} build={() => buildEmailReport(state)} />}>
+        <p className="muted" data-testid="export-meta">{(() => { const s = currentSensitivities(state); const n = s ? s.grids.filter((g) => g.grid).length : 0, total = s ? s.grids.length : 0;
+          return `${n} of ${total} sensitivity tables generated${s?.scenario ? ", scenario matrix generated" : ", scenario matrix not generated"}.`; })()}</p>
+      </Section>
+      <Section title="Deal log" note="A CSV record of this run: the deal name, when it was downloaded and when the model ran, the returns, every deal input, the strip months with their dates and the flat prices after them, the monthly strip prices used, the NGL profiles used, the slot inputs, and the type-curve assumptions. It always describes the last run, and says so if inputs have changed since."
+        right={<ExportButtons filename={`${stem}_Deal_Log.csv`} label="deal log" csv={() => {
+          const tc = buildTcAssumptions(r, eur, state.results.fullCycle);
+          return dealLogCsv({ dealName: state.ui.opportunityName, downloadedAt: new Date(), ranAt: state.results.ranAt, runInputs: state.results.runInputs,
+            inputsChangedSinceRun: state.results.signature !== inputSignature(state.inputs, state.ui.includeSlot), result: r, deck: data.priceDeck, tcHeads: tc.heads, tcRows: tc.rows });
+        }} />}>
+        <p className="muted" data-testid="deal-log-meta">Model run {state.results.ranAt ? fmtTimestamp(new Date(state.results.ranAt)) : "time not recorded"}.</p>
+      </Section>
       <FullCycleReturns r={r} perSlot={state.results.fullCycle} stem={stem} />
       <TcAssumptions r={r} eur={eur} perSlot={state.results.fullCycle} stem={stem} />
       <Section title="Quarterly output, first 8 quarters from model start" note="All returns and tables use the full modeled economic life. Discounted values are not shown because the engine carries no discounting, matching the reference model." right={<ExportButtons filename={`${stem}_Quarterly.csv`} csv={() => periodTableCsv(q)} />}><PeriodTableView table={q} title="$ in thousands" /></Section>
@@ -113,43 +131,7 @@ function FullCycleReturns({ r, perSlot, stem }: { r: DealResult; perSlot: Record
  * read from the run, nothing is recomputed here.
  */
 function TcAssumptions({ r, eur, perSlot, stem }: { r: DealResult; eur: SlotEur[]; perSlot: Record<number, FullCycleSummary | null> | null; stem: string }) {
-  type V = string | number | null;
-  const money = (d: number) => (x: V) => fmtNumber(x as number | null, d, "$", "", false);
-  const num = (d: number) => (x: V) => fmtNumber(x as number | null, d, "", "", false);
-  const pct = (d: number) => (x: V) => fmtPct(x as number | null, d);
-  const rows: TcAssumptionRow[] = [
-    { group: "Development" },
-    { label: "Type Curve", values: r.slots.map((s) => s.prepared.tcName), show: (v) => String(v) },
-    { label: "Gross Wells", values: r.slots.map((s) => s.prepared.grossWells), show: num(2) },
-    { label: "Net Acres", values: r.slots.map((s) => s.prepared.netAcres), show: num(1) },
-    { label: "Unit Acres", values: r.slots.map((s) => s.ownership.unitAcresFinal), show: num(0) },
-    { label: "% Unitized", values: r.slots.map((s) => s.prepared.pctUnitized), show: pct(0) },
-    { label: "Spud Month", values: r.slots.map((s) => monthToIso(s.prepared.spudMonth)), show: (v) => fmtMonth(String(v)) },
-    { label: "Flowback Delay (months)", values: r.slots.map((s) => s.prepared.flowbackDelay), show: num(0) },
-    { label: "Lateral Length (ft)", values: r.slots.map((s) => s.prepared.lateralLength), show: num(0) },
-    { label: "Dale Promote", values: r.slots.map((s) => (s.prepared.dalePromote ? "Yes" : "No")), show: (v) => String(v) },
-    { group: "Production" },
-    { label: "TC Risk", values: r.slots.map((s) => s.prepared.tcRisk), show: pct(0) },
-    { label: "NRI", values: r.slots.map((s) => s.prepared.netRevenueInterest), show: pct(1) },
-    { label: "Gas Shrink %", values: eur.map((e) => e.gasShrinkFraction), show: pct(1) },
-    { label: "Oil EUR (bbl/ft)", values: eur.map((e) => e.oilEurPerFt), show: num(0), title: EUR_LABELS.oilEurPerFt },
-    { label: "Residue Gas EUR (Mcf/ft, post-shrink)", values: eur.map((e) => e.residueGasEurPerFt), show: num(0), title: EUR_LABELS.residueGasEurPerFt },
-    { label: "NGL Yield (GPM)", values: r.slots.map((s) => s.prepared.nglYield), show: num(2) },
-    { group: "Returns (individual full-cycle)" },
-    { label: "IRR", values: r.slots.map((s) => perSlot?.[s.prepared.slotId]?.irr ?? null), show: pct(1) },
-    { label: "MOIC", values: r.slots.map((s) => perSlot?.[s.prepared.slotId]?.moic ?? null), show: (v) => fmtMultiple(v as number | null) },
-    { group: "Economics" },
-    { label: "D&C ($/ft)", values: r.slots.map((s) => s.prepared.dcCosts), show: money(0) },
-    { label: "$/Acre Bid", values: r.slots.map((s) => s.ownership.bidPriceFinal), show: money(0) },
-    { label: "Oil Diff ($/bbl)", values: r.slots.map((s) => s.prepared.oilDiff), show: money(2) },
-    { label: "Gas Diff ($/Mcf)", values: r.slots.map((s) => s.prepared.gasDiff), show: money(2) },
-    { group: "Operating Costs" },
-    { label: "Oil Opex ($/bbl)", values: r.slots.map((s) => s.prepared.oilOpexBbl), show: money(2) },
-    { label: "Gas Opex ($/Mcf)", values: r.slots.map((s) => s.prepared.gasOpexMcf), show: money(2) },
-    { label: "NGL Opex ($/bbl)", values: r.slots.map((s) => s.prepared.nglOpex), show: money(2) },
-    { label: "Fixed LOE ($/well/month)", values: r.slots.map((s) => s.prepared.fixedLoe), show: money(0) },
-  ];
-  const heads = r.slots.map((s) => ({ id: s.prepared.slotId, unit: s.prepared.daleUnitId }));
+  const { heads, rows } = buildTcAssumptions(r, eur, perSlot);
   return (
     <Section title="Type curve assumptions"
       note="One column per slot, as run: deal-level D&C and bid overrides are applied, and EURs are per foot of lateral for one gross well, risked, through the economic limit, from the last run. Gas EUR is residue gas after shrink. Returns are each slot's individual full-cycle IRR and MOIC, as in Full-cycle returns by slot."
