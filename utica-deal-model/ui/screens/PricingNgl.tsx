@@ -1,11 +1,13 @@
 import React from "react";
 import { useApp } from "../state/context";
-import { NumberField, MonthField, Section, Row, Toggle, Banner } from "../components/fields";
+import { NumberField, Section, Row, Toggle, Banner } from "../components/fields";
+import { stripMonthsOf, flatStartFromStrip, maxStripMonths } from "../state/defaults";
 import { SlotTable, type SlotColumn } from "../components/SlotTable";
 import { NGL_COMPONENTS, monthToIso, NGL_WTI_CALIBRATION_BASE } from "../../engine/index";
 import type { NglComponents, NglProfile } from "../../engine/index";
 import { fmtMonth, fmtPct } from "../format/format";
 import { ConfirmButton, TextField } from "../components/fields";
+import { columnTabKeyDown } from "../components/columnTab";
 
 type ComponentGroup = "content" | "recoverEthane" | "rejectEthane" | "nglShrink" | "nglPrices";
 const GROUPS: { key: ComponentGroup; label: string; step: number; decimals: number; max?: number; prefix?: string }[] = [
@@ -20,7 +22,7 @@ const GROUPS: { key: ComponentGroup; label: string; step: number; decimals: numb
 function ComponentTable({ values, onChange, idPrefix }: { values: Record<ComponentGroup, NglComponents>; onChange: (g: ComponentGroup, c: keyof NglComponents, v: number) => void; idPrefix: string }) {
   const sum = NGL_COMPONENTS.reduce((a, c) => a + values.content[c], 0);
   return (
-    <div className="table-wrap"><table className="comp-table" data-profile-table={idPrefix}>
+    <div className="table-wrap"><table className="comp-table" data-profile-table={idPrefix} onKeyDown={columnTabKeyDown}>
       <thead><tr><th>Component</th>{GROUPS.map((g) => <th key={g.key}>{g.label}</th>)}</tr></thead>
       <tbody>{NGL_COMPONENTS.map((c) => (
         <tr key={c}><td className="cap">{c}</td>
@@ -32,13 +34,29 @@ function ComponentTable({ values, onChange, idPrefix }: { values: Record<Compone
   );
 }
 
+/**
+ * Months of deck (strip) pricing from the effective date, counting the effective
+ * month. The engine still receives the switch month: effective + strip months.
+ */
+function StripMonths({ commodity, effective, flatStart, max, onChange }: { commodity: "Oil" | "Gas"; effective: string; flatStart: string | undefined; max: number | undefined; onChange: (iso: string) => void }) {
+  const n = stripMonthsOf(effective, flatStart);
+  return (
+    <span className="strip-months" data-strip={commodity.toLowerCase()}>
+      <NumberField label={`${commodity} strip months`} value={n} step={1} min={0} max={max} decimals={0} suffix="mo" width={150}
+        help={`Months of deck pricing, counting the effective month; the flat price applies after.${max === undefined ? "" : ` The deck covers at most ${max} months from this effective date.`}`}
+        onChange={(v) => onChange(flatStartFromStrip(effective, v))} />
+      <span className="muted strip-flat" data-strip-flat={commodity.toLowerCase()}>{flatStart ? `flat from ${fmtMonth(flatStart)}` : ""}</span>
+    </span>
+  );
+}
+
 export function PricingNgl() {
   const { state, dispatch, data, tcOptions } = useApp();
   const d = state.inputs.deal;
   const deck = data.priceDeck;
   const set = (patch: Partial<typeof d>) => dispatch({ type: "SET_DEAL", patch });
   const setComp = (group: "content" | "recoverEthane" | "rejectEthane" | "nglShrink" | "nglPrices", comp: keyof NglComponents, v: number) => set({ [group]: { ...d[group], [comp]: v } });
-  const maxSwitch = deck ? monthToIso(deck.lastMonth + 1) : undefined;
+  const maxStrip = maxStripMonths(d.effectiveDate, deck);
   const profiles = d.nglProfiles ?? [];
   const profileOptions = [{ value: "", label: "Default" }, ...profiles.map((p) => ({ value: p.id, label: p.name }))];
   const [selected, setSelected] = React.useState<Record<string, Set<number>>>({});
@@ -60,15 +78,15 @@ export function PricingNgl() {
     <>
       <Section title="Index pricing">
         <Row>
-          <Toggle label="Use monthly pricing file" checked={d.pricingMode === "file"} onChange={(v) => set({ pricingMode: v ? "file" : "flat" })} help="Off = flat oil and gas prices. On = deck until each commodity's switch month, then the flat price." />
+          <Toggle label="Use monthly pricing file" checked={d.pricingMode === "file"} onChange={(v) => set({ pricingMode: v ? "file" : "flat" })} help="Off = flat oil and gas prices. On = deck for each commodity's strip months from the effective date, then the flat price." />
           {deck && <span className="muted">Deck: {fmtMonth(monthToIso(deck.firstMonth))} to {fmtMonth(monthToIso(deck.lastMonth))}</span>}
           {!deck && d.pricingMode === "file" && <Banner kind="error">No price deck is loaded.</Banner>}
         </Row>
         <Row>
           <NumberField label={d.pricingMode === "file" ? "Flat oil after switch ($/bbl)" : "Oil price ($/bbl)"} value={d.oilPrice} step={1} min={0} decimals={2} prefix="$" onChange={(v) => set({ oilPrice: v })} />
-          {d.pricingMode === "file" && <MonthField label="Oil switch to flat" value={d.oilFlatStartDate ?? ""} max={maxSwitch} onChange={(v) => set({ oilFlatStartDate: v })} help="The selected month uses the flat price; the deck is used only for earlier months" />}
+          {d.pricingMode === "file" && <StripMonths commodity="Oil" effective={d.effectiveDate} flatStart={d.oilFlatStartDate} max={maxStrip} onChange={(iso) => set({ oilFlatStartDate: iso })} />}
           <NumberField label={d.pricingMode === "file" ? "Flat gas after switch ($/Mcf)" : "Gas price ($/Mcf)"} value={d.gasPrice} step={0.05} min={0} decimals={3} prefix="$" onChange={(v) => set({ gasPrice: v })} />
-          {d.pricingMode === "file" && <MonthField label="Gas switch to flat" value={d.gasFlatStartDate ?? ""} max={maxSwitch} onChange={(v) => set({ gasFlatStartDate: v })} />}
+          {d.pricingMode === "file" && <StripMonths commodity="Gas" effective={d.effectiveDate} flatStart={d.gasFlatStartDate} max={maxStrip} onChange={(iso) => set({ gasFlatStartDate: iso })} />}
         </Row>
       </Section>
       <Section title="Slot differentials and NGL yield" note="Gas differential and GP&T are one combined deduction applied to residue gas. NGL is priced as a fixed percent of WTI (no separate NGL differential).">
