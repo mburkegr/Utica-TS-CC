@@ -61,3 +61,13 @@ export function unitAnalysisCsv(units: readonly UnitAnalysisRow[]): string {
   return rows([["Unit ID", "Unit", "Operator", "Hearing Date", "Hearing Year", "Wells", "Avg Lateral (ft)", "D&C ($/ft)", "Unit Acres"],
     ...units.map((u) => [u.id, u.name, u.operator, u.hearingDate, u.hearingYear, u.wells, u.avgLateralFt, u.dcPerFt, u.acres])]);
 }
+
+/** One row of the type-curve assumptions table: a group heading, or a label with one raw value per slot and its display formatter. */
+export interface TcAssumptionRow { group?: string; label?: string; title?: string; values?: (string | number | null)[]; show?: (v: string | number | null) => string }
+
+/** Type-curve assumptions, transposed as on screen: one column per slot. Raw values, not display strings. */
+export function tcAssumptionsCsv(heads: { id: number; unit: string }[], table: TcAssumptionRow[]): string {
+  return rows([["TC Assumptions", ...heads.map((h) => h.unit)], ["Slot", ...heads.map((h) => h.id)],
+    ...table.map((r) => (r.group ? [r.group] : [r.label, ...(r.values ?? [])]))]);
+}
+
