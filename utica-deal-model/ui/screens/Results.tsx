@@ -8,7 +8,7 @@ import type { DealResult, DisplayWindow, FullCycleSummary, SlotEur } from "../..
 import type { ChartWindowKey } from "../state/types";
 import { fmtNumber, fmtPct, fmtMultiple, fmtMonth, fmtThousands, fmtTimestamp } from "../format/format";
 import { ExportButtons } from "../components/ExportButtons";
-import { periodTableCsv, monthlyDealCsv, fullCycleCsv, tcAssumptionsCsv, dealLogCsv, safeFileStem, type FullCycleRow } from "../format/csv";
+import { periodTableCsv, monthlyDetailCsv, fullCycleCsv, tcAssumptionsCsv, dealLogCsv, safeFileStem, type FullCycleRow } from "../format/csv";
 import { inputSignature } from "../state/signature";
 import { buildTcAssumptions } from "../adapters/tcAssumptions";
 import { buildQuarterAnnualTable } from "../adapters/periodTables";
@@ -62,8 +62,8 @@ export function Results() {
                 return dealLogCsv({ dealName: state.ui.opportunityName, downloadedAt: new Date(), ranAt: state.results.ranAt, runInputs: state.results.runInputs,
                   inputsChangedSinceRun: state.results.signature !== inputSignature(state.inputs, state.ui.includeSlot), result: r, deck: data.priceDeck, tcHeads: tc.heads, tcRows: tc.rows });
               }} /></td></tr>
-            <tr><td><b>Monthly production and cash-flow detail (full life)</b><div className="muted">One row per month, every stream and cash flow line.</div></td>
-              <td><ExportButtons filename={`${stem}_Monthly_Production_Cash_Flow.csv`} label="monthly detail" csv={() => monthlyDealCsv(r.deal.rows)} /></td></tr>
+            <tr><td><b>Monthly production and cash-flow detail (full life)</b><div className="muted">Each unit month by month, then the deal total; WI and NRI each month, so carry reversions and the Dale back-in show; prices, volumes, revenue, costs and cash flow.</div></td>
+              <td><ExportButtons filename={`${stem}_Monthly_Production_Cash_Flow.csv`} label="monthly detail" csv={() => monthlyDetailCsv(r)} /></td></tr>
           </tbody>
         </table></div>
       </Section>
@@ -144,7 +144,7 @@ function MonthlyAudit({ r, stem }: { r: DealResult; stem: string }) {
   const rows = r.deal.rows;
   const cols: [string, (m: typeof rows[number]) => string][] = [
     ["Month", (m) => fmtMonth(monthToIso(m.month))], ["Oil idx", (m) => fmtNumber(m.indexOilPrice, 2, "$", "", false)], ["Gas idx", (m) => fmtNumber(m.indexGasPrice, 3, "$", "", false)],
-    ["Net oil (bbl)", (m) => fmtNumber(m.slotNetOilProduction, 1)], ["Net residue gas (Mcf)", (m) => fmtNumber(m.slotNetGasProduction, 1)], ["Net theor. NGL (bbl)", (m) => fmtNumber(m.slotNetNglProduction, 1)],
+    ["Net oil (bbl)", (m) => fmtNumber(m.slotNetOilProduction, 1)], ["Net residue gas (Mcf)", (m) => fmtNumber(m.slotNetGasProduction, 1)], ["Net NGL (bbl)", (m) => fmtNumber(m.slotNetNglProduction, 1)],
     ["Revenue", (m) => fmtNumber(m.slotTotalRevenue, 0, "$")], ["LOE", (m) => fmtNumber(m.slotLoe, 0, "$")], ["Tax", (m) => fmtNumber(m.slotTax, 0, "$")], ["Op. profit", (m) => fmtNumber(m.slotOperatingProfit, 0, "$")],
     ["D&C", (m) => fmtNumber(m.slotCapex, 0, "$")], ["Acquisition", (m) => fmtNumber(m.slotAssetPurchase, 0, "$")], ["Total CF", (m) => fmtNumber(m.slotTotalCashFlow, 0, "$")],
     ["Payout multiple", (m) => (m.promote ? `${m.promote.runningMultiple.toFixed(2)}x` : "")], ["Back-in active", (m) => (m.promote ? (m.promote.active ? "Yes" : "No") : "")],
