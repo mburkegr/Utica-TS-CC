@@ -23,7 +23,6 @@ export function Results() {
       <h3>No results yet</h3>
       <p>Results appear here after the model runs. To get a first answer:</p>
       <ol><li>Pick a type curve for each slot on Development and set acreage, spud month and $/acre.</li><li>Check pricing, costs and any carry or Dale terms on their tabs.</li><li>Click Run Model in the left rail.</li></ol>
-      <p>Or load the C11 validation case from Deal Setup to see a complete example.</p>
     </div>
   );
   const s = dealSummary(r);
