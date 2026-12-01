@@ -10,10 +10,13 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import type { DealResult, PeriodTable, FullCycleSummary } from "../../engine/index";
-import { buildPeriodTable, calcSlotEur, dealSummary, monthToIso, SCENARIO_DC_STEP } from "../../engine/index";
+import { calcSlotEur, dealSummary, monthToIso, SCENARIO_DC_STEP } from "../../engine/index";
 import type { AppState } from "../state/types";
 import { Heatmap } from "../charts/Heatmap";
 import { ScenarioMatrix } from "../charts/ScenarioMatrix";
+import { CumulativeFcfChart, ProductionChart } from "../charts/TimeCharts";
+import { dealChartProps } from "../charts/DealCharts";
+import { buildQuarterAnnualTable } from "../adapters/periodTables";
 import { currentSensitivities } from "../adapters/sensitivityState";
 import { buildTcAssumptions } from "../adapters/tcAssumptions";
 import { PERIOD_GROUPS, fmtPeriodValue, shortLabel } from "../components/PeriodTableView";
@@ -30,6 +33,10 @@ export interface EmailReportModel {
   summary: [string, string, string?][];
   tc: { heads: { id: number; unit: string }[]; rows: TcAssumptionRow[] };
   quarterly: PeriodTable;
+  /** First annual column of the quarterly-and-annual table (a vertical rule is drawn before it). */
+  quarterlySplitAt?: number;
+  /** Cumulative FCF and production, as on the Sensitivities tab's Charts section. */
+  charts: ReportImage[];
   sensitivities: ReportSection[];
   notGenerated: string[];
 }
@@ -38,9 +45,10 @@ export interface EmailReportModel {
 const C = { ink: "#15171A", muted: "#57585A", line: "#E1E1E1", head: "#3A485C", headText: "#F1F1F1", accent: "#8AABCC", group: "#2E4D6A", zebra: "#F8F8F8" };
 const FONT = "Arial, Helvetica, sans-serif";
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const th = (s: string, left = false) => `<th style="background:${C.head};color:${C.headText};font:600 12px ${FONT};padding:6px 10px;text-align:${left ? "left" : "right"};border-bottom:2px solid ${C.accent};white-space:nowrap">${esc(s)}</th>`;
-const td = (s: string, opts: { left?: boolean; bold?: boolean; italic?: boolean; bg?: string; color?: string; indent?: boolean } = {}) =>
-  `<td style="font:${opts.italic ? "italic " : ""}${opts.bold ? 600 : 400} 12px ${FONT};color:${opts.color ?? C.ink};padding:4px 10px${opts.indent ? " 4px 20px" : ""};text-align:${opts.left ? "left" : "right"};border-bottom:1px solid ${C.line};white-space:nowrap${opts.bg ? `;background:${opts.bg}` : ""}">${esc(s)}</td>`;
+const splitRule = `;border-left:2px solid ${C.accent}`;
+const th = (s: string, left = false, split = false) => `<th style="background:${C.head};color:${C.headText};font:600 12px ${FONT};padding:6px 10px;text-align:${left ? "left" : "right"};border-bottom:2px solid ${C.accent};white-space:nowrap${split ? splitRule : ""}">${esc(s)}</th>`;
+const td = (s: string, opts: { left?: boolean; bold?: boolean; italic?: boolean; bg?: string; color?: string; indent?: boolean; split?: boolean } = {}) =>
+  `<td style="font:${opts.italic ? "italic " : ""}${opts.bold ? 600 : 400} 12px ${FONT};color:${opts.color ?? C.ink};padding:4px 10px${opts.indent ? " 4px 20px" : ""};text-align:${opts.left ? "left" : "right"};border-bottom:1px solid ${C.line};white-space:nowrap${opts.bg ? `;background:${opts.bg}` : ""}${opts.split ? splitRule : ""}">${esc(s)}</td>`;
 const table = (inner: string) => `<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid ${C.line};margin:0 0 18px 0">${inner}</table>`;
 const h2 = (s: string) => `<h2 style="font:700 16px ${FONT};color:${C.ink};margin:22px 0 4px 0">${esc(s)}</h2>`;
 const note = (s: string) => `<p style="font:400 12px ${FONT};color:${C.muted};margin:0 0 8px 0">${esc(s)}</p>`;
@@ -59,13 +67,20 @@ export function emailReportHtml(m: EmailReportModel): string {
     r.group ? `<tr>${td(r.group, { left: true, bold: true, color: C.group })}${m.tc.heads.map(() => td("")).join("")}</tr>`
       : `<tr>${td(r.label!, { left: true, bg: i % 2 ? C.zebra : undefined })}${r.values!.map((v) => td(r.show!(v), { bg: i % 2 ? C.zebra : undefined })).join("")}</tr>`).join("")));
 
-  parts.push(h2("Quarterly output, first 8 quarters ($ in thousands)"));
-  const q = m.quarterly;
-  parts.push(table(`<tr>${th("$ in thousands", true)}${q.columns.map((c) => th(c.label)).join("")}</tr>` + PERIOD_GROUPS.map((g) =>
-    `<tr>${td(g.title, { left: true, bold: true, color: C.group })}${q.columns.map(() => td("")).join("")}</tr>` + g.rows.map((metric) => {
+  parts.push(h2("Quarterly and annual output ($ in thousands)"));
+  const q = m.quarterly, sp = (i: number) => i === m.quarterlySplitAt;
+  parts.push(table(`<tr>${th("$ in thousands", true)}${q.columns.map((c, i) => th(c.label, false, sp(i))).join("")}</tr>` + PERIOD_GROUPS.map((g) =>
+    `<tr>${td(g.title, { left: true, bold: true, color: C.group })}${q.columns.map((_, i) => td("", { split: sp(i) })).join("")}</tr>` + g.rows.map((metric) => {
       const bold = g.bold?.includes(metric), italic = g.italic?.includes(metric);
-      return `<tr>${td(shortLabel(metric), { left: true, indent: true, bold, italic })}${q.values[metric].map((v) => td(fmtPeriodValue(metric, v), { bold, italic })).join("")}</tr>`;
+      return `<tr>${td(shortLabel(metric), { left: true, indent: true, bold, italic })}${q.values[metric].map((v, i) => td(fmtPeriodValue(metric, v), { bold, italic, split: sp(i) })).join("")}</tr>`;
     }).join("")).join("")));
+
+  if (m.charts.length) {
+    parts.push(h2("Cash flow and production"));
+    for (const img of m.charts) parts.push(`<div style="margin:0 0 12px 0">${img.src
+      ? `<img src="${img.src}" width="${img.width}" alt="${esc(img.title)}" style="display:block;border:1px solid ${C.line};width:${img.width}px;height:auto">`
+      : note(`${img.title}: picture could not be drawn in this browser`)}</div>`);
+  }
 
   if (m.sensitivities.length) {
     parts.push(h2("Sensitivities"));
@@ -89,7 +104,7 @@ export function emailReportHtml(m: EmailReportModel): string {
 // Assembling the model from app state
 // ---------------------------------------------------------------------------
 /** Display widths in the email (px): close to the charts' drawn size, so their labels stay readable. */
-const HEATMAP_WIDTH = 720, SCENARIO_WIDTH = 900;
+const HEATMAP_WIDTH = 720, SCENARIO_WIDTH = 900, CHART_WIDTH = 900;
 /** PNG pixels per display pixel: sharp on high-density screens without a very large file. */
 const PIXEL_RATIO = 1.5;
 
@@ -106,6 +121,12 @@ export async function buildEmailReport(state: AppState, render: ChartRenderer = 
     ["Gross / net wells", `${fmtNumber(s.grossWells, 1)} / ${fmtNumber(s.netWells, 2)}`], ["D&C, full life", fmtThousands(s.totalDncCapex, 0)],
     ["Payback", r.payback.paybackYears === null ? "N/A" : `${r.payback.paybackYears.toFixed(1)} yrs`],
     ["Peak net Boe/d", fmtNumber(s.peakNetBoePerDay, 0), s.peakNetBoeMonth === null ? undefined : fmtMonth(monthToIso(s.peakNetBoeMonth))],
+  ];
+  const qa = buildQuarterAnnualTable(r);
+  const cp = dealChartProps(r, state.ui);
+  const charts: ReportImage[] = [
+    { title: "Cumulative free cash flow", src: await render(React.createElement(CumulativeFcfChart, cp.cum), CHART_WIDTH), width: CHART_WIDTH },
+    { title: "Net production", src: await render(React.createElement(ProductionChart, cp.prod), CHART_WIDTH), width: CHART_WIDTH },
   ];
   const sens = currentSensitivities(state);
   const sections: ReportSection[] = [];
@@ -127,15 +148,15 @@ export async function buildEmailReport(state: AppState, render: ChartRenderer = 
 
   return emailReportHtml({
     dealName: state.ui.opportunityName, effectiveDate: monthToIso(r.settings.effectiveDate), ranAt: state.results.ranAt, exportedAt: now,
-    summary, tc: buildTcAssumptions(r, calcSlotEur(r), perSlot), quarterly: buildPeriodTable(r, "quarter"), sensitivities: sections, notGenerated,
+    summary, tc: buildTcAssumptions(r, calcSlotEur(r), perSlot), quarterly: qa.table, quarterlySplitAt: qa.splitAt, charts, sensitivities: sections, notGenerated,
   });
 }
 
 // ---------------------------------------------------------------------------
 // Charts to PNG (browser only)
 // ---------------------------------------------------------------------------
-const STYLE_PROPS = ["fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "fill-opacity", "stroke-opacity", "font-family", "font-size", "font-weight", "font-style", "text-anchor", "dominant-baseline", "letter-spacing"];
-const COLOR_PROPS = new Set(["fill", "stroke"]);
+const STYLE_PROPS = ["fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "fill-opacity", "stroke-opacity", "stop-color", "stop-opacity", "font-family", "font-size", "font-weight", "font-style", "text-anchor", "dominant-baseline", "letter-spacing"];
+const COLOR_PROPS = new Set(["fill", "stroke", "stop-color"]);
 
 /**
  * Renders a chart component off-screen, copies its computed styles onto the SVG
@@ -170,7 +191,10 @@ export const renderChartToPng: ChartRenderer = async (el, displayWidth) => {
         for (const p of STYLE_PROPS) {
           let v = cs.getPropertyValue(p);
           if (!v) continue;
-          if (COLOR_PROPS.has(p) && v !== "none") { canvasProbe.fillStyle = "#000"; canvasProbe.fillStyle = v; v = String(canvasProbe.fillStyle); }
+          // A paint server reference (a gradient) stays a reference, by fragment, so it still resolves inside the image.
+          const ref = /url\(\s*["']?[^"')]*?(#[^"')]+)["']?\s*\)/.exec(v);
+          if (ref) v = `url(${ref[1]})`;
+          else if (COLOR_PROPS.has(p) && v !== "none") { canvasProbe.fillStyle = "#000"; canvasProbe.fillStyle = v; v = String(canvasProbe.fillStyle); }
           style.push(`${p}:${v}`);
         }
         out.setAttribute("style", style.join(";"));

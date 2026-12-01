@@ -47,7 +47,16 @@ async function main() {
   const tables = document.querySelectorAll("table.period-table");
   const qTable = tables[0] as HTMLTableElement;
   const header = [...qTable.querySelectorAll("thead th")].map((h) => h.textContent);
-  check("quarterly table has 8 dynamic columns starting Q4 26", header.length === 9 && header[1] === "Q4 26" && header[8] === "Q3 28", header.join("|"));
+  // C11 starts Oct 2026: quarters Q4 26 through Q4 29 (12, finishing 2029), then the eight years 2030-2037.
+  check("quarterly-and-annual table: 13 quarters Q4 26 to Q4 29, then 2030 to 2037", header.length === 22 && header[1] === "Q4 26" && header[13] === "Q4 29" && header[14] === "2030" && header[21] === "2037", header.join("|"));
+  const splitTh = [...qTable.querySelectorAll("thead th")].findIndex((h) => h.classList.contains("split"));
+  check("a vertical divider sits between the last quarter and the first year", splitTh === 14 && [...qTable.querySelectorAll("tbody tr")].every((tr) => tr.children[14]?.classList.contains("split")), `divider at column ${splitTh}`);
+  const yAll = buildPeriodTable(ref, "year"), y2030 = yAll.columns.findIndex((c) => c.label === "2030");
+  const revRowQa = [...qTable.querySelectorAll("tbody tr")].find((tr) => tr.querySelector("td")?.textContent === "Total ($k)")!;
+  check("the 2030 column is the engine's annual 2030 value", [...revRowQa.querySelectorAll("td")][14].textContent === fmtNumber(yAll.values.totalRevenueK[y2030], 1, "$"), [...revRowQa.querySelectorAll("td")][14].textContent ?? "");
+  const dl = document.querySelector('[data-testid="downloads"]')!;
+  check("Downloads sits under the summary with the email export, the deal log and the monthly detail", !!dl && /Email export/.test(dl.textContent ?? "") && /Deal log/.test(dl.textContent ?? "") && /Monthly production and cash-flow detail/.test(dl.textContent ?? "") && !!dl.querySelector('[data-testid="copy-export"]') && /Copy deal log/.test(dl.textContent ?? "") && /Copy monthly detail/.test(dl.textContent ?? ""));
+  check("the charts are no longer on the Results tab", document.querySelectorAll("svg.tchart").length === 0);
   const rowByLabel = (label: string) => [...qTable.querySelectorAll("tbody tr")].find((tr) => tr.querySelector("td")?.textContent === label)!;
   const revRow = rowByLabel("Total ($k)") ?? rowByLabel("Total");
   const cells = revRow ? [...revRow.querySelectorAll("td")].slice(1).map((c) => c.textContent) : [];
@@ -109,6 +118,10 @@ async function main() {
   await waitFor(() => { if (!document.querySelector('svg.heatmap[data-metric="irr"]')) throw new Error("waiting"); }, { timeout: 15000 });
   const bases = computeBases(prep.slots, prep.deal, {}); const spec = buildStandardSpecs(bases, prep.deal, {}).find((s) => s.key === "dc_main")!;
   const grid = runTwoWaySensitivity({ slots: prep.slots, inputs: prep.deal }, spec, bases, data);
+  const dividers = [...document.querySelectorAll("[data-group-divider]")].map((d) => d.getAttribute("data-group-divider"));
+  check("Sensitivities has dividers before the carry section and before the charts", dividers.join("|") === "Carry and entry sensitivities|Charts", dividers.join("|"));
+  check("the cash flow and production charts are on the Sensitivities tab, after the Charts divider",
+    document.querySelectorAll("svg.tchart").length === 2 && !!document.querySelector('[data-group-divider="Charts"]')!.compareDocumentPosition(document.querySelector("svg.tchart")!) && (document.querySelector('[data-group-divider="Charts"]')!.compareDocumentPosition(document.querySelector("svg.tchart")!) & 4) !== 0);
   const cell = document.querySelector('svg.heatmap[data-metric="irr"] [data-cell="4-4"]')!.textContent!;
   const pyCell = L12.grids.dc_main.irr.rows[4][4];
   check("heatmap base cell equals engine grid", cell === fmtPct(grid.irr[4][4], 1), `${cell} vs ${fmtPct(grid.irr[4][4], 1)}`);

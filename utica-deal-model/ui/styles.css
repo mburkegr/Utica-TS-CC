@@ -163,6 +163,9 @@ th.sticky{background:var(--head-bg);z-index:4}tbody tr:nth-child(even) td.sticky
 .excluded td{opacity:.45}.derived{background:var(--surface-alt)!important}.ro{color:var(--muted)}.actions button{margin-right:2px}
 .period-table td.indent{padding-left:22px}.period-table tr.group td{font-weight:600;color:var(--teal);padding-top:10px;background:var(--card)!important;font-size:12px;letter-spacing:.02em}.period-table tr.bold td{font-weight:600}.period-table tr.italic td{font-style:italic;color:var(--muted)}.period-table td.sticky{min-width:230px}
 .tc-summary td.sticky.c1{font-weight:400;min-width:250px}.tc-summary tr.group td{font-weight:600;color:var(--teal);padding-top:10px;background:var(--card)!important;font-size:12px;letter-spacing:.02em}
+.period-table th.split,.period-table td.split{border-left:2px solid var(--head-accent)}
+.downloads td{vertical-align:middle;padding:10px 12px}.downloads td:last-child{text-align:right}.downloads .muted{margin-top:2px}
+.group-divider{display:flex;align-items:center;gap:12px;margin:40px 0 20px}.group-divider::before,.group-divider::after{content:"";height:2px;background:var(--line-strong);flex:1}.group-divider::before{flex:0 0 24px}.group-divider span{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--teal)}
 .strip-months{display:inline-flex;align-items:flex-end;gap:8px}.strip-flat{padding-bottom:7px;white-space:nowrap}
 .mini td,.mini th{padding:5px 10px}.mini tr.total td{font-weight:600;border-top:1px solid var(--line-strong)}.comp-table td{padding:2px 6px}.cap{text-transform:capitalize}
 

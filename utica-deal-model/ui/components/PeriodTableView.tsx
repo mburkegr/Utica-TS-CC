@@ -22,19 +22,21 @@ export function fmtPeriodValue(metric: PeriodMetric, v: number): string {
   return fmtNumber(v, 1, "$");
 }
 
-export function PeriodTableView({ table, title }: { table: PeriodTable; title: string }) {
+/** `splitAt`: index of the first column after a vertical divider (e.g. where quarters give way to years). */
+export function PeriodTableView({ table, title, splitAt }: { table: PeriodTable; title: string; splitAt?: number }) {
+  const split = (i: number) => (i === splitAt ? " split" : "");
   return (
     <div className="table-wrap">
       <table className="period-table">
-        <thead><tr><th className="sticky c1">{title}</th>{table.columns.map((c) => <th key={c.label}>{c.label}</th>)}</tr></thead>
+        <thead><tr><th className="sticky c1">{title}</th>{table.columns.map((c, i) => <th key={c.label} className={split(i).trim() || undefined}>{c.label}</th>)}</tr></thead>
         <tbody>
           {PERIOD_GROUPS.map((g) => (
             <React.Fragment key={g.title}>
-              <tr className="group"><td className="sticky c1">{g.title}</td>{table.columns.map((c) => <td key={c.label} />)}</tr>
+              <tr className="group"><td className="sticky c1">{g.title}</td>{table.columns.map((c, i) => <td key={c.label} className={split(i).trim() || undefined} />)}</tr>
               {g.rows.map((m) => (
                 <tr key={m} className={g.bold?.includes(m) ? "bold" : g.italic?.includes(m) ? "italic" : undefined}>
                   <td className="sticky c1 indent" title={PERIOD_METRIC_LABELS[m]}>{shortLabel(m)}</td>
-                  {table.values[m].map((v, i) => <td key={i} className="num">{fmtPeriodValue(m, v)}</td>)}
+                  {table.values[m].map((v, i) => <td key={i} className={`num${split(i)}`}>{fmtPeriodValue(m, v)}</td>)}
                 </tr>
               ))}
             </React.Fragment>

@@ -19,6 +19,8 @@ import { buildEmailReport, type ChartRenderer } from "../ui/export/emailReport";
 import { fmtPct, fmtMultiple } from "../ui/format/format";
 import { runDeal, runStandaloneSlots, fullCycleSummary, runTwoWaySensitivity, buildPeriodTable } from "../engine/index";
 import { Heatmap } from "../ui/charts/Heatmap";
+import { CumulativeFcfChart, ProductionChart } from "../ui/charts/TimeCharts";
+import { buildQuarterAnnualTable } from "../ui/adapters/periodTables";
 import { deck, lib } from "./adapters";
 import { loadJson, toDealInputs, toSlotInputs, type Frame } from "./harness";
 
@@ -59,16 +61,20 @@ async function main() {
   check("the deal name heads the report", /<h1[^>]*>Demis Unit Update<\/h1>/.test(html));
   check("the summary shows the run's IRR and MOIC", html.includes(`>${fmtPct(base.irr, 1)}<`) && html.includes(`>${fmtMultiple(base.moic)}<`), `${fmtPct(base.irr, 1)} / ${fmtMultiple(base.moic)}`);
   check("the type-curve assumptions table has one column per unit", base.slots.every((s) => html.includes(`>${s.prepared.daleUnitId}</th>`)) && html.includes(">Residue Gas EUR (Mcf/ft, post-shrink)<"));
-  const q = buildPeriodTable(base, "quarter");
-  check("the quarterly output carries its eight quarter columns", q.columns.every((c) => html.includes(`>${c.label}</th>`)) && q.columns.length === 8, q.columns.map((c) => c.label).join(" "));
+  const qa = buildQuarterAnnualTable(base);
+  check("the quarterly-and-annual output carries every quarter and year column", qa.table.columns.every((c) => html.includes(`>${c.label}</th>`)) && qa.table.columns.length === qa.splitAt + 8, qa.table.columns.map((c) => c.label).join(" "));
+  const firstYear = qa.table.columns[qa.splitAt].label;
+  check("the first year column carries the divider rule", new RegExp(`border-left:2px solid #8AABCC">${firstYear}</th>`).test(html), firstYear);
 
   // ---- sensitivities: pictures for what was generated, a list of what was not ----
-  check("the generated table is drawn twice (IRR and MOIC) as heatmaps at 720 px", calls.length === 2 && calls.every((c) => c.type === Heatmap && c.width === 720) && calls.map((c) => c.metric).join() === "irr,moic", JSON.stringify(calls.map((c) => [c.metric, c.width])));
+  const heat = calls.filter((c) => c.type === Heatmap);
+  check("the generated table is drawn twice (IRR and MOIC) as heatmaps at 720 px", heat.length === 2 && heat.every((c) => c.width === 720) && heat.map((c) => c.metric).join() === "irr,moic", JSON.stringify(heat.map((c) => [c.metric, c.width])));
+  check("the cumulative cash flow and production charts are drawn too, at 900 px", calls.filter((c) => c.type === CumulativeFcfChart || c.type === ProductionChart).length === 2 && calls.slice(0, 2).every((c) => c.width === 900) && html.includes(">Cash flow and production</h2>"));
   check("both pictures are embedded as images under the table's title", (html.match(/<img src="data:image\/png;base64,STUB" width="720"/g) ?? []).length === 2 && html.includes(`>${esc(first.title)}</h3>`));
   const missing = sens.grids.slice(1).map((g) => g.spec.title);
   check("the tables not generated, and the scenario matrix, are listed as left out", missing.every((t) => html.includes(esc(t))) && html.includes("Scenario matrix") && /Not included because they were not generated/.test(html));
   const noPics = await buildEmailReport(st, async () => null);
-  check("a chart this browser cannot draw leaves a note instead of a broken image", !/<img/.test(noPics) && (noPics.match(/could not be drawn/g) ?? []).length === 2);
+  check("a chart this browser cannot draw leaves a note instead of a broken image", !/<img/.test(noPics) && (noPics.match(/could not be drawn/g) ?? []).length === 4);
 
   // ---- the Results controls ----
   render(<App data={data} initial={{ ...st, ui: { ...st.ui, tab: "results" } }} restoreDraft={false} />);
