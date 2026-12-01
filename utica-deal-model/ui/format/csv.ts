@@ -27,13 +27,60 @@ export function periodTableCsv(t: PeriodTable): string {
   return rows([["Metric", ...t.columns.map((c) => c.label)], ...PERIOD_METRICS.map((m) => [PERIOD_METRIC_LABELS[m], ...t.values[m]])]);
 }
 
-export function monthlyDealCsv(deal: DealMonth[]): string {
-  const head = ["Month", "Index Oil ($/bbl)", "Index Gas ($/Mcf)", "Gross Oil (bbl)", "Gross Residue Gas (Mcf)", "Gross Theoretical NGL (bbl)", "Net Oil (bbl)", "Net Residue Gas (Mcf)", "Net Theoretical NGL (bbl)", "Net BOE",
-    "Oil Revenue", "Gas Revenue", "NGL Revenue", "Total Revenue", "LOE", "Tax", "Operating Profit", "Dale Payout OCF", "Base D&C", "Dale Carry D&C", "Total D&C", "Acquisition", "Total Cash Flow",
-    "Payout Cum. Investment", "Payout Cum. Distributions", "Payout Multiple", "Back-in Active", "Active Groups"];
-  return rows([head, ...deal.map((m) => [monthToIso(m.month), m.indexOilPrice, m.indexGasPrice, m.slotGrossOilProduction, m.slotGrossGasProduction, m.slotGrossNglProduction, m.slotNetOilProduction, m.slotNetGasProduction, m.slotNetNglProduction, m.slotNetBoe,
-    m.slotOilRevenue, m.slotGasRevenue, m.slotNglRevenue, m.slotTotalRevenue, m.slotLoe, m.slotTax, m.slotOperatingProfit, m.slotPromoteOcf, m.slotBaseCapex, m.slotDaleCarryCapex, m.slotCapex, m.slotAssetPurchase, m.slotTotalCashFlow,
-    m.promote?.cumulativeInvestment ?? "", m.promote?.cumulativeDistributions ?? "", m.promote?.runningMultiple ?? "", m.promote ? (m.promote.active ? "Yes" : "No") : "", m.promote?.activeGroupCount ?? ""])]);
+/**
+ * Monthly production and cash flow, full life: one block per unit (slot), then
+ * the deal total, in one table with a Unit column so Excel can filter it. Each
+ * unit row carries the interests in force that month, so a carry reversion or a
+ * Dale back-in shows as the month the WI and NRI step down. Costs are negative,
+ * as in the engine. Values come from the run; the only arithmetic here is the
+ * running cumulative cash flow, the deal's net-well total, and "Our NRI" =
+ * our WI that month x the lease NRI, the engine's own definition of the
+ * effective NRI behind every revenue line.
+ */
+export function monthlyDetailCsv(r: DealResult): string {
+  const end = r.deal.economicCalendarEnd;
+  const head = ["Unit", "Slot", "Type Curve", "Month", "Production Month (well age)",
+    "Index Oil ($/bbl)", "Index Gas ($/Mcf)", "Realized Oil ($/bbl)", "Realized Residue Gas ($/Mcf)", "Realized NGL ($/bbl)",
+    "Gross Wells", "WI Before Dale (decimal)", "Our WI (decimal)", "Lease NRI 8/8ths (decimal)", "Our NRI = Our WI x Lease NRI (decimal)", "Net Wells",
+    "Carry Reversion Active", "Dale Back-in Active",
+    "Gross Oil (bbl)", "Gross Residue Gas (Mcf)", "Gross NGL (bbl)", "Net Oil (bbl)", "Net Residue Gas (Mcf)", "Net NGL (bbl)", "Net BOE",
+    "Oil Revenue ($)", "Gas Revenue ($)", "NGL Revenue ($)", "Total Revenue ($)", "LOE ($)", "Severance and Ad Valorem Taxes ($)", "Operating Cash Flow ($)",
+    "D&C Our Share ($)", "D&C Dale Carry Paid by Us ($)", "D&C Total ($)", "Acquisition ($)", "Net Cash Flow ($)", "Cumulative Net Cash Flow ($)",
+    "Dale Payout: Operating Cash Flow Counted ($)", "Dale Payout: Cumulative Investment ($)", "Dale Payout: Cumulative Distributions ($)",
+    "Dale Payout: Multiple (Distributions / Investment)", "Dale Payout: Hurdle Reached", "Dale Payout: Groups with Back-in Active"];
+  const out: unknown[][] = [head];
+  const yn = (b: boolean | null | undefined) => (b ? "Yes" : "No");
+  r.promote.slots.forEach((sf, i) => {
+    const p = r.slots[i].prepared, k = sf.constants;
+    let cum = 0;
+    for (const m of sf.rows) {
+      if (m.month > end) break;
+      cum += m.slotTotalCashFlow;
+      const sch = m.promote.schedule, live = m.hasWellData;
+      out.push([p.daleUnitId, p.slotId, p.tcName, monthToIso(m.month), live ? m.period : "",
+        m.indexOilPrice, m.indexGasPrice, live ? m.localOilPrice : "", live ? m.localGasPrice : "", live ? m.localNglPrice : "",
+        k.grossWells, k.preDaleWorkingInterest, m.effectiveWorkingInterest, k.leaseNri, m.effectiveWorkingInterest * k.leaseNri, m.effectiveNetWells,
+        yn(m.carryReversionActive), yn(m.promote.ownershipFactor < 1),
+        m.slotGrossOilProduction, m.slotGrossGasProduction, m.slotGrossNglProduction, m.slotNetOilProduction, m.slotNetGasProduction, m.slotNetNglProduction, m.slotNetBoe,
+        m.slotOilRevenue, m.slotGasRevenue, m.slotNglRevenue, m.slotTotalRevenue, m.slotLoe, m.slotTax, m.slotOperatingProfit,
+        m.slotBaseCapex, m.slotDaleCarryCapex, m.slotCapex, m.slotAssetPurchase, m.slotTotalCashFlow, cum,
+        k.dalePromote ? m.slotPromoteOcf : "", sch?.cumulativeInvestment ?? "", sch?.cumulativeDistributions ?? "", sch?.runningMultiple ?? "", sch ? yn(sch.hurdleReached) : "", sch ? (sch.active ? 1 : 0) : ""]);
+    }
+  });
+  const grossWells = r.slots.reduce((s, x) => s + x.prepared.grossWells, 0);
+  let cum = 0;
+  r.deal.rows.forEach((m, j) => {
+    cum += m.slotTotalCashFlow;
+    const netWells = r.promote.slots.reduce((s, sf) => s + (sf.rows[j]?.effectiveNetWells ?? 0), 0);
+    const pr = m.promote;
+    out.push(["Deal Total", "", "", monthToIso(m.month), "", m.indexOilPrice, m.indexGasPrice, "", "", "",
+      grossWells, "", "", "", "", netWells, "", "",
+      m.slotGrossOilProduction, m.slotGrossGasProduction, m.slotGrossNglProduction, m.slotNetOilProduction, m.slotNetGasProduction, m.slotNetNglProduction, m.slotNetBoe,
+      m.slotOilRevenue, m.slotGasRevenue, m.slotNglRevenue, m.slotTotalRevenue, m.slotLoe, m.slotTax, m.slotOperatingProfit,
+      m.slotBaseCapex, m.slotDaleCarryCapex, m.slotCapex, m.slotAssetPurchase, m.slotTotalCashFlow, cum,
+      pr ? m.slotPromoteOcf : "", pr?.cumulativeInvestment ?? "", pr?.cumulativeDistributions ?? "", pr?.runningMultiple ?? "", pr ? yn(pr.hurdleReached) : "", pr?.activeGroupCount ?? ""]);
+  });
+  return rows(out);
 }
 
 export function sensitivityGridCsv(g: SensitivityGrid): string {
