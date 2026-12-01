@@ -11,14 +11,10 @@ import { ExportButtons } from "../components/ExportButtons";
 import { periodTableCsv, monthlyDealCsv, fullCycleCsv, tcAssumptionsCsv, dealLogCsv, safeFileStem, type FullCycleRow } from "../format/csv";
 import { inputSignature } from "../state/signature";
 import { buildTcAssumptions } from "../adapters/tcAssumptions";
+import { buildQuarterAnnualTable } from "../adapters/periodTables";
 import { currentSensitivities } from "../adapters/sensitivityState";
 import { buildEmailReport } from "../export/emailReport";
 import { ReportButtons } from "../components/ReportButtons";
-
-function windowFor(key: ChartWindowKey, r: DealResult): DisplayWindow {
-  const years = key === "5Y" ? 5 : key === "10Y" ? 10 : key === "20Y" ? 20 : null;
-  return years === null ? {} : { endMonth: r.deal.calendarStart + years * 12 - 1 };
-}
 
 export function Results() {
   const { state, dispatch, data } = useApp();
@@ -31,13 +27,9 @@ export function Results() {
     </div>
   );
   const s = dealSummary(r);
-  const q = React.useMemo(() => buildPeriodTable(r, "quarter"), [r]);
+  const qa = React.useMemo(() => buildQuarterAnnualTable(r), [r]);
   const y = React.useMemo(() => buildPeriodTable(r, "year"), [r]);
   const eur = React.useMemo(() => calcSlotEur(r), [r]);
-  const win = windowFor(state.ui.chartWindow, r);
-  const prod = React.useMemo(() => windowSeries(productionSeries(r), win), [r, state.ui.chartWindow]);
-  const cum = React.useMemo(() => windowSeries(cumulativeFcfSeries(r), win), [r, state.ui.chartWindow]);
-  const spuds = r.promote.slots.map((sf) => ({ month: sf.spudMonth, grossWells: sf.constants.grossWells }));
   const stem = safeFileStem(state.ui.opportunityName);
   return (
     <>
@@ -58,22 +50,26 @@ export function Results() {
       {s.promoteEnabled && (s.earliestPromoteEffective !== null
         ? <Banner kind="info">WI reversion becomes effective {fmtMonth(monthToIso(s.earliestPromoteEffective))} (earliest active Dale payout group): {fmtPct(r.settings.promoteWiReversionPct, 2)} of each party's then-current WI transfers after the {r.settings.promoteMultiple.toFixed(2)}x OCF hurdle.</Banner>
         : <Banner kind="info">WI reversion is enabled but no payout group reaches its investment multiple during the modeled life.</Banner>)}
-      <Section title="Export for email" note="An HTML report of this run for pasting into an email: the summary above, the type-curve assumptions, the quarterly output, and every sensitivity table and the scenario matrix as pictures. Tables paste as editable tables; charts paste as images. Sensitivities appear only once generated on the Sensitivities tab. Download for export saves the file; Copy for email puts the same report on your clipboard to paste straight into a new message."
-        right={<ReportButtons filename={`${stem}_Export.html`} build={() => buildEmailReport(state)} />}>
-        <p className="muted" data-testid="export-meta">{(() => { const s = currentSensitivities(state); const n = s ? s.grids.filter((g) => g.grid).length : 0, total = s ? s.grids.length : 0;
-          return `${n} of ${total} sensitivity tables generated${s?.scenario ? ", scenario matrix generated" : ", scenario matrix not generated"}.`; })()}</p>
-      </Section>
-      <Section title="Deal log" note="A CSV record of this run: the deal name, when it was downloaded and when the model ran, the returns, every deal input, the strip months with their dates and the flat prices after them, the monthly strip prices used, the NGL profiles used, the slot inputs, and the type-curve assumptions. It always describes the last run, and says so if inputs have changed since."
-        right={<ExportButtons filename={`${stem}_Deal_Log.csv`} label="deal log" csv={() => {
-          const tc = buildTcAssumptions(r, eur, state.results.fullCycle);
-          return dealLogCsv({ dealName: state.ui.opportunityName, downloadedAt: new Date(), ranAt: state.results.ranAt, runInputs: state.results.runInputs,
-            inputsChangedSinceRun: state.results.signature !== inputSignature(state.inputs, state.ui.includeSlot), result: r, deck: data.priceDeck, tcHeads: tc.heads, tcRows: tc.rows });
-        }} />}>
-        <p className="muted" data-testid="deal-log-meta">Model run {state.results.ranAt ? fmtTimestamp(new Date(state.results.ranAt)) : "time not recorded"}.</p>
+      <Section title="Downloads" note="Everything here describes the last model run. The email export is an HTML report (summary, type-curve assumptions, quarterly and annual output, the cash flow and production charts, and every generated sensitivity as pictures); Download for export saves it, Copy for email puts it on the clipboard to paste into a new message. The deal log is a CSV record of the run's inputs, pricing and NGL assumptions. The monthly detail is the full-life monthly production and cash flow.">
+        <div className="table-wrap"><table className="mini downloads" data-testid="downloads">
+          <tbody>
+            <tr><td><b>Email export</b><div className="muted" data-testid="export-meta">{(() => { const s = currentSensitivities(state); const n = s ? s.grids.filter((g) => g.grid).length : 0, total = s ? s.grids.length : 0;
+              return `${n} of ${total} sensitivity tables generated${s?.scenario ? ", scenario matrix generated" : ", scenario matrix not generated"}.`; })()}</div></td>
+              <td><ReportButtons filename={`${stem}_Export.html`} build={() => buildEmailReport(state)} /></td></tr>
+            <tr><td><b>Deal log</b><div className="muted" data-testid="deal-log-meta">Model run {state.results.ranAt ? fmtTimestamp(new Date(state.results.ranAt)) : "time not recorded"}.</div></td>
+              <td><ExportButtons filename={`${stem}_Deal_Log.csv`} label="deal log" csv={() => {
+                const tc = buildTcAssumptions(r, eur, state.results.fullCycle);
+                return dealLogCsv({ dealName: state.ui.opportunityName, downloadedAt: new Date(), ranAt: state.results.ranAt, runInputs: state.results.runInputs,
+                  inputsChangedSinceRun: state.results.signature !== inputSignature(state.inputs, state.ui.includeSlot), result: r, deck: data.priceDeck, tcHeads: tc.heads, tcRows: tc.rows });
+              }} /></td></tr>
+            <tr><td><b>Monthly production and cash-flow detail (full life)</b><div className="muted">One row per month, every stream and cash flow line.</div></td>
+              <td><ExportButtons filename={`${stem}_Monthly_Production_Cash_Flow.csv`} label="monthly detail" csv={() => monthlyDealCsv(r.deal.rows)} /></td></tr>
+          </tbody>
+        </table></div>
       </Section>
       <FullCycleReturns r={r} perSlot={state.results.fullCycle} stem={stem} />
       <TcAssumptions r={r} eur={eur} perSlot={state.results.fullCycle} stem={stem} />
-      <Section title="Quarterly output, first 8 quarters from model start" note="All returns and tables use the full modeled economic life. Discounted values are not shown because the engine carries no discounting, matching the reference model." right={<ExportButtons filename={`${stem}_Quarterly.csv`} csv={() => periodTableCsv(q)} />}><PeriodTableView table={q} title="$ in thousands" /></Section>
+      <Section title="Quarterly and annual output: 3 years by quarter, then 8 years by year" note="Quarters run from the model start through the end of its third year (at least 12 quarters), then calendar years follow, so no period is skipped or counted twice. Cumulative FCF is from the model start throughout. All returns and tables use the full modeled economic life. Discounted values are not shown because the engine carries no discounting, matching the reference model." right={<ExportButtons filename={`${stem}_Quarterly_Annual.csv`} csv={() => periodTableCsv(qa.table)} />}><PeriodTableView table={qa.table} splitAt={qa.splitAt} title="$ in thousands" /></Section>
       <Section title="Annual output, full economic life" right={<ExportButtons filename={`${stem}_Annual.csv`} csv={() => periodTableCsv(y)} />}><PeriodTableView table={y} title="$ in thousands" /></Section>
       <Section title="Type-curve outputs per slot" note="Single gross well, risked, through the economic limit. Gas is shown both pre-shrink (raw) and post-shrink (residue); NGL both as theoretical yield and recovered sales volume.">
         <div className="table-wrap"><table className="mini">
@@ -83,13 +79,6 @@ export function Results() {
               <td className="num">{fmtNumber(e.oilEurPerFt, 1)}</td><td className="num">{fmtNumber(e.rawGasEurPerFt, 1)}</td><td className="num">{fmtNumber(e.residueGasEurPerFt, 1)}</td><td className="num">{fmtPct(e.gasShrinkFraction, 1)}</td>
               <td className="num">{fmtNumber(e.theoreticalNglBblPerFt, 2)}</td><td className="num">{fmtNumber(e.recoveredNglBblPerFt, 2)}</td><td>{sl.well.shutInPeriod === null ? "curve end" : `month ${sl.well.shutInPeriod}`}</td></tr>); })}</tbody>
         </table></div>
-      </Section>
-      <Section title="Charts" right={<Row>
-        <Select label="Display window" value={state.ui.chartWindow} options={[{ value: "5Y", label: "5 years" }, { value: "10Y", label: "10 years" }, { value: "20Y", label: "20 years" }, { value: "FULL", label: "Full life" }]} onChange={(v) => dispatch({ type: "SET_UI", patch: { chartWindow: v } })} />
-        <Select label="Production view" value={state.ui.productionView} options={[{ value: "stacked", label: "Stacked Mcfe/d" }, { value: "split", label: "Stream split" }]} onChange={(v) => dispatch({ type: "SET_UI", patch: { productionView: v } })} />
-      </Row>} note="The display window only changes what is drawn. Payback, IRR, MOIC and the tables always use the full modeled life.">
-        <CumulativeFcfChart series={cum} paybackDay={r.payback.paybackDayNumber} paybackYears={r.payback.paybackYears} spuds={spuds} />
-        <ProductionChart series={prod} view={state.ui.productionView} />
       </Section>
       <MonthlyAudit r={r} stem={stem} />
     </>
@@ -161,7 +150,7 @@ function MonthlyAudit({ r, stem }: { r: DealResult; stem: string }) {
     ["Payout multiple", (m) => (m.promote ? `${m.promote.runningMultiple.toFixed(2)}x` : "")], ["Back-in active", (m) => (m.promote ? (m.promote.active ? "Yes" : "No") : "")],
   ];
   return (
-    <Section title="Monthly production and cash-flow detail (full life)" right={<Row><button className="btn secondary" onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} table</button><ExportButtons filename={`${stem}_Monthly_Production_Cash_Flow.csv`} csv={() => monthlyDealCsv(r.deal.rows)} /></Row>}>
+    <Section title="Monthly production and cash-flow detail (full life)" note="Its CSV download is in Downloads at the top of this tab." right={<Row><button className="btn secondary" onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} table</button></Row>}>
       {open && <div className="table-wrap tall"><table className="mini"><thead><tr>{cols.map((c) => <th key={c[0]}>{c[0]}</th>)}</tr></thead><tbody>{rows.map((m) => <tr key={m.month}>{cols.map((c) => <td key={c[0]} className="num">{c[1](m)}</td>)}</tr>)}</tbody></table></div>}
     </Section>
   );

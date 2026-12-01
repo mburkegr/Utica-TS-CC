@@ -8,6 +8,7 @@ import { reducer } from "../ui/state/reducer";
 import { safeFileStem, periodTableCsv, sensitivityGridCsv } from "../ui/format/csv";
 import { runDeal, buildPeriodTable, computeBases, buildStandardSpecs, runTwoWaySensitivity } from "../engine/index";
 import { prepareRun } from "../ui/adapters/prepareRun";
+import { buildQuarterAnnualTable } from "../ui/adapters/periodTables";
 import { deck, lib } from "./adapters";
 import { loadJson, toDealInputs, toSlotInputs, type Frame } from "./harness";
 
@@ -27,9 +28,9 @@ async function main() {
   check("sensitivity title stem keeps D&C ampersand", safeFileStem("D&C Costs ($/ft) vs. $/Acre Bid") === "D&C_Costs_ft_vs_Acre_Bid", safeFileStem("D&C Costs ($/ft) vs. $/Acre Bid"));
 
   // CSV content equals engine values
-  const prep = prepareRun(inputs, base.ui); const ref = runDeal(prep.slots, prep.deal, data); const q = buildPeriodTable(ref, "quarter");
+  const prep = prepareRun(inputs, base.ui); const ref = runDeal(prep.slots, prep.deal, data); const q = buildQuarterAnnualTable(ref).table;
   const csv = periodTableCsv(q); const lines = csv.trim().split("\n");
-  check("quarterly CSV header has metric + 8 quarter columns", lines[0] === ["Metric", ...q.columns.map((c) => c.label)].join(","), lines[0]);
+  check("quarterly-and-annual CSV header has metric + the quarter and year columns", lines[0] === ["Metric", ...q.columns.map((c) => c.label)].join(","), lines[0]);
   const revLine = lines.find((l) => l.startsWith("Revenues - Total"))!;
   check("quarterly CSV total revenue row carries raw engine values", revLine.split(",").slice(1).every((v, i) => Number(v) === q.values.totalRevenueK[i]));
   const bases = computeBases(prep.slots, prep.deal, {}); const spec = buildStandardSpecs(bases, prep.deal, {})[0];
@@ -59,11 +60,11 @@ async function main() {
   render(<App data={data} initial={base} restoreDraft={false} />);
   fireEvent.click(screen.getByTestId("run-model"));
   await waitFor(() => screen.getByTestId("irr"), { timeout: 5000 });
-  await waitFor(() => { if (!document.querySelector('[data-download="Towe_HMN_North_Quarterly.csv"]')) throw new Error("waiting for download button"); }, { timeout: 3000 });
-  fireEvent.click(document.querySelector('[data-download="Towe_HMN_North_Quarterly.csv"]')!);
+  await waitFor(() => { if (!document.querySelector('[data-download="Towe_HMN_North_Quarterly_Annual.csv"]')) throw new Error("waiting for download button"); }, { timeout: 3000 });
+  fireEvent.click(document.querySelector('[data-download="Towe_HMN_North_Quarterly_Annual.csv"]')!);
   await waitFor(() => { if (captured.length === 0) throw new Error("waiting for save"); }, { timeout: 3000 });
   const text = await captured[0].data.text();
-  check("download request uses the deal-named file", captured[0].filename === "Towe_HMN_North_Quarterly.csv", captured[0].filename);
+  check("download request uses the deal-named file", captured[0].filename === "Towe_HMN_North_Quarterly_Annual.csv", captured[0].filename);
   check("downloaded quarterly CSV equals the CSV builder output", text === csv);
   check("annual, monthly download buttons present", !!document.querySelector('[data-download="Towe_HMN_North_Annual.csv"]') && !!document.querySelector('[data-download="Towe_HMN_North_Monthly_Production_Cash_Flow.csv"]'));
   fireEvent.click(screen.getByText("Sensitivities"));
