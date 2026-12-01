@@ -1,6 +1,7 @@
 import React from "react";
 import type { SlotInput } from "../../engine/index";
 import { NumberField, MonthField } from "./fields";
+import { columnTabKeyDown } from "./columnTab";
 
 export type SlotColumn =
   | { key: keyof SlotInput; label: string; kind: "number"; step?: number; min?: number; max?: number; decimals?: number; prefix?: string; suffix?: string; help?: string; readOnly?: boolean }
@@ -24,7 +25,7 @@ export interface SlotTableProps {
 export function SlotTable({ slots, columns, include, onChange, onInclude, extra, extraHeaders = [], actions }: SlotTableProps) {
   return (
     <div className="table-wrap">
-      <table className="slot-table">
+      <table className="slot-table" onKeyDown={columnTabKeyDown}>
         <thead>
           <tr>
             <th className="sticky c1">Slot</th>

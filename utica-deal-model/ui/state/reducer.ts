@@ -1,6 +1,6 @@
 import type { DealInputs, SlotInput, NglProfile } from "../../engine/index";
 import type { AppState, ModelInputs, UiState, GridResult, ScenarioResult, ResultsState } from "./types";
-import { defaultSlot, defaultUi, defaultInputs } from "./defaults";
+import { defaultSlot, defaultUi, defaultInputs, stripMonthsOf, flatStartFromStrip } from "./defaults";
 import type { PriceDeck, DealResult } from "../../engine/index";
 
 export type Action =
@@ -37,8 +37,16 @@ function renumber(slots: SlotInput[]): SlotInput[] {
 /** Every branch returns new objects; engine inputs are never mutated in place. */
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
-    case "SET_DEAL":
-      return { ...state, inputs: { ...state.inputs, deal: { ...state.inputs.deal, ...action.patch } } };
+    case "SET_DEAL": {
+      // Strip pricing is entered as months from the effective date, so moving the
+      // effective date moves both switch months with it unless the patch sets them.
+      const d = state.inputs.deal, patch = { ...action.patch };
+      if (patch.effectiveDate && patch.effectiveDate !== d.effectiveDate) {
+        if (d.oilFlatStartDate && patch.oilFlatStartDate === undefined) patch.oilFlatStartDate = flatStartFromStrip(patch.effectiveDate, stripMonthsOf(d.effectiveDate, d.oilFlatStartDate));
+        if (d.gasFlatStartDate && patch.gasFlatStartDate === undefined) patch.gasFlatStartDate = flatStartFromStrip(patch.effectiveDate, stripMonthsOf(d.effectiveDate, d.gasFlatStartDate));
+      }
+      return { ...state, inputs: { ...state.inputs, deal: { ...d, ...patch } } };
+    }
     case "SET_SLOT":
       return { ...state, inputs: { ...state.inputs, slots: state.inputs.slots.map((s) => (s.slotId === action.slotId ? { ...s, ...action.patch } : s)) } };
     case "SET_SLOT_COUNT": {

@@ -1,5 +1,5 @@
 import type { DealInputs, SlotInput, PriceDeck } from "../../engine/index";
-import { monthToIso, monthIndex } from "../../engine/index";
+import { monthToIso, parseMonth } from "../../engine/index";
 import type { AppState, ModelInputs, UiState } from "./types";
 import { STATE_SCHEMA_VERSION } from "./types";
 
@@ -8,17 +8,32 @@ export function nextMonthStartIso(today = new Date()): string {
   const y = today.getFullYear(), m = today.getMonth() + 1;
   return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
 }
-export function defaultFlatStartIso(deck: PriceDeck | null, today = new Date()): string {
-  const cur = monthIndex(today.getFullYear(), today.getMonth() + 1);
-  let target = cur + 48;
-  if (deck) target = Math.min(target, deck.lastMonth + 1);
-  return monthToIso(target);
+
+/**
+ * Strip months: how many months of deck pricing a deal runs, counting the
+ * effective month, before switching to the flat price. The engine takes the
+ * switch month (oilFlatStartDate / gasFlatStartDate), which is the effective
+ * month plus the strip months: 48 months from Jan 2027 is Jan 2027 - Dec 2030
+ * on the deck, flat from Jan 2031.
+ */
+export const DEFAULT_STRIP_MONTHS = 48;
+export function stripMonthsOf(effectiveIso: string, flatStartIso: string | undefined): number {
+  return flatStartIso ? parseMonth(flatStartIso) - parseMonth(effectiveIso) : 0;
+}
+export function flatStartFromStrip(effectiveIso: string, stripMonths: number): string {
+  return monthToIso(parseMonth(effectiveIso) + Math.round(stripMonths));
+}
+/** The most strip months the deck can price from this effective date (the deck's last month is the last strip month). */
+export function maxStripMonths(effectiveIso: string, deck: PriceDeck | null): number | undefined {
+  return deck ? Math.max(0, deck.lastMonth + 1 - parseMonth(effectiveIso)) : undefined;
 }
 
 export function defaultDeal(deck: PriceDeck | null): DealInputs {
-  const flat = defaultFlatStartIso(deck);
+  const effectiveDate = nextMonthStartIso();
+  const max = maxStripMonths(effectiveDate, deck);
+  const flat = flatStartFromStrip(effectiveDate, max === undefined ? DEFAULT_STRIP_MONTHS : Math.min(DEFAULT_STRIP_MONTHS, max));
   return {
-    effectiveDate: nextMonthStartIso(), pricingMode: deck ? "file" : "flat", oilPrice: 70.0, gasPrice: 3.75,
+    effectiveDate, pricingMode: deck ? "file" : "flat", oilPrice: 70.0, gasPrice: 3.75,
     baseOilPrice: 70.0, baseGasPrice: 3.75, oilFlatStartDate: flat, gasFlatStartDate: flat,
     useDcOverride: false, dcOverride: 750.0, useBidOverride: false, bidOverride: 8000.0, useCarryOverride: false, carryOverridePct: 20.0,
     useSevTaxPct: false, oilSevTax: 0.10, gasSevTax: 0.025, adValTax: 0.025,
