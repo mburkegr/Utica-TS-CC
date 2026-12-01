@@ -28,8 +28,15 @@ const files: string[] = [];
 const walk = (d: string) => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.tsx?$/.test(f)) files.push(p); } };
 walk(path.join(root, "ui"));
 const offenders: string[] = [];
-for (const f of files) { const src = fs.readFileSync(f, "utf8"); for (const m of src.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g)) offenders.push(`${path.relative(root, f)}: ${m[0]}`); }
+// The email export is the one exception: an email cannot read CSS variables, so its palette is literal.
+const EMAIL_EXPORT = path.join(root, "ui/export/emailReport.ts");
+for (const f of files) { if (f === EMAIL_EXPORT) continue; const src = fs.readFileSync(f, "utf8"); for (const m of src.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g)) offenders.push(`${path.relative(root, f)}: ${m[0]}`); }
 check("no hardcoded colors in UI components", offenders.length === 0, offenders.slice(0, 6).join(" | "));
+// ...but every color it uses must be a light-theme token value, so the export cannot drift from the app's palette.
+const lightRoot = css.slice(css.indexOf(":root{"), css.indexOf("@media (prefers-color-scheme: dark)")).toUpperCase();
+const exportColors = [...new Set([...fs.readFileSync(EMAIL_EXPORT, "utf8").matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toUpperCase()))];
+const strays = exportColors.filter((c) => !lightRoot.includes(c));
+check("the email export's literal colors are all light-theme token values", exportColors.length > 0 && strays.length === 0, strays.join(", ") || `${exportColors.length} colors`);
 
 // Build output declares both schemes and forces neither.
 const html = fs.readFileSync(path.join(root, "dist/index.html"), "utf8");

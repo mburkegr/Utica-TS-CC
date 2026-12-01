@@ -30,6 +30,22 @@ export async function saveCsv(ns: DownloadsNs, filename: string, csv: string): P
   catch (e: any) { return e && e.code === "declined" ? "declined" : "error"; }
 }
 
+/** Offer any text file (e.g. an HTML report) to the viewer. */
+export async function saveText(ns: DownloadsNs, filename: string, text: string, type: string): Promise<"saved" | "declined" | "error"> {
+  try { await ns.save({ filename, data: new Blob([text], { type }) }); return "saved"; }
+  catch (e: any) { return e && e.code === "declined" ? "declined" : "error"; }
+}
+
+/** Put formatted HTML on the clipboard (with a plain-text fallback), so it pastes into an email with its formatting. */
+export async function copyHtml(html: string, plain: string): Promise<boolean> {
+  try {
+    const CI = (globalThis as any).ClipboardItem;
+    if (!CI || !navigator.clipboard?.write) return false;
+    await navigator.clipboard.write([new CI({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([plain], { type: "text/plain" }) })]);
+    return true;
+  } catch { return false; }
+}
+
 export function copyText(text: string): Promise<boolean> {
   try { return (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => true).catch(() => false); } catch { return Promise.resolve(false); }
 }

@@ -4,11 +4,16 @@ import { Section, Row, Select, Banner } from "../components/fields";
 import { PeriodTableView } from "../components/PeriodTableView";
 import { ProductionChart, CumulativeFcfChart } from "../charts/TimeCharts";
 import { buildPeriodTable, calcSlotEur, productionSeries, cumulativeFcfSeries, windowSeries, dealSummary, fullCycleSummary, monthToIso, EUR_LABELS } from "../../engine/index";
-import type { DealResult, DisplayWindow, FullCycleSummary } from "../../engine/index";
+import type { DealResult, DisplayWindow, FullCycleSummary, SlotEur } from "../../engine/index";
 import type { ChartWindowKey } from "../state/types";
-import { fmtNumber, fmtPct, fmtMultiple, fmtMonth, fmtThousands } from "../format/format";
+import { fmtNumber, fmtPct, fmtMultiple, fmtMonth, fmtThousands, fmtTimestamp } from "../format/format";
 import { ExportButtons } from "../components/ExportButtons";
-import { periodTableCsv, monthlyDealCsv, fullCycleCsv, safeFileStem, type FullCycleRow } from "../format/csv";
+import { periodTableCsv, monthlyDealCsv, fullCycleCsv, tcAssumptionsCsv, dealLogCsv, safeFileStem, type FullCycleRow } from "../format/csv";
+import { inputSignature } from "../state/signature";
+import { buildTcAssumptions } from "../adapters/tcAssumptions";
+import { currentSensitivities } from "../adapters/sensitivityState";
+import { buildEmailReport } from "../export/emailReport";
+import { ReportButtons } from "../components/ReportButtons";
 
 function windowFor(key: ChartWindowKey, r: DealResult): DisplayWindow {
   const years = key === "5Y" ? 5 : key === "10Y" ? 10 : key === "20Y" ? 20 : null;
@@ -16,7 +21,7 @@ function windowFor(key: ChartWindowKey, r: DealResult): DisplayWindow {
 }
 
 export function Results() {
-  const { state, dispatch } = useApp();
+  const { state, dispatch, data } = useApp();
   const r = state.results.base;
   if (!r) return (
     <div className="empty">
@@ -53,7 +58,21 @@ export function Results() {
       {s.promoteEnabled && (s.earliestPromoteEffective !== null
         ? <Banner kind="info">WI reversion becomes effective {fmtMonth(monthToIso(s.earliestPromoteEffective))} (earliest active Dale payout group): {fmtPct(r.settings.promoteWiReversionPct, 2)} of each party's then-current WI transfers after the {r.settings.promoteMultiple.toFixed(2)}x OCF hurdle.</Banner>
         : <Banner kind="info">WI reversion is enabled but no payout group reaches its investment multiple during the modeled life.</Banner>)}
+      <Section title="Export for email" note="An HTML report of this run for pasting into an email: the summary above, the type-curve assumptions, the quarterly output, and every sensitivity table and the scenario matrix as pictures. Tables paste as editable tables; charts paste as images. Sensitivities appear only once generated on the Sensitivities tab. Download for export saves the file; Copy for email puts the same report on your clipboard to paste straight into a new message."
+        right={<ReportButtons filename={`${stem}_Export.html`} build={() => buildEmailReport(state)} />}>
+        <p className="muted" data-testid="export-meta">{(() => { const s = currentSensitivities(state); const n = s ? s.grids.filter((g) => g.grid).length : 0, total = s ? s.grids.length : 0;
+          return `${n} of ${total} sensitivity tables generated${s?.scenario ? ", scenario matrix generated" : ", scenario matrix not generated"}.`; })()}</p>
+      </Section>
+      <Section title="Deal log" note="A CSV record of this run: the deal name, when it was downloaded and when the model ran, the returns, every deal input, the strip months with their dates and the flat prices after them, the monthly strip prices used, the NGL profiles used, the slot inputs, and the type-curve assumptions. It always describes the last run, and says so if inputs have changed since."
+        right={<ExportButtons filename={`${stem}_Deal_Log.csv`} label="deal log" csv={() => {
+          const tc = buildTcAssumptions(r, eur, state.results.fullCycle);
+          return dealLogCsv({ dealName: state.ui.opportunityName, downloadedAt: new Date(), ranAt: state.results.ranAt, runInputs: state.results.runInputs,
+            inputsChangedSinceRun: state.results.signature !== inputSignature(state.inputs, state.ui.includeSlot), result: r, deck: data.priceDeck, tcHeads: tc.heads, tcRows: tc.rows });
+        }} />}>
+        <p className="muted" data-testid="deal-log-meta">Model run {state.results.ranAt ? fmtTimestamp(new Date(state.results.ranAt)) : "time not recorded"}.</p>
+      </Section>
       <FullCycleReturns r={r} perSlot={state.results.fullCycle} stem={stem} />
+      <TcAssumptions r={r} eur={eur} perSlot={state.results.fullCycle} stem={stem} />
       <Section title="Quarterly output, first 8 quarters from model start" note="All returns and tables use the full modeled economic life. Discounted values are not shown because the engine carries no discounting, matching the reference model." right={<ExportButtons filename={`${stem}_Quarterly.csv`} csv={() => periodTableCsv(q)} />}><PeriodTableView table={q} title="$ in thousands" /></Section>
       <Section title="Annual output, full economic life" right={<ExportButtons filename={`${stem}_Annual.csv`} csv={() => periodTableCsv(y)} />}><PeriodTableView table={y} title="$ in thousands" /></Section>
       <Section title="Type-curve outputs per slot" note="Single gross well, risked, through the economic limit. Gas is shown both pre-shrink (raw) and post-shrink (residue); NGL both as theoretical yield and recovered sales volume.">
@@ -100,6 +119,28 @@ function FullCycleReturns({ r, perSlot, stem }: { r: DealResult; perSlot: Record
               <td className="num">{f.paybackYears === null ? "N/A" : `${f.paybackYears.toFixed(1)} yrs`}</td>
             </> : <td colSpan={12} className="muted">Run failed for this slot</td>}
           </tr>))}</tbody>
+      </table></div>
+    </Section>
+  );
+}
+
+/**
+ * Type-curve assumptions, one column per slot: the inputs each slot actually ran
+ * with (deal-level D&C and bid overrides already applied), its risked EURs per
+ * foot from the last run, and its full-cycle returns. Read-only; values are
+ * read from the run, nothing is recomputed here.
+ */
+function TcAssumptions({ r, eur, perSlot, stem }: { r: DealResult; eur: SlotEur[]; perSlot: Record<number, FullCycleSummary | null> | null; stem: string }) {
+  const { heads, rows } = buildTcAssumptions(r, eur, perSlot);
+  return (
+    <Section title="Type curve assumptions"
+      note="One column per slot, as run: deal-level D&C and bid overrides are applied, and EURs are per foot of lateral for one gross well, risked, through the economic limit, from the last run. Gas EUR is residue gas after shrink. Returns are each slot's individual full-cycle IRR and MOIC, as in Full-cycle returns by slot."
+      right={<ExportButtons filename={`${stem}_TC_Assumptions.csv`} csv={() => tcAssumptionsCsv(heads, rows)} />}>
+      <div className="table-wrap"><table className="tc-summary" data-testid="tc-assumptions">
+        <thead><tr><th className="sticky c1">TC Assumptions</th>{heads.map((h) => <th key={h.id} className="num" title={`Slot ${h.id}`}>{h.unit}</th>)}</tr></thead>
+        <tbody>{rows.map((row) => row.group
+          ? <tr key={row.group} className="group"><td className="sticky c1">{row.group}</td>{heads.map((h) => <td key={h.id} />)}</tr>
+          : <tr key={row.label} data-tc-row={row.label}><td className="sticky c1" title={row.title}>{row.label}</td>{row.values!.map((v, i) => <td key={heads[i].id} className="num">{row.show!(v)}</td>)}</tr>)}</tbody>
       </table></div>
     </Section>
   );

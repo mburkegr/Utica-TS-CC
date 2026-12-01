@@ -37,3 +37,9 @@ export function fmtDayNumber(d: number | null | undefined): string {
   const date = new Date(Math.floor(d) * 86400000);
   return `${date.getUTCMonth() + 1}/${date.getUTCDate()}/${date.getUTCFullYear()}`;
 }
+/** "12/01/2026 04:11 PM CST": local date and time with the time zone, for logs. */
+export function fmtTimestamp(d: Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: true, timeZoneName: "short" }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("month")}/${get("day")}/${get("year")} ${get("hour")}:${get("minute")} ${get("dayPeriod")} ${get("timeZoneName")}`.trim();
+}

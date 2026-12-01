@@ -84,11 +84,15 @@ export function buildPercentageSensitivityRange(base: number, pctStep = 0.05, st
 // ---------------------------------------------------------------------------
 // Bases and specs
 // ---------------------------------------------------------------------------
-export type SensitivityVariable = "bid" | "dc" | "oil" | "gas" | "tc_risk" | "ngl_yield" | "spud_date" | "carry";
+export type SensitivityVariable = "bid" | "dc" | "oil" | "gas" | "tc_risk" | "ngl_yield" | "spud_date" | "carry" | "pct_unitized";
 export type AxisFormat = "dollar" | "percent" | "percent1" | "float2" | "date";
 
 export interface SensitivityBases {
   baseDc: number; baseBid: number; baseTcRisk: number; baseNglYield: number; baseSpudMonth: MonthIndex;
+  /** Net-acre-weighted % unitized (decimal), for the base-case marker on the % unitized axis. */
+  basePctUnitized: number;
+  /** % unitized axis (decimal): 60% to 100% in 5% steps; above 100% is not meaningful. */
+  pctUnitizedValues: number[];
   dcOverrideEnabled: boolean;
   bidValues: number[]; tcRiskValues: number[]; dcValues: number[]; oilValues: number[]; gasValues: number[];
   nglYieldValues: number[]; spudDateValues: MonthIndex[]; carrySensValues: number[]; bidSensValues: number[];
@@ -117,6 +121,9 @@ export function computeBases(slots: SlotInput[], inputs: DealInputs, t: Sensitiv
   const baseBid = Math.max(1.0, inputs.useBidOverride ? Number(inputs.bidOverride) : weightedAvgByNetAcres(slots, "bidPerAcre"));
   const baseTcRisk = weightedAvgByNetAcres(slots, "tcRisk");
   const baseNglYield = weightedAvgByNetAcres(slots, "nglYield");
+  const basePctUnitized = weightedAvgByNetAcres(slots, "pctUnitized");
+  const pctUnitizedValues: number[] = [];
+  for (let i = 8; i >= 0; i--) pctUnitizedValues.push(round10(1.0 - 0.05 * i));
   const spuds = slots.map((s) => ({ spudMonth: parseMonthSafe(s.drillingSpudMonth), netAcres: Number(s.netAcres) || 0 }));
   const baseSpudMonth = weightedAvgSpudMonth(spuds, spuds[0]?.spudMonth ?? 0);
   const tcRiskValues: number[] = [];
@@ -128,7 +135,7 @@ export function computeBases(slots: SlotInput[], inputs: DealInputs, t: Sensitiv
   const carrySensValues: number[] = [], bidSensValues: number[] = [];
   for (let i = 0; i < 7; i++) { carrySensValues.push(round10((carryStart + carryStep * i) / 100.0)); bidSensValues.push(Math.max(1.0, round10(bidStart + bidStep * i))); }
   return {
-    baseDc, baseBid, baseTcRisk, baseNglYield, baseSpudMonth, dcOverrideEnabled,
+    baseDc, baseBid, baseTcRisk, baseNglYield, baseSpudMonth, basePctUnitized, pctUnitizedValues, dcOverrideEnabled,
     bidValues: buildSensitivityRange(baseBid, 500.0, 4, 1.0), tcRiskValues,
     dcValues: t.useDcPctSteps ? buildPercentageSensitivityRange(baseDc, 0.05, 4, 0.0) : buildSensitivityRange(baseDc, 50.0, 4, 0.0),
     oilValues: buildSensitivityRange(Number(inputs.oilPrice), 5.0, 4), gasValues: buildSensitivityRange(Number(inputs.gasPrice), 0.25, 4),
@@ -164,6 +171,8 @@ export function buildStandardSpecs(b: SensitivityBases, inputs: DealInputs, t: S
     { key: "spud_tc", title: "Spud Date vs. TC Risk Sensitivity", xValues: b.spudDateValues, xVariable: "spud_date", xTitle: "Spud Date", xFormat: "date", baseX: b.baseSpudMonth,
       yValues: b.tcRiskValues, yVariable: "tc_risk", yTitle: "TC Risk", yFormat: "percent", baseY: b.baseTcRisk,
       caption: "Spud timing shifts in 3-month increments from 12 months earlier to 12 months later. Every slot shifts by the same amount so relative timing is preserved." },
+    { ...M("unitized_main", "% Unitized", b.pctUnitizedValues, "pct_unitized", "% Unitized", "percent", b.basePctUnitized),
+      caption: "Each column sets every slot's % unitized to that value, from 60% up to 100% in 5% steps. Working interest scales with % unitized; the acquisition cost does not." },
   ];
 }
 
@@ -203,6 +212,7 @@ export function applySensitivityValue(c: SensitivityCase, variable: SensitivityV
     case "gas": inputs.gasPrice = Number(value); break;
     case "tc_risk": { const d = Number(value) - b.baseTcRisk; for (const s of slots) s.tcRisk = Math.max(0.0, (Number(s.tcRisk) || 0) + d); break; }
     case "ngl_yield": { const d = Number(value) - b.baseNglYield; for (const s of slots) s.nglYield = Math.max(0.0, (Number(s.nglYield) || 0) + d); break; }
+    case "pct_unitized": { const v = Math.max(0.0, Math.min(1.0, Number(value))); for (const s of slots) s.pctUnitized = v; break; }
     case "carry": inputs.useCarryOverride = true; inputs.carryOverridePct = Math.max(0.0, Math.min(100.0, Number(value) * 100.0)); break;
     default: throw new Error(`Unsupported sensitivity variable: ${variable}`);
   }

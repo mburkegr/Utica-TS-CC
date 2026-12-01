@@ -18,6 +18,9 @@ export function ScenarioMatrix({ points, dcLabels, pricingLabels, baseBid, baseT
   const nearest = (arr: number[], t: number) => arr.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a));
   const baseTc = nearest([0.8, 1.0, 1.2], Math.round(baseTcRisk * 100) / 100);
   const baseBidV = nearest(bids, baseBid);
+  // TC-risk legend, right-aligned so its last label ("TC 120%") ends inside the chart.
+  const TC_LEGEND_STEP = 95;
+  const tcLegendX = w - 24 - 3 * TC_LEGEND_STEP;
   return (
     <svg className="scatter" viewBox={`0 0 ${w} ${h}`} aria-label="Scenario matrix: IRR vs $/acre bid">
       {panels.map((pc, i) => {
@@ -37,7 +40,7 @@ export function ScenarioMatrix({ points, dcLabels, pricingLabels, baseBid, baseT
       })}
       <text x={left} y={top + ph + 46} className="sc-axis">IRR</text>
       {(["Low", "Base", "High"] as const).map((k, i) => <g key={k}><circle cx={left + 120 + i * 190} cy={h - 22} r={6} fill={DC_COLOR[k]} /><text x={left + 132 + i * 190} y={h - 18} className="sc-tick">{dcLabels[k]}</text></g>)}
-      {[0.8, 1.0, 1.2].map((t, i) => <g key={t}><circle cx={left + 3 * pw - 120 + i * 90} cy={h - 22} r={TC_SIZE[String(t)]} fill="var(--muted)" /><text x={left + 3 * pw - 106 + i * 90} y={h - 18} className="sc-tick">TC {Math.round(t * 100)}%</text></g>)}
+      {[0.8, 1.0, 1.2].map((t, i) => <g key={t}><circle cx={tcLegendX + i * TC_LEGEND_STEP} cy={h - 22} r={TC_SIZE[String(t)]} fill="var(--muted)" /><text x={tcLegendX + 14 + i * TC_LEGEND_STEP} y={h - 18} className="sc-tick">TC {Math.round(t * 100)}%</text></g>)}
     </svg>
   );
 }

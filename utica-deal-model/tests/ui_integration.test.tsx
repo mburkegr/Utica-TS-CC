@@ -11,7 +11,7 @@ import { App } from "../ui/App";
 import { initialState } from "../ui/state/defaults";
 import { prepareRun } from "../ui/adapters/prepareRun";
 import { fmtPct, fmtMultiple, fmtNumber } from "../ui/format/format";
-import { runDeal, buildPeriodTable, computeBases, buildStandardSpecs, runTwoWaySensitivity } from "../engine/index";
+import { runDeal, buildPeriodTable, computeBases, buildStandardSpecs, runTwoWaySensitivity, calcSlotEur } from "../engine/index";
 import { deck, lib } from "./adapters";
 import { loadJson, toDealInputs, toSlotInputs, type Frame } from "./harness";
 
@@ -69,8 +69,26 @@ async function main() {
 
   const fcIrrBySlot = inputs.slots.map((sl) => fcText("data-full-cycle-irr", String(sl.slotId)));
 
+  // Type-curve assumptions: one column per slot, values read from the run.
+  const tca = document.querySelector('[data-testid="tc-assumptions"]') as HTMLTableElement;
+  const tcaRow = (label: string) => [...tca.querySelectorAll(`[data-tc-row="${label}"] td`)].slice(1).map((c) => c.textContent);
+  const tcaHeads = [...tca.querySelectorAll("thead th")].slice(1).map((h) => h.textContent);
+  const eurs = calcSlotEur(ref);
+  check("TC assumptions has one column per slot, headed by its unit", tcaHeads.join("|") === ref.slots.map((s) => s.prepared.daleUnitId).join("|"), tcaHeads.join("|"));
+  check("TC assumptions carries the five groups and 25 rows", tca.querySelectorAll("tr.group").length === 5 && tca.querySelectorAll("tbody tr[data-tc-row]").length === 25);
+  check("type curve, net acres, unit acres and bid are the values the run used",
+    tcaRow("Type Curve").join("|") === ref.slots.map((s) => s.prepared.tcName).join("|")
+      && tcaRow("Net Acres").join("|") === ref.slots.map((s) => fmtNumber(s.prepared.netAcres, 1, "", "", false)).join("|")
+      && tcaRow("Unit Acres").join("|") === ref.slots.map((s) => fmtNumber(s.ownership.unitAcresFinal, 0, "", "", false)).join("|")
+      && tcaRow("$/Acre Bid").join("|") === ref.slots.map((s) => fmtNumber(s.ownership.bidPriceFinal, 0, "$", "", false)).join("|"),
+    `${tcaRow("Net Acres").join(", ")} | ${tcaRow("$/Acre Bid").join(", ")}`);
+  check("oil and residue gas EUR per foot are the run's risked EURs", tcaRow("Oil EUR (bbl/ft)").join("|") === eurs.map((e) => fmtNumber(e.oilEurPerFt, 0, "", "", false)).join("|")
+    && tcaRow("Residue Gas EUR (Mcf/ft, post-shrink)").join("|") === eurs.map((e) => fmtNumber(e.residueGasEurPerFt, 0, "", "", false)).join("|"), tcaRow("Residue Gas EUR (Mcf/ft, post-shrink)").join(", "));
+  check("TC assumptions IRR matches the full-cycle table for every slot", tcaRow("IRR").join("|") === fcIrrBySlot.join("|") && fcIrrBySlot.every((t) => t !== ""), tcaRow("IRR").join(", "));
+
   // Standalone slot returns on the Development tab
-  fireEvent.click(screen.getByText("Development"));
+  // The rail tab, not the "Development" group heading in the TC assumptions table.
+  fireEvent.click([...document.querySelectorAll(".rail .tab")].find((t) => t.textContent?.startsWith("Development"))!);
   const st = document.querySelector('[data-standalone-irr="1"]')!.textContent;
   check("standalone slot 1 IRR equals fixture at display precision", st === fmtPct(L10.standalone_slot_returns["1"].irr, 1), `${st}`);
 

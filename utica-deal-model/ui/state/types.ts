@@ -28,6 +28,9 @@ export interface ResultsState {
   standalone: Record<number, { irr: number | null; moic: number | null }> | null;
   /** Full-cycle totals and returns of each standalone slot run (null where the run failed). */
   fullCycle: Record<number, FullCycleSummary | null> | null;
+  /** When the model was run (ISO), and the exact inputs it ran with (included slots only); for the deal log. */
+  ranAt: string | null;
+  runInputs: ModelInputs | null;
   grids: Record<string, GridResult>;
   scenario: ScenarioResult | null;
   error: string | null;
