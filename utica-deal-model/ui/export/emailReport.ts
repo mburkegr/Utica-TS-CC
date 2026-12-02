@@ -120,7 +120,6 @@ export async function buildEmailReport(state: AppState, render: ChartRenderer = 
     ["Net acres", fmtNumber(s.totalNetAcres, 1)], ["Acquisition", fmtThousands(s.totalAcquisition, 0), `${fmtNumber(s.blendedBidPerAcre, 0, "$")} per acre`],
     ["Gross / net wells", `${fmtNumber(s.grossWells, 1)} / ${fmtNumber(s.netWells, 2)}`], ["D&C, full life", fmtThousands(s.totalDncCapex, 0)],
     ["Payback", r.payback.paybackYears === null ? "N/A" : `${r.payback.paybackYears.toFixed(1)} yrs`],
-    ["Peak net Boe/d", fmtNumber(s.peakNetBoePerDay, 0), s.peakNetBoeMonth === null ? undefined : fmtMonth(monthToIso(s.peakNetBoeMonth))],
   ];
   const qa = buildQuarterAnnualTable(r);
   const cp = dealChartProps(r, state.ui);

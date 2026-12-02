@@ -61,6 +61,7 @@ async function main() {
   check("the deal name heads the report", /<h1[^>]*>Demis Unit Update<\/h1>/.test(html));
   check("the summary shows the run's IRR and MOIC", html.includes(`>${fmtPct(base.irr, 1)}<`) && html.includes(`>${fmtMultiple(base.moic)}<`), `${fmtPct(base.irr, 1)} / ${fmtMultiple(base.moic)}`);
   check("the type-curve assumptions table has one column per unit", base.slots.every((s) => html.includes(`>${s.prepared.daleUnitId}</th>`)) && html.includes(">Residue Gas EUR (Mcf/ft, post-shrink)<"));
+  check("the summary has no peak Boe/d line", !/Peak net Boe\/d/i.test(html));
   const qa = buildQuarterAnnualTable(base);
   check("the quarterly-and-annual output carries every quarter and year column", qa.table.columns.every((c) => html.includes(`>${c.label}</th>`)) && qa.table.columns.length === qa.splitAt + 8, qa.table.columns.map((c) => c.label).join(" "));
   const firstYear = qa.table.columns[qa.splitAt].label;
@@ -78,6 +79,7 @@ async function main() {
 
   // ---- the Results controls ----
   render(<App data={data} initial={{ ...st, ui: { ...st.ui, tab: "results" } }} restoreDraft={false} />);
+  check("the Results summary band has no peak Boe/d stat", !screen.queryByTestId("peak-boepd") && !/Peak net Boe\/d/i.test(document.body.textContent ?? ""));
   check("Results offers Copy for email (Download for export appears where the artifact grants downloads)", !!screen.getByTestId("copy-export") && screen.getByTestId("copy-export").textContent === "Copy for email");
   check("Results says which sensitivities the export will include", screen.getByTestId("export-meta").textContent === `1 of ${sens.grids.length} sensitivity tables generated, scenario matrix not generated.`, screen.getByTestId("export-meta").textContent ?? "");
   check("the deal log sits beside it, with the model-run time", /Copy deal log/.test(document.body.textContent ?? "") && /Model run \d{2}\/\d{2}\/\d{4}/.test(screen.getByTestId("deal-log-meta").textContent ?? ""), screen.getByTestId("deal-log-meta").textContent ?? "");

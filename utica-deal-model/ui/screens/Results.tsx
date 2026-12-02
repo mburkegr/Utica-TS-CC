@@ -44,7 +44,6 @@ export function Results() {
           <div className="stat"><span>Gross / net wells</span><b>{fmtNumber(s.grossWells, 1)} / {fmtNumber(s.netWells, 2)}</b></div>
           <div className="stat"><span>D&C, full life</span><b>{fmtThousands(s.totalDncCapex, 0)}</b></div>
           <div className="stat"><span>Payback</span><b data-testid="payback">{r.payback.paybackYears === null ? "N/A" : `${r.payback.paybackYears.toFixed(1)} yrs`}</b></div>
-          <div className="stat"><span>Peak net Boe/d</span><b data-testid="peak-boepd">{fmtNumber(s.peakNetBoePerDay, 0)}</b><em>{s.peakNetBoeMonth === null ? "" : `${fmtMonth(monthToIso(s.peakNetBoeMonth))}, gross ${fmtNumber(s.peakGrossBoePerDay, 0)}`}</em></div>
         </div>
       </div>
       {s.promoteEnabled && (s.earliestPromoteEffective !== null
