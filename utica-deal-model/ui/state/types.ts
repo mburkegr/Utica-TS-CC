@@ -1,4 +1,4 @@
-import type { DealInputs, SlotInput, DealResult, FullCycleSummary, SensitivityGrid, ScenarioPoint } from "../../engine/index";
+import type { DealInputs, SlotInput, DealResult, FullCycleSummary, SensitivityGrid, ScenarioPoint, CarryType } from "../../engine/index";
 
 export const STATE_SCHEMA_VERSION = "utica-ui-v1";
 
@@ -13,6 +13,8 @@ export interface UiState {
   useTcRiskAsMain: boolean;
   useDcPctSteps: boolean;
   carryStartPct: number; carryStepPct: number; bidStart: number | null; bidStep: number;
+  /** Carry structure the Carry vs. D&C table uses on its own, and the seller's retained acres as a multiple of ours (cost carry). */
+  carrySensType: CarryType; carrySensSellerMultiple: number;
   productionView: "stacked" | "split";
 }
 

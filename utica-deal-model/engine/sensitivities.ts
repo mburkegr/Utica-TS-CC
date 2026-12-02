@@ -17,7 +17,7 @@
 
 import { runDealMetrics, type DealRunOptions, type EngineData } from "./deal";
 import type { MonthIndex } from "./months";
-import type { DealInputs, SlotInput } from "./types";
+import type { CarryType, DealInputs, SlotInput } from "./types";
 
 // ---------------------------------------------------------------------------
 // Weighted bases
@@ -84,7 +84,7 @@ export function buildPercentageSensitivityRange(base: number, pctStep = 0.05, st
 // ---------------------------------------------------------------------------
 // Bases and specs
 // ---------------------------------------------------------------------------
-export type SensitivityVariable = "bid" | "dc" | "oil" | "gas" | "tc_risk" | "ngl_yield" | "spud_date" | "carry" | "pct_unitized";
+export type SensitivityVariable = "bid" | "dc" | "oil" | "gas" | "tc_risk" | "ngl_yield" | "spud_date" | "carry" | "pct_unitized" | "nri";
 export type AxisFormat = "dollar" | "percent" | "percent1" | "float2" | "date";
 
 export interface SensitivityBases {
@@ -93,16 +93,29 @@ export interface SensitivityBases {
   basePctUnitized: number;
   /** % unitized axis (decimal): 60% to 100% in 5% steps; above 100% is not meaningful. */
   pctUnitizedValues: number[];
+  /** Net-acre-weighted lease NRI (decimal) and its axis: base -10% to +10% in 2.5% steps, held to 0-100%. */
+  baseNri: number; nriValues: number[];
+  /**
+   * How the Carry vs. D&C table applies its carry. null (the default, and what the
+   * Python reference does): each slot keeps its own carry type. Set: every slot uses
+   * this type; for a cost carry, a slot with no seller net acres entered assumes the
+   * seller keeps sellerMultiple x the slot's net acres.
+   */
+  carrySensSetup: CarrySensSetup | null;
   dcOverrideEnabled: boolean;
   bidValues: number[]; tcRiskValues: number[]; dcValues: number[]; oilValues: number[]; gasValues: number[];
   nglYieldValues: number[]; spudDateValues: MonthIndex[]; carrySensValues: number[]; bidSensValues: number[];
 }
+
+export interface CarrySensSetup { type: CarryType; sellerMultiple: number }
 
 export interface SensitivityToggles {
   useTcRiskAsMain?: boolean;
   useDcPctSteps?: boolean;
   /** Carry / entry custom sensitivities: seven levels each (app defaults 10% + 5% steps, base bid + $500 steps). */
   carryStartPct?: number; carryStepPct?: number; bidStart?: number; bidStep?: number;
+  /** Carry structure for the Carry vs. D&C table on its own; omit to use each slot's carry type. */
+  carrySensType?: CarryType; carrySensSellerMultiple?: number;
 }
 
 export interface SensitivitySpec {
@@ -112,6 +125,8 @@ export interface SensitivitySpec {
   yValues: (number | MonthIndex)[]; yVariable: SensitivityVariable; yTitle: string; yFormat: AxisFormat; baseY?: number;
   /** Forced base-case changes applied before the grid runs (carry/entry customs). */
   forcing?: "bid_to_one_dollar" | "carry_off";
+  /** The carry setup a carry table ran with (part of its identity, so a change marks it stale). */
+  carrySetup?: CarrySensSetup;
   caption?: string;
 }
 
@@ -124,6 +139,12 @@ export function computeBases(slots: SlotInput[], inputs: DealInputs, t: Sensitiv
   const basePctUnitized = weightedAvgByNetAcres(slots, "pctUnitized");
   const pctUnitizedValues: number[] = [];
   for (let i = 8; i >= 0; i--) pctUnitizedValues.push(round10(1.0 - 0.05 * i));
+  const baseNri = weightedAvgByNetAcres(slots, "netRevenueInterest");
+  const nriValues: number[] = [];
+  for (let i = -4; i <= 4; i++) nriValues.push(round10(Math.max(0.0, Math.min(1.0, baseNri + 0.025 * i))));
+  const carrySensSetup: CarrySensSetup | null = t.carrySensType
+    ? { type: t.carrySensType === "cost" ? "cost" : "wi_given_up", sellerMultiple: Math.max(0.0, Number(t.carrySensSellerMultiple ?? 1.0)) }
+    : null;
   const spuds = slots.map((s) => ({ spudMonth: parseMonthSafe(s.drillingSpudMonth), netAcres: Number(s.netAcres) || 0 }));
   const baseSpudMonth = weightedAvgSpudMonth(spuds, spuds[0]?.spudMonth ?? 0);
   const tcRiskValues: number[] = [];
@@ -135,7 +156,7 @@ export function computeBases(slots: SlotInput[], inputs: DealInputs, t: Sensitiv
   const carrySensValues: number[] = [], bidSensValues: number[] = [];
   for (let i = 0; i < 7; i++) { carrySensValues.push(round10((carryStart + carryStep * i) / 100.0)); bidSensValues.push(Math.max(1.0, round10(bidStart + bidStep * i))); }
   return {
-    baseDc, baseBid, baseTcRisk, baseNglYield, baseSpudMonth, basePctUnitized, pctUnitizedValues, dcOverrideEnabled,
+    baseDc, baseBid, baseTcRisk, baseNglYield, baseSpudMonth, basePctUnitized, pctUnitizedValues, baseNri, nriValues, carrySensSetup, dcOverrideEnabled,
     bidValues: buildSensitivityRange(baseBid, 500.0, 4, 1.0), tcRiskValues,
     dcValues: t.useDcPctSteps ? buildPercentageSensitivityRange(baseDc, 0.05, 4, 0.0) : buildSensitivityRange(baseDc, 50.0, 4, 0.0),
     oilValues: buildSensitivityRange(Number(inputs.oilPrice), 5.0, 4), gasValues: buildSensitivityRange(Number(inputs.gasPrice), 0.25, 4),
@@ -173,14 +194,22 @@ export function buildStandardSpecs(b: SensitivityBases, inputs: DealInputs, t: S
       caption: "Spud timing shifts in 3-month increments from 12 months earlier to 12 months later. Every slot shifts by the same amount so relative timing is preserved." },
     { ...M("unitized_main", "% Unitized", b.pctUnitizedValues, "pct_unitized", "% Unitized", "percent", b.basePctUnitized),
       caption: "Each column sets every slot's % unitized to that value, from 60% up to 100% in 5% steps. Working interest scales with % unitized; the acquisition cost does not." },
+    { ...M("nri_main", "NRI", b.nriValues, "nri", "NRI (8/8ths)", "percent1", b.baseNri),
+      caption: "Lease NRI (8/8ths) from 10% below to 10% above the deal's net-acre-weighted NRI in 2.5% steps. Each column adds the same change to every slot's own NRI, so differences between slots are kept; revenue scales with NRI, costs do not." },
   ];
 }
 
 export function buildCarryEntrySpecs(b: SensitivityBases): SensitivitySpec[] {
+  const cs = b.carrySensSetup;
+  const carryCaption = !cs
+    ? "Acquisition forced to $1/acre; carry applies as a deal-level override to every included slot, using each slot's carry type. A cost carry moves only on slots with seller net acres entered."
+    : cs.type === "cost"
+      ? `Acquisition forced to $1/acre. Cost carry on every included slot: we keep our WI and pay the carry % of the seller's D&C share. Seller's retained acres: the slot's seller net acres where entered, otherwise ${cs.sellerMultiple.toFixed(2)}x our net acres. The deal's own carry settings are not needed.`
+      : "Acquisition forced to $1/acre. WI-given-up carry on every included slot: we pay D&C at our full WI and give up the carry % of our WI from first production. The deal's own carry settings are not needed.";
   return [
     { key: "carry_dc_custom", title: "Carry vs. D&C Costs Sensitivity", xValues: b.dcValues, xVariable: "dc", xTitle: "D&C Costs ($/ft)", xFormat: "dollar",
       yValues: b.carrySensValues, yVariable: "carry", yTitle: "Carry", yFormat: "percent1", forcing: "bid_to_one_dollar",
-      caption: "Acquisition forced to $1/acre; carry applies as a deal-level override to every included slot, using each slot's carry type. A cost carry moves only on slots with seller net acres entered." },
+      ...(cs ? { carrySetup: cs } : {}), caption: carryCaption },
     { key: "bid_dc_custom", title: "$/Acre vs. D&C Costs Sensitivity", xValues: b.dcValues, xVariable: "dc", xTitle: "D&C Costs ($/ft)", xFormat: "dollar",
       yValues: b.bidSensValues, yVariable: "bid", yTitle: "$/Acre Bid", yFormat: "dollar", forcing: "carry_off",
       caption: "Carry forced off on every slot; the $/acre axis starts at the entered value and increases by the entered step for seven levels." },
@@ -213,7 +242,16 @@ export function applySensitivityValue(c: SensitivityCase, variable: SensitivityV
     case "tc_risk": { const d = Number(value) - b.baseTcRisk; for (const s of slots) s.tcRisk = Math.max(0.0, (Number(s.tcRisk) || 0) + d); break; }
     case "ngl_yield": { const d = Number(value) - b.baseNglYield; for (const s of slots) s.nglYield = Math.max(0.0, (Number(s.nglYield) || 0) + d); break; }
     case "pct_unitized": { const v = Math.max(0.0, Math.min(1.0, Number(value))); for (const s of slots) s.pctUnitized = v; break; }
-    case "carry": inputs.useCarryOverride = true; inputs.carryOverridePct = Math.max(0.0, Math.min(100.0, Number(value) * 100.0)); break;
+    case "nri": { const d = Number(value) - b.baseNri; for (const s of slots) s.netRevenueInterest = Math.max(0.0, Math.min(1.0, (Number(s.netRevenueInterest) || 0) + d)); break; }
+    case "carry": {
+      inputs.useCarryOverride = true; inputs.carryOverridePct = Math.max(0.0, Math.min(100.0, Number(value) * 100.0));
+      const cs = b.carrySensSetup;
+      if (cs) for (const s of slots) {
+        s.carryType = cs.type;
+        if (cs.type === "cost" && !(Number(s.sellerNetAcres) > 0)) s.sellerNetAcres = (Number(s.netAcres) || 0) * cs.sellerMultiple;
+      }
+      break;
+    }
     default: throw new Error(`Unsupported sensitivity variable: ${variable}`);
   }
   return { slots, inputs };
