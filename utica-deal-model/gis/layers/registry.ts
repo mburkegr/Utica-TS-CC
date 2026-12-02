@@ -3,7 +3,7 @@
  * optional layers (none yet) are off by default and lazy-load on first toggle.
  * The map draws whatever is registered here; it has no dataset-specific code.
  */
-import { tcBaseLateral, tcOilEur, tcGasEur, tcCurveName } from "../tcCurves";
+import { tcBaseLateral, tcOilEur, tcGasEur, tcCurveName, tcAreaLabel } from "../tcCurves";
 import type { LayerDefinition, PathStyle, StyleToken } from "./types";
 
 const REGION_PREFIX = /^(Core|North|South)\s+/;
@@ -175,7 +175,7 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
     id: "opt.tc_areas", name: "Type Curve Areas", category: "reference", tier: "optional", geometry: "polygon",
     source: { kind: "asset", manifestKey: "tc_areas" }, loading: "lazy", defaultVisible: false, renderer: "svg",
     zIndex: 40, idField: "TC_NUMBER", nameField: "NAME", selectable: true, selectionPriority: 40,
-    description: "Type-curve areas (30 polygons) with spacing and confidence. Base lateral and EURs shown are the model's type curves from the owner's workbook, matched by TC number, not the map file's own figures. Labeled by TC number when enabled.",
+    description: "Type-curve areas (30 polygons) with spacing and confidence. Base lateral and EURs shown, in the popup and on the labels, are the model's type curves from the owner's workbook, matched by TC number, not the map file's own figures. Labeled with the TC number, base lateral and EUR per foot when enabled.",
     attribution: "Internal interpretation (Utica_TC_Areas, 2026-09-21)",
     popup: {
       title: (p) => `TC ${p.TC_NUMBER ?? "?"}: ${p.NAME ?? ""}`,
@@ -192,7 +192,8 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
         { key: "CONFIDENCE", label: "Confidence", format: "text" },
       ],
     },
-    label: { field: "TC_NUMBER", defaultOn: true, className: "gis-label gis-label-tc", avoidCollisions: true, fontPx: 12, paddingPx: 4 },
+    // TC number plus the workbook curve's base lateral and EURs per foot; the bare number when those are not loaded.
+    label: { field: "TC_NUMBER", derive: tcAreaLabel, defaultOn: true, className: "gis-label gis-label-tc", avoidCollisions: true, fontPx: 12, paddingPx: 4 },
     style: { kind: "static", legendLabel: "Type curve area", style: { stroke: "--gis-tc-line", weight: 1.6, opacity: 1, dashArray: "6 3", fill: "--gis-tc-fill", fillOpacity: 0.12 } },
   },
   {

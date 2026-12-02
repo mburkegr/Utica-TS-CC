@@ -14,4 +14,4 @@ export { legendFor, styleForFeature, classKey, cssTokenResolver, type LegendEntr
 export { formatValue, fieldValue, popupSection, popupHtml, type PopupSection } from "./format";
 export { toggleUnitId, unitAnalysisRows, unitAnalysisSummary, type UnitAnalysisRow, type UnitAnalysisSummary } from "./unitSelection";
 export { buildUnitIndex, searchUnits, normalizeQuery, operatorOptions, filterUnitsByOperators, MIN_QUERY, DEFAULT_LIMIT, type SearchEntry, type SearchHit, type OperatorOption } from "./search";
-export { setTcCurveStats, tcCurveStats, curveForTcNumber, type TcCurveStats } from "./tcCurves";
+export { setTcCurveStats, tcCurveStats, curveForTcNumber, tcAreaLabel, type TcCurveStats } from "./tcCurves";
