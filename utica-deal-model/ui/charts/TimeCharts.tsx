@@ -28,7 +28,7 @@ export function ProductionChart({ series, view }: { series: ProductionSeriesPoin
         <linearGradient id="gNgl" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" style={{ stopColor: "var(--ngl)", stopOpacity: 1 }} /><stop offset="100%" style={{ stopColor: "var(--ngl)", stopOpacity: 0.78 }} /></linearGradient>
         <linearGradient id="gGas" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" style={{ stopColor: "var(--gas)", stopOpacity: 1 }} /><stop offset="100%" style={{ stopColor: "var(--gas)", stopOpacity: 0.75 }} /></linearGradient>
       </defs>
-      <text x={L} y={16} className="tc-title">{view === "stacked" ? "Net Production Profile (Mcfe/d): oil, theoretical NGL, residue gas" : "Net Production Stream Split (Mcfe/d)"}</text>
+      <text x={L} y={16} className="tc-title">{view === "stacked" ? "Net Production Profile (Mcfe/d): oil, NGL, residue gas" : "Net Production Stream Split (Mcfe/d)"}</text>
       {[0, 0.25, 0.5, 0.75, 1].map((f) => <g key={f}><line x1={L} x2={W - R} y1={y(f * maxY)} y2={y(f * maxY)} stroke="var(--grid-line)" /><text x={L - 6} y={y(f * maxY) + 4} textAnchor="end" className="tc-tick">{Math.round(f * maxY).toLocaleString()}</text></g>)}
       {view === "stacked" ? (
         <>
@@ -44,7 +44,7 @@ export function ProductionChart({ series, view }: { series: ProductionSeriesPoin
         </>
       )}
       {yearTicks(series.map((p) => p.month)).map((m) => <text key={m} x={x(m)} y={H - B + 16} textAnchor="middle" className="tc-tick">{monthYear(m)}</text>)}
-      <g className="legend">{[["Oil", OIL], ["NGL (theoretical yield)", NGL], ["Residue gas (post-shrink)", GAS]].map(([l, c], i) => <g key={l}><rect x={L + i * 210} y={H - 14} width={12} height={12} fill={c} /><text x={L + 16 + i * 210} y={H - 4} className="tc-tick">{l}</text></g>)}</g>
+      <g className="legend">{[["Oil", OIL], ["NGL", NGL], ["Residue gas (post-shrink)", GAS]].map(([l, c], i) => <g key={l}><rect x={L + i * 210} y={H - 14} width={12} height={12} fill={c} /><text x={L + 16 + i * 210} y={H - 4} className="tc-tick">{l}</text></g>)}</g>
     </svg>
   );
 }

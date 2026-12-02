@@ -10,7 +10,7 @@ import React from "react";
 import { render } from "@testing-library/react";
 import { loadTypeCurveLibrary } from "../engine/index";
 import { tcAreaCurveStats } from "../ui/adapters/tcAreaCurves";
-import { setTcCurveStats, tcCurveStats, curveForTcNumber, popupSection, getLayer, tcAreaLabel } from "../gis/index";
+import { setTcCurveStats, tcCurveStats, curveForTcNumber, popupSection, getLayer } from "../gis/index";
 import { AppShell } from "../ui/shell/AppShell";
 import { curveEur } from "../ui/format/curveLabel";
 import { deck } from "./adapters";
@@ -28,7 +28,6 @@ const row = (p: any, label: string) => popupSection(def, p).rows.find((r) => r.l
 setTcCurveStats(new Map());
 const a8 = areas.find((p: any) => p.TC_NUMBER === 8);
 check("with no workbook figures the rows read n/a, not the map file's numbers", row(a8, "Base lateral (workbook)") === "n/a" && row(a8, "Gas EUR (workbook, raw)") === "n/a");
-check("with no workbook figures a map label is the bare TC number", def.label?.derive?.(a8) === "8");
 check("the map file's BASE_LL, OIL_EUR and GAS_EUR are not popup rows", !def.popup.fields.some((f) => ["BASE_LL", "OIL_EUR", "GAS_EUR"].includes(f.key)));
 
 // The shell computes them from the library the model runs on.
@@ -48,15 +47,8 @@ const a24 = areas.find((p: any) => p.TC_NUMBER === 24), a7 = areas.find((p: any)
 check("where the map file differs, the workbook wins (TC 8: 15,000 ft not 10; TC 7: 10,000 ft not 15; TC 24 oil 10.9 bbl/ft not 164)",
   row(a8, "Base lateral (workbook)") === "15,000 ft" && a8.BASE_LL === 10 && row(a7, "Base lateral (workbook)") === "10,000 ft" && a7.BASE_LL === 15 && row(a24, "Oil EUR (workbook)")!.startsWith("10.9 bbl/ft") && a24.OIL_EUR === 164,
   `${row(a8, "Base lateral (workbook)")} / ${row(a7, "Base lateral (workbook)")} / ${row(a24, "Oil EUR (workbook)")}`);
-// ---- map labels ----
-const lab = (p: any) => def.label!.derive!(p);
-const badLabel = areas.filter((p: any) => {
-  const { c, e } = exp(p.TC_NUMBER);
-  const ll = c.baseLateral % 1000 === 0 ? `${c.baseLateral / 1000}k ft` : `${(c.baseLateral / 1000).toFixed(1)}k ft`;
-  return lab(p) !== `${p.TC_NUMBER} · ${ll} · ${e.oilPerFt.toFixed(1)} bbl/ft · ${fmt0(e.gasPerFt)} Mcf/ft`;
-}).map((p: any) => p.TC_NUMBER);
-check("every area's map label is its TC number, workbook base lateral and EURs per foot", def.label?.derive === tcAreaLabel && badLabel.length === 0, badLabel.join(", ") || lab(areas.find((p: any) => p.TC_NUMBER === 20)));
-check("labels use the workbook where the map file differs (TC 8: 15k ft; TC 24: 10.9 bbl/ft, not 164)", lab(a8).startsWith("8 · 15k ft") && lab(a24).includes("10.9 bbl/ft") && !lab(a24).includes("164"), `${lab(a8)} | ${lab(a24)}`);
+// ---- map labels: the TC number only, at the owner's request ----
+check("map labels are the TC number only, even with the workbook figures loaded", def.label?.field === "TC_NUMBER" && def.label?.derive === undefined, String(def.label?.field));
 check("the popup names the model curve for the area", row(areas.find((p: any) => p.TC_NUMBER === 20), "Model type curve") === "20_core_lean_condensate_s");
 
 if (failures) { console.error(`\n${failures} check(s) failed`); process.exit(1); }

@@ -47,11 +47,12 @@ export function axisLabel(v: number, format: string): string {
   }
 }
 
-export function Heatmap({ grid, metric, title, reverseY = false }: { grid: SensitivityGrid; metric: "irr" | "moic"; title: string; reverseY?: boolean }) {
+/** `cellWidth`: narrower cells draw a narrower table at the same font size (the email export puts IRR and MOIC side by side). */
+export function Heatmap({ grid, metric, title, reverseY = false, cellWidth = 76 }: { grid: SensitivityGrid; metric: "irr" | "moic"; title: string; reverseY?: boolean; cellWidth?: number }) {
   const { spec } = grid;
   const data = metric === "irr" ? grid.irr : grid.moic;
   const nx = spec.xValues.length, ny = spec.yValues.length;
-  const cw = 76, ch = 32, gap = 2, left = 104, top = 62;
+  const cw = cellWidth, ch = 32, gap = 2, left = 104, top = 62;
   const w = left + nx * cw + 10, h = top + ny * ch + 30;
   const bx = closest(spec.xValues as number[], spec.baseX), by = closest(spec.yValues as number[], spec.baseY);
   const yOrder = reverseY ? [...Array(ny).keys()].reverse() : [...Array(ny).keys()];

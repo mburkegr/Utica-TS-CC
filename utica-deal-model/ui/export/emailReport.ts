@@ -87,11 +87,11 @@ export function emailReportHtml(m: EmailReportModel): string {
     for (const s of m.sensitivities) {
       parts.push(`<h3 style="font:700 13px ${FONT};color:${C.ink};margin:14px 0 2px 0">${esc(s.title)}</h3>`);
       if (s.caption) parts.push(note(s.caption));
-      // One picture per row: side by side they would have to shrink below readable for an email's width.
-      parts.push(`<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0 0 10px 0">${s.images.map((img) =>
-        `<tr><td style="vertical-align:top;padding:0 0 10px 0"><div style="font:600 12px ${FONT};color:${C.muted};margin:0 0 4px 0">${esc(img.title)}</div>${img.src
+      // IRR and MOIC side by side in one row (two HEATMAP_WIDTH pictures fit the report's 1,100 px body).
+      parts.push(`<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0 0 10px 0"><tr>${s.images.map((img, i) =>
+        `<td style="vertical-align:top;padding:0 ${i < s.images.length - 1 ? 12 : 0}px 10px 0"><div style="font:600 12px ${FONT};color:${C.muted};margin:0 0 4px 0">${esc(img.title)}</div>${img.src
           ? `<img src="${img.src}" width="${img.width}" alt="${esc(`${s.title} ${img.title}`)}" style="display:block;border:1px solid ${C.line};width:${img.width}px;height:auto">`
-          : note("(picture could not be drawn in this browser)")}</td></tr>`).join("")}</table>`);
+          : note("(picture could not be drawn in this browser)")}</td>`).join("")}</tr></table>`);
     }
   }
   if (m.notGenerated.length) parts.push(note(`Not included because they were not generated for this run: ${m.notGenerated.join("; ")}. Generate them on the Sensitivities tab, then export again.`));
@@ -104,7 +104,9 @@ export function emailReportHtml(m: EmailReportModel): string {
 // Assembling the model from app state
 // ---------------------------------------------------------------------------
 /** Display widths in the email (px): close to the charts' drawn size, so their labels stay readable. */
-const HEATMAP_WIDTH = 720, SCENARIO_WIDTH = 900, CHART_WIDTH = 900;
+const HEATMAP_WIDTH = 540, SCENARIO_WIDTH = 900, CHART_WIDTH = 900;
+/** Heatmap cells in the email are narrower than on the page (58 vs 76 px), so two fit side by side at 540 px with text near 10 px. */
+const HEATMAP_CELL = 58;
 /** PNG pixels per display pixel: sharp on high-density screens without a very large file. */
 const PIXEL_RATIO = 1.5;
 
@@ -134,8 +136,8 @@ export async function buildEmailReport(state: AppState, render: ChartRenderer = 
     if (!grid) { notGenerated.push(spec.title); continue; }
     const reverseY = Boolean(spec.forcing);
     sections.push({ title: spec.title, caption: spec.caption, images: [
-      { title: "IRR", src: await render(React.createElement(Heatmap, { grid, metric: "irr", title: "IRR", reverseY }), HEATMAP_WIDTH), width: HEATMAP_WIDTH },
-      { title: "MOIC", src: await render(React.createElement(Heatmap, { grid, metric: "moic", title: "MOIC", reverseY }), HEATMAP_WIDTH), width: HEATMAP_WIDTH },
+      { title: "IRR", src: await render(React.createElement(Heatmap, { grid, metric: "irr", title: "IRR", reverseY, cellWidth: HEATMAP_CELL }), HEATMAP_WIDTH), width: HEATMAP_WIDTH },
+      { title: "MOIC", src: await render(React.createElement(Heatmap, { grid, metric: "moic", title: "MOIC", reverseY, cellWidth: HEATMAP_CELL }), HEATMAP_WIDTH), width: HEATMAP_WIDTH },
     ] });
   }
   if (sens?.scenario) {
