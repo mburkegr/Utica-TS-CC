@@ -3,6 +3,7 @@
  * optional layers (none yet) are off by default and lazy-load on first toggle.
  * The map draws whatever is registered here; it has no dataset-specific code.
  */
+import { tcBaseLateral, tcOilEur, tcGasEur, tcCurveName } from "../tcCurves";
 import type { LayerDefinition, PathStyle, StyleToken } from "./types";
 
 const REGION_PREFIX = /^(Core|North|South)\s+/;
@@ -174,7 +175,7 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
     id: "opt.tc_areas", name: "Type Curve Areas", category: "reference", tier: "optional", geometry: "polygon",
     source: { kind: "asset", manifestKey: "tc_areas" }, loading: "lazy", defaultVisible: false, renderer: "svg",
     zIndex: 40, idField: "TC_NUMBER", nameField: "NAME", selectable: true, selectionPriority: 40,
-    description: "Type-curve areas (30 polygons) with spacing, base lateral length, EUR and confidence attributes. Labeled by TC number when enabled.",
+    description: "Type-curve areas (30 polygons) with spacing and confidence. Base lateral and EURs shown are the model's type curves from the owner's workbook, matched by TC number, not the map file's own figures. Labeled by TC number when enabled.",
     attribution: "Internal interpretation (Utica_TC_Areas, 2026-09-21)",
     popup: {
       title: (p) => `TC ${p.TC_NUMBER ?? "?"}: ${p.NAME ?? ""}`,
@@ -183,9 +184,11 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
         { key: "AOI", label: "AOI", format: "text" },
         { key: "TC_NUMBER", label: "TC number", format: "integer" },
         { key: "SPACING", label: "Spacing", format: "integer" },
-        { key: "BASE_LL", label: "Base LL", format: "integer" },
-        { key: "OIL_EUR", label: "Oil EUR", format: "integer" },
-        { key: "GAS_EUR", label: "Gas EUR", format: "integer" },
+        // From the type-curve workbook (the model's library), not the map file's BASE_LL / OIL_EUR / GAS_EUR.
+        { key: "TC_NUMBER", label: "Model type curve", derive: tcCurveName },
+        { key: "TC_NUMBER", label: "Base lateral (workbook)", derive: tcBaseLateral },
+        { key: "TC_NUMBER", label: "Oil EUR (workbook)", derive: tcOilEur },
+        { key: "TC_NUMBER", label: "Gas EUR (workbook, raw)", derive: tcGasEur },
         { key: "CONFIDENCE", label: "Confidence", format: "text" },
       ],
     },

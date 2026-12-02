@@ -158,8 +158,18 @@ user zooms in. Anchors are the area-weighted centroid of the largest ring.
 30 polygons) is the first Layer Library entry: off by default, lazy, labeled by
 `TC_NUMBER` in a badge with collision avoidance, `selectionPriority` 40 so a
 click opens the TC polygon first with the reference layers as tabs. Popup:
-NAME, AOI, TC_NUMBER, SPACING, BASE_LL, OIL_EUR, GAS_EUR, CONFIDENCE; the
-drawer shows every attribute (including `Shape_Area`).
+NAME, AOI, TC_NUMBER, SPACING, CONFIDENCE, plus the model type curve, base
+lateral and oil and gas EUR **from the owner's type-curve workbook** (the
+model's curve library), matched by TC number; where a curve has a `_v2`, the
+original represents the area. The owner set the workbook as the source of
+truth, so the map file's own `BASE_LL`, `OIL_EUR` and `GAS_EUR` are not
+displayed as figures (they disagree for TC 7, 8, 20, 24 and 28; TC 24's
+`OIL_EUR` is total Mbbl, not bbl/ft). The shell computes the figures from
+the library (`ui/adapters/tcAreaCurves.ts`) and hands plain numbers to the GIS
+library (`gis/tcCurves.ts`, `setTcCurveStats`), which keeps `gis/` free of
+engine imports; with none handed in, the rows read n/a rather than falling
+back to the map file. The drawer still lists every raw attribute under "All
+attributes in the map file" (including `Shape_Area`).
 
 **ODNR Units** (`opt.odnr_units`, `gis-data/layers/ODNR_Units_EPSG4326.geojson`,
 789 polygons) is the second Layer Library entry: off by default, lazy,

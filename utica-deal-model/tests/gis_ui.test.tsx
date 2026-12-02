@@ -78,7 +78,8 @@ async function main() {
   act(() => adapter.click([-81.0860, 40.5728]));
   await waitFor(() => { if (adapter.highlight?.layerId !== "opt.tc_areas") throw new Error("not primary"); });
   check("clicking a TC polygon opens its full details first, with the reference layers as tabs", /^TC \d+: /.test(screen.getByTestId("selection-title").textContent ?? "") && screen.getByTestId("selection-tab-ref.townships") !== null && /Shape_Area/.test(screen.getByTestId("feature-panel").textContent ?? ""), screen.getByTestId("selection-title").textContent ?? "");
-  check("TC popup carries the eight requested fields", ["Name", "AOI", "TC number", "Spacing", "Base LL", "Oil EUR", "Gas EUR", "Confidence"].every((l) => new RegExp(`${l}</dt>`).test(adapter.popup ?? "")));
+  // Base lateral and EURs come from the owner's type-curve workbook, not the map file (gis_tc_workbook checks the values).
+  check("TC popup carries its fields, with base lateral and EURs from the workbook", ["Name", "AOI", "TC number", "Spacing", "Model type curve", "Base lateral (workbook)", "Oil EUR (workbook)", "Gas EUR (workbook, raw)", "Confidence"].every((l) => (adapter.popup ?? "").includes(`${l}</dt>`)) && !/>Base LL<|>Oil EUR<|>Gas EUR</.test(adapter.popup ?? ""));
   fireEvent.click(screen.getByTestId("clear-selection"));
   fireEvent.click(screen.getByTestId("layer-toggle-opt.tc_areas"));
   await waitFor(() => { if (adapter.layers.get("opt.tc_areas") != null) throw new Error("tc still on"); });
