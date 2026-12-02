@@ -155,8 +155,10 @@ over completeness: small or overlapping polygons lose their label until the
 user zooms in. Anchors are the area-weighted centroid of the largest ring.
 
 **Type Curve Areas** (`opt.tc_areas`, `gis-data/layers/Utica_TC_Areas_09212026_EPSG4326.geojson`,
-30 polygons) is the first Layer Library entry: off by default, lazy, labeled by
-`TC_NUMBER` in a badge with collision avoidance, `selectionPriority` 40 so a
+30 polygons) is the first Layer Library entry: off by default, lazy, labeled in a
+badge with collision avoidance by `TC_NUMBER` plus the workbook curve's base
+lateral and EUR per foot (`20 · 15k ft · 8.2 bbl/ft · 694 Mcf/ft`; the bare
+number when the workbook figures are not loaded), `selectionPriority` 40 so a
 click opens the TC polygon first with the reference layers as tabs. Popup:
 NAME, AOI, TC_NUMBER, SPACING, CONFIDENCE, plus the model type curve, base
 lateral and oil and gas EUR **from the owner's type-curve workbook** (the
