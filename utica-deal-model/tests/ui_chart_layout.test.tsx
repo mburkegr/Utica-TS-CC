@@ -8,7 +8,7 @@
 import "global-jsdom/register";
 import React from "react";
 import { render, cleanup } from "@testing-library/react";
-import { CumulativeFcfChart } from "../ui/charts/TimeCharts";
+import { CumulativeFcfChart, ProductionChart } from "../ui/charts/TimeCharts";
 import { ScenarioMatrix } from "../ui/charts/ScenarioMatrix";
 import type { ScenarioPoint } from "../engine/index";
 
@@ -33,6 +33,15 @@ render(<CumulativeFcfChart series={series as any} paybackDay={day(m0 + 1)} payba
 const early = document.querySelector('[data-testid="payback-label"]');
 check("a payback near the left edge keeps its label inside the chart", num(early, "x") - 140 >= 64, `label centre x ${num(early, "x")}`);
 cleanup();
+
+// Production chart: NGL is labelled plainly, without "theoretical", in both views.
+const prodSeries = Array.from({ length: 24 }, (_, i) => ({ month: m0 + i, oilMcfePerDay: 900, nglMcfePerDay: 400, residueGasMcfePerDay: 2000, totalMcfePerDay: 3300 }));
+for (const view of ["stacked", "split"] as const) {
+  render(<ProductionChart series={prodSeries as any} view={view} />);
+  const txt = document.querySelector('svg[aria-label="Net production profile"]')?.textContent ?? "";
+  check(`production chart (${view}) says NGL, not "theoretical"`, /NGL/.test(txt) && !/theoretical/i.test(txt), view === "stacked" ? txt.slice(0, 60) : "legend");
+  cleanup();
+}
 
 // Scenario matrix: three pricing panels x D&C x TC risk x seven bids.
 const points: ScenarioPoint[] = [];

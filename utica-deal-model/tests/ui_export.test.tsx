@@ -49,8 +49,8 @@ async function main() {
   check("the generated table counts as current; the others do not", sens.grids.filter((g) => g.grid).length === 1 && sens.grids[0].grid !== null && sens.scenario === null);
 
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const calls: { type: unknown; width: number; metric?: string }[] = [];
-  const stub: ChartRenderer = async (el, width) => { calls.push({ type: el.type, width, metric: (el.props as any).metric }); return "data:image/png;base64,STUB"; };
+  const calls: { type: unknown; width: number; metric?: string; cell?: number }[] = [];
+  const stub: ChartRenderer = async (el, width) => { calls.push({ type: el.type, width, metric: (el.props as any).metric, cell: (el.props as any).cellWidth }); return "data:image/png;base64,STUB"; };
   const html = await buildEmailReport(st, stub, new Date("2026-12-01T22:30:00Z"));
 
   // ---- email-safe markup ----
@@ -69,9 +69,12 @@ async function main() {
 
   // ---- sensitivities: pictures for what was generated, a list of what was not ----
   const heat = calls.filter((c) => c.type === Heatmap);
-  check("the generated table is drawn twice (IRR and MOIC) as heatmaps at 720 px", heat.length === 2 && heat.every((c) => c.width === 720) && heat.map((c) => c.metric).join() === "irr,moic", JSON.stringify(heat.map((c) => [c.metric, c.width])));
+  check("the generated table is drawn twice (IRR and MOIC) as heatmaps at 540 px", heat.length === 2 && heat.every((c) => c.width === 540 && c.cell === 58) && heat.map((c) => c.metric).join() === "irr,moic", JSON.stringify(heat.map((c) => [c.metric, c.width])));
   check("the cumulative cash flow and production charts are drawn too, at 900 px", calls.filter((c) => c.type === CumulativeFcfChart || c.type === ProductionChart).length === 2 && calls.slice(0, 2).every((c) => c.width === 900) && html.includes(">Cash flow and production</h2>"));
-  check("both pictures are embedded as images under the table's title", (html.match(/<img src="data:image\/png;base64,STUB" width="720"/g) ?? []).length === 2 && html.includes(`>${esc(first.title)}</h3>`));
+  check("both pictures are embedded as images under the table's title", (html.match(/<img src="data:image\/png;base64,STUB" width="540"/g) ?? []).length === 2 && html.includes(`>${esc(first.title)}</h3>`));
+  // Side by side: IRR and MOIC sit in two cells of one table row, not one row each.
+  const heatRow = html.slice(html.indexOf(`>${esc(first.title)}</h3>`)).match(/<tr>([\s\S]*?)<\/tr>/)?.[1] ?? "";
+  check("IRR and MOIC heatmaps sit side by side in one row", (heatRow.match(/<img [^>]*width="540"/g) ?? []).length === 2 && heatRow.indexOf(">IRR<") < heatRow.indexOf(">MOIC<") && heatRow.indexOf(">IRR<") >= 0, `${(heatRow.match(/<img /g) ?? []).length} pictures in the row`);
   const missing = sens.grids.slice(1).map((g) => g.spec.title);
   check("the tables not generated, and the scenario matrix, are listed as left out", missing.every((t) => html.includes(esc(t))) && html.includes("Scenario matrix") && /Not included because they were not generated/.test(html));
   const noPics = await buildEmailReport(st, async () => null);

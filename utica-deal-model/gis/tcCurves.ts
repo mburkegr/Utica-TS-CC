@@ -38,15 +38,3 @@ export const tcOilEur = (p: Record<string, unknown>): string => { const s = tcCu
 export const tcGasEur = (p: Record<string, unknown>): string => { const s = tcCurveStats(p.TC_NUMBER); return s ? `${whole.format(s.gasEurPerFt)} Mcf/ft (${(s.gasEurMcf / 1e6).toFixed(2)} Bcf)` : "n/a"; };
 export const tcCurveName = (p: Record<string, unknown>): string => tcCurveStats(p.TC_NUMBER)?.curveName ?? "n/a";
 
-/**
- * The map label for a Type Curve Area: TC number, then the workbook curve's base
- * lateral and EUR per foot, e.g. "20 · 15k ft · 8.2 bbl/ft · 694 Mcf/ft". Without
- * workbook figures it is the bare TC number, never the map file's own values.
- */
-export const tcAreaLabel = (p: Record<string, unknown>): string => {
-  const n = p.TC_NUMBER === null || p.TC_NUMBER === undefined ? "" : String(p.TC_NUMBER);
-  const s = tcCurveStats(p.TC_NUMBER);
-  if (!s) return n;
-  const ll = s.baseLateralFt % 1000 === 0 ? `${s.baseLateralFt / 1000}k ft` : `${one.format(s.baseLateralFt / 1000)}k ft`;
-  return `${n} · ${ll} · ${one.format(s.oilEurPerFt)} bbl/ft · ${whole.format(s.gasEurPerFt)} Mcf/ft`;
-};
