@@ -1,4 +1,5 @@
 import React from "react";
+import { ArchiveDealButton } from "./ArchivedDeals";
 import { useApp } from "../state/context";
 import { SlotTable, type SlotColumn } from "../components/SlotTable";
 import { Section, Row, NumberField, TextField, MonthField, Banner, ConfirmButton, Disclosure } from "../components/fields";
@@ -49,6 +50,7 @@ export function Development() {
         </Row>
         <Row>
           <TextField label="Opportunity name" value={state.ui.opportunityName} onChange={(v) => dispatch({ type: "SET_UI", patch: { opportunityName: v } })} placeholder="Fill name here" width={280} />
+          <ArchiveDealButton />
           <MonthField label="Effective date (acquisition month)" value={deal.effectiveDate} onChange={(v) => dispatch({ type: "SET_DEAL", patch: { effectiveDate: v } })} />
         </Row>
         {notice && <Banner kind="info">{notice}</Banner>}
