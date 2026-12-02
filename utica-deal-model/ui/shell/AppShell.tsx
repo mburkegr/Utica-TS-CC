@@ -3,6 +3,8 @@ import type { EngineData } from "../../engine/index";
 import { App } from "../App";
 import type { AppState, TabKey } from "../state/types";
 import type { UnitAnalysisRow } from "../../gis/index";
+import { setTcCurveStats } from "../../gis/index";
+import { tcAreaCurveStats } from "../adapters/tcAreaCurves";
 import { ModuleNav } from "./ModuleNav";
 import { loadModuleChoice, saveModuleChoice, type ModuleKey } from "./moduleRegistry";
 import { GisModule, type GisModuleProps } from "../gis/GisModule";
@@ -15,6 +17,8 @@ import { GisModule, type GisModuleProps } from "../gis/GisModule";
 export function AppShell({ data, initial, restoreDraft = true, initialModule, gis }: {
   data: EngineData; initial?: AppState; restoreDraft?: boolean; initialModule?: ModuleKey; gis?: Partial<GisModuleProps>;
 }) {
+  // The map's Type Curve Areas show the workbook's base lateral and EURs, from the same library the model runs on.
+  React.useMemo(() => setTcCurveStats(tcAreaCurveStats(data.typeCurves)), [data.typeCurves]);
   const [module, setModule] = React.useState<ModuleKey>(() => initialModule ?? loadModuleChoice());
   const [gisOpened, setGisOpened] = React.useState(module === "gis");
   const change = (k: ModuleKey) => { setModule(k); saveModuleChoice(k); if (k === "gis") setGisOpened(true); };
