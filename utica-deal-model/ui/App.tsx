@@ -15,6 +15,9 @@ import { CarryDale } from "./screens/CarryDale";
 import { Results } from "./screens/Results";
 import { Sensitivities } from "./screens/Sensitivities";
 import { UnitAnalysis, type UnitAnalysisProps } from "./screens/UnitAnalysis";
+import { ArchivedDeals } from "./screens/ArchivedDeals";
+import { ArchiveContext, useArchiveValue } from "./state/archiveContext";
+import type { ArchiveStore } from "./adapters/archive";
 import { safeFileStem } from "./format/csv";
 import { compareCurveNames } from "./format/curveOrder";
 import { Banner } from "./components/fields";
@@ -25,7 +28,7 @@ import { fmtPct, fmtMultiple } from "./format/format";
 const TABS: { key: TabKey; label: string }[] = [
   { key: "development", label: "Development" }, { key: "pricing", label: "Pricing & NGL" },
   { key: "costs", label: "Costs & Taxes" }, { key: "carry", label: "Carry & Dale" }, { key: "results", label: "Results" }, { key: "sensitivities", label: "Sensitivities" },
-  { key: "units", label: "Unit Analysis" },
+  { key: "units", label: "Unit Analysis" }, { key: "archive", label: "Archived Deals" },
 ];
 
 export interface AppBrand { title: string; subtitle: string }
@@ -42,10 +45,13 @@ const NO_UNITS: UnitAnalysisProps = { rows: [], onRemove: () => undefined, onCle
  * `unitAnalysis` is the shell's GIS unit selection, shown on the Unit Analysis
  * tab; `focusTab` lets the shell open a tab (a new `n` each time it asks).
  */
-export function App({ data, initial, restoreDraft = true, moduleNav, hidden = false, brand = DEFAULT_BRAND, unitAnalysis = NO_UNITS, focusTab = null }: {
+export function App({ data, initial, restoreDraft = true, moduleNav, hidden = false, brand = DEFAULT_BRAND, unitAnalysis = NO_UNITS, focusTab = null, archiveStore }: {
   data: EngineData; initial?: AppState; restoreDraft?: boolean; moduleNav?: React.ReactNode; hidden?: boolean; brand?: AppBrand;
   unitAnalysis?: UnitAnalysisProps; focusTab?: { tab: TabKey; n: number } | null;
+  /** Archive store for the Archived Deals tab: omit to use the published page's db; null for none (tests pass their own). */
+  archiveStore?: ArchiveStore | null;
 }) {
+  const archive = useArchiveValue(archiveStore);
   const [state, dispatch] = React.useReducer(reducer, undefined, () => {
     const base = initial ?? initialState(data.priceDeck);
     if (initial || !restoreDraft) return base;
@@ -97,9 +103,10 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
   };
 
   const r = state.results.base;
-  const visited = (k: TabKey) => (k === "results" || k === "sensitivities" ? Boolean(r) : k === "units" ? unitAnalysis.rows.length > 0 : true);
+  const visited = (k: TabKey) => (k === "results" || k === "sensitivities" ? Boolean(r) : k === "units" ? unitAnalysis.rows.length > 0 : k === "archive" ? archive.deals.length > 0 : true);
   return (
     <AppContext.Provider value={{ state, dispatch, data, tcOptions, busy, setBusy }}>
+    <ArchiveContext.Provider value={archive}>
       <div className={`app${hidden ? " hidden" : ""}`} data-module="deal" aria-hidden={hidden || undefined}>
         <aside className="rail">
           <div className="brand"><Logo size={134} /><div className="brand-text">{brand.title}<small>{brand.subtitle}</small></div></div>
@@ -134,11 +141,13 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
             {state.ui.tab === "results" && <Results />}
             {state.ui.tab === "sensitivities" && <Sensitivities />}
             {state.ui.tab === "units" && <UnitAnalysis {...unitAnalysis} stem={safeFileStem(state.ui.opportunityName)} />}
+            {state.ui.tab === "archive" && <ArchivedDeals />}
             <FootnoteList />
             </FootnoteScope>
           </main>
         </div>
       </div>
+    </ArchiveContext.Provider>
     </AppContext.Provider>
   );
 }

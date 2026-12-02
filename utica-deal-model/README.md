@@ -14,7 +14,7 @@ reference geography with a registry-driven Layer Library). See
 | `ui/` | React interface. Imports the engine only through `engine/index`. `ui/shell/` is the master `Deal Model | GIS` navigation; `ui/gis/` the GIS module. |
 | `gis/` | Framework-free GIS library: layer registry, loaders, geometry, map adapter. No engine or React imports. |
 | `gis-data/` | Browser-ready GeoJSON (`base/` reference layers, `layers/` optional datasets), `manifest.json` with published asset ids, maintenance script. |
-| `tests/` | 36 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized sensitivity, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI. |
+| `tests/` | 37 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized sensitivity, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, archived deals, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI. |
 | `data/` | Type-curve libraries and price decks as JSON. `price_file_library.json` and `type_curve_library.json` are the live deck and curves the app bundles, generated from the tracked rows in `source/price_deck.csv` and `source/type_curves.csv` by `scripts/build_price_deck.py` and `scripts/build_type_curves.py`; `validation_price_deck.json` and `validation_type_curve_library.json` are the frozen copies the reconciliation suite reads (ENGINE_VALIDATION_SUMMARY.md section 9). |
 | `diagnostics/` | `compare_inputs.ts`: runs a deal in full-life and 360-month parity mode and diffs the monthly cash flows against a Python audit export. |
 | `harness/` | Python harness that generated the golden fixtures from the pinned reference model. |
@@ -72,6 +72,24 @@ previous one entirely: a draft that names a retired curve stops with "Type
 curve not found" until the slot is given a current curve.
 `tests/type_curve_library.test.ts` checks every curve is in bbl/Mcf and that
 TC 1-30 match the GIS Type Curve Areas' gas EUR per foot within 15%.
+
+## Archived deals
+
+The Archived Deals tab (after Unit Analysis) saves and reloads named deals.
+Archive Deal saves every model input under the opportunity name typed on the
+Development tab; archiving a name again replaces that deal after a confirm.
+Load Deal puts a saved deal's inputs back on screen; press Run Model for its
+results. Fields added to the model after a deal was saved load with their
+defaults.
+
+Deals are stored in the published artifact's own database (the `db` runtime
+capability), one document per deal in the `archived_deals` collection. They
+survive reloads, other devices and republishes, and everyone who can open the
+page sees the same archive; only people with interact or edit access can
+save or delete. The artifact must keep `db` in its declared capabilities:
+a republish that omits `capabilities` carries it forward, but one that passes
+a new set must include `db: {}`. Outside the published page (tests, a local
+file) the tab says the archive is not available.
 
 ## Provenance and validation
 
