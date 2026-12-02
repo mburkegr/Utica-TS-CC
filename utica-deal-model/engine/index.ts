@@ -14,7 +14,7 @@ export type { WellFrame, WellMonth } from "./well";
 export {
   computeBases, buildStandardSpecs, buildCarryEntrySpecs, runTwoWaySensitivity, runScenarioMatrix,
   SCENARIO_DC_STEP, SCENARIO_TC_RISKS,
-  type SensitivityBases, type SensitivitySpec, type SensitivityGrid, type SensitivityToggles, type ScenarioPoint, type SensitivityCase,
+  type SensitivityBases, type SensitivitySpec, type SensitivityGrid, type SensitivityToggles, type CarrySensSetup, type ScenarioPoint, type SensitivityCase,
 } from "./sensitivities";
 export {
   buildPeriodTable, calcSlotEur, productionSeries, cumulativeFcfSeries, windowSeries, dealSummary, fullCycleSummary, quarterLabel,

@@ -1,12 +1,15 @@
 import React from "react";
 import { useApp } from "../state/context";
-import { Section, Row, Toggle, NumberField, Banner } from "../components/fields";
+import { Section, Row, Toggle, NumberField, Banner, Select } from "../components/fields";
 import { Heatmap } from "../charts/Heatmap";
 import { ScenarioMatrix } from "../charts/ScenarioMatrix";
 import { DealCharts } from "../charts/DealCharts";
 import { computeBases, buildStandardSpecs, buildCarryEntrySpecs, runTwoWaySensitivity, runScenarioMatrix, SCENARIO_DC_STEP } from "../../engine/index";
 import type { SensitivitySpec } from "../../engine/index";
 import { prepareRun } from "../adapters/prepareRun";
+import { sensitivityToggles, specSignature } from "../adapters/sensitivityState";
+import { equivalentBids } from "../adapters/equivalentBid";
+import { fmtNumber, fmtPct } from "../format/format";
 import { ExportButtons } from "../components/ExportButtons";
 import { sensitivityGridCsv, scenarioCsv, safeFileStem } from "../format/csv";
 
@@ -20,13 +23,13 @@ export function Sensitivities() {
   // Sensitivity cases are built from the same prepared inputs the base run used; the engine copies them per run.
   const run = prepareRun(state.inputs, state.ui);
   const caseInputs = { slots: run.slots, inputs: run.deal };
-  const toggles = { useTcRiskAsMain: state.ui.useTcRiskAsMain, useDcPctSteps: state.ui.useDcPctSteps, carryStartPct: state.ui.carryStartPct, carryStepPct: state.ui.carryStepPct, bidStart: state.ui.bidStart ?? undefined, bidStep: state.ui.bidStep };
+  const toggles = sensitivityToggles(state.ui);
   const bases = computeBases(run.slots, run.deal, toggles);
   const specs = buildStandardSpecs(bases, run.deal, toggles);
   const customs = buildCarryEntrySpecs(bases);
   const carryValid = state.ui.carryStartPct + 6 * state.ui.carryStepPct <= 100;
   const sig = state.results.signature;
-  const specSig = (s: SensitivitySpec) => `${sig}|${s.key}|${JSON.stringify(s.xValues)}|${JSON.stringify(s.yValues)}|${s.xVariable}|${s.yVariable}`;
+  const specSig = (s: SensitivitySpec) => specSignature(sig, s);
   const generatedCount = [...specs, ...customs].filter((x) => state.results.grids[x.key]?.signature === specSig(x)).length
     + (state.results.scenario?.signature === `${sig}|scenario` ? 1 : 0);
 
@@ -118,7 +121,16 @@ export function Sensitivities() {
       </Section>
       {specs.map((s) => card(s))}
       <GroupDivider title="Carry and entry sensitivities" />
-      <Section title="Carry / entry sensitivities" note="Seven user-defined carry or $/acre levels. Carry vs D&C forces acquisition to $1/acre; $/acre vs D&C forces carry off on every slot.">
+      <Section title="Carry / entry sensitivities" note="Seven user-defined carry or $/acre levels. Carry vs D&C forces acquisition to $1/acre and applies its own carry to every slot, so it works without any carry set on the deal; $/acre vs D&C forces carry off on every slot. Generate both to see the bid each carry is worth.">
+        <Row>
+          <Select label="Carry structure for this table" value={state.ui.carrySensType ?? "cost"} width={300}
+            options={[{ value: "cost", label: "Cost carry: keep WI, pay seller's D&C" }, { value: "wi_given_up", label: "WI given up (earning / farmout)" }]}
+            onChange={(v) => dispatch({ type: "SET_UI", patch: { carrySensType: v } })} />
+          {(state.ui.carrySensType ?? "cost") === "cost" &&
+            <NumberField label="Seller keeps (x our net acres)" value={state.ui.carrySensSellerMultiple ?? 1.0} step={0.25} min={0} decimals={2} suffix="x" width={190}
+              help="The seller's retained acres, whose D&C we carry, as a multiple of our net acres. 1.00x: the seller keeps as many acres as it sells us (sells 80 of 160). A slot with seller net acres entered on Carry & Dale uses those instead."
+              onChange={(v) => dispatch({ type: "SET_UI", patch: { carrySensSellerMultiple: v } })} />}
+        </Row>
         <Row>
           <NumberField label="Starting carry (%)" value={state.ui.carryStartPct} step={1} min={0} max={100} decimals={1} suffix="%" onChange={(v) => dispatch({ type: "SET_UI", patch: { carryStartPct: v } })} />
           <NumberField label="Carry step (%)" value={state.ui.carryStepPct} step={0.5} min={0.1} decimals={1} suffix="%" onChange={(v) => dispatch({ type: "SET_UI", patch: { carryStepPct: v } })} />
@@ -128,6 +140,7 @@ export function Sensitivities() {
         {!carryValid && <Banner kind="warn">Starting carry + six carry steps must be 100% or less.</Banner>}
       </Section>
       {customs.map((s) => card(s, s.key !== "carry_dc_custom" || carryValid))}
+      <EquivalentBids />
       <GroupDivider title="Charts" />
       <DealCharts r={base} />
       <Section title={`Scenario matrix: IRR vs $/acre bid (color = D&C at base ±$${SCENARIO_DC_STEP.toFixed(0)}/ft, size = TC risk 80/100/120%, pricing ±$5 oil / ±$0.25 gas)`}
@@ -139,6 +152,32 @@ export function Sensitivities() {
           : <p className="muted">Not calculated yet. 189 model runs, about two seconds.</p>}
       </Section>
     </>
+  );
+}
+
+/**
+ * Beside the carry and $/acre tables: for each carry level, the $/acre bid that
+ * gives the same IRR at base D&C, read off the two generated tables.
+ */
+function EquivalentBids() {
+  const { state } = useApp();
+  const sig = state.results.signature;
+  const run = prepareRun(state.inputs, state.ui);
+  const bases = computeBases(run.slots, run.deal, sensitivityToggles(state.ui));
+  const [carrySpec, bidSpec] = buildCarryEntrySpecs(bases);
+  const cg = state.results.grids[carrySpec.key], bg = state.results.grids[bidSpec.key];
+  const ready = sig !== null && cg?.signature === specSignature(sig, carrySpec) && bg?.signature === specSignature(sig, bidSpec);
+  return (
+    <Section title="Carry vs. $/acre: the bid each carry is worth" note="At base D&C, each carry level's IRR from the Carry table, and the $/acre bid with the same IRR from the $/Acre table (straight-line between its levels). Outside the $/acre range, widen it with the starting $/acre and step above.">
+      {!ready ? <p className="muted" data-testid="equiv-bid-empty">Generate both Carry vs. D&C and $/Acre vs. D&C to compare.</p> : (
+        <div className="table-wrap"><table className="mini" data-testid="equiv-bid-table">
+          <thead><tr><th>Carry</th><th className="num">IRR (carry, $1/acre)</th><th className="num">Equivalent $/acre bid</th></tr></thead>
+          <tbody>{equivalentBids(cg.grid, bg.grid, bases.baseDc).map((r) => (
+            <tr key={r.carry}><td>{fmtPct(r.carry, 1)}</td><td className="num">{fmtPct(r.irr, 1)}</td>
+              <td className="num">{r.bid !== null ? fmtNumber(r.bid, 0, "$") : r.side === "above" ? `above ${fmtNumber(r.bound, 0, "$")}` : r.side === "below" ? `below ${fmtNumber(r.bound, 0, "$")}` : "-"}</td></tr>))}
+          </tbody>
+        </table></div>)}
+    </Section>
   );
 }
 

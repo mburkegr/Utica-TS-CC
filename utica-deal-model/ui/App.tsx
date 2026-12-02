@@ -20,6 +20,7 @@ import { ArchiveContext, useArchiveValue } from "./state/archiveContext";
 import type { ArchiveStore } from "./adapters/archive";
 import { safeFileStem } from "./format/csv";
 import { compareCurveNames } from "./format/curveOrder";
+import { curveOptionLabel } from "./format/curveLabel";
 import { Banner } from "./components/fields";
 import { FootnoteScope, FootnoteList } from "./components/footnotes";
 import { Logo } from "./components/Logo";
@@ -68,10 +69,10 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
     return () => clearTimeout(t);
   }, [state.inputs, state.ui.includeSlot, state.ui.opportunityName, state.ui.chartWindow]);
 
-  // Dropdown shows base lateral and month-1 rates so a mis-picked curve is visible before running.
+  // Dropdown shows base lateral and the curve's EURs so a mis-picked curve is visible before running.
   const tcOptions = React.useMemo(() => [...data.typeCurves.values()].map((c) => ({
     value: c.name,
-    label: `${c.rawName}  (${(c.baseLateral / 1000).toFixed(1)}k ft, mo 1: ${(c.oil[0] / 1000).toFixed(1)} Mbbl / ${(c.gas[0] / 1000).toFixed(0)} MMcf)`,
+    label: curveOptionLabel(c),
   })).sort((a, b) => compareCurveNames(a.value, b.value)), [data]);
   const signature = inputSignature(state.inputs, state.ui.includeSlot);
   const stale = state.results.signature !== null && state.results.signature !== signature;

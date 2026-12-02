@@ -21,8 +21,8 @@ const slots = toSlotInputs(L0.model_slot_df_after_app_preprocessing as Frame);
 const b = computeBases(slots, deal, {});
 const specs = buildStandardSpecs(b, deal, {});
 
-check("the existing eight cases are unchanged and in order, with % Unitized added last",
-  specs.map((s) => s.key).join(",") === "dc_main,oil_main,ngl_main,gas_main,gas_dc,oil_gas,cross_main,spud_tc,unitized_main", specs.map((s) => s.key).join(","));
+check("the existing eight cases are unchanged and in order, then % Unitized, then NRI",
+  specs.map((s) => s.key).join(",") === "dc_main,oil_main,ngl_main,gas_main,gas_dc,oil_gas,cross_main,spud_tc,unitized_main,nri_main", specs.map((s) => s.key).join(","));
 const spec = specs.find((s) => s.key === "unitized_main")!;
 check("the x axis is % unitized, 60% to 100% in 5% steps, 100% rightmost",
   spec.xValues.join(",") === "0.6,0.65,0.7,0.75,0.8,0.85,0.9,0.95,1" && spec.xVariable === "pct_unitized" && spec.xFormat === "percent" && spec.xTitle === "% Unitized", spec.xValues.join(","));

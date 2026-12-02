@@ -183,3 +183,24 @@ uncarried run exactly.
 The deal-level carry override (used by the Carry vs. D&C sensitivity) keeps
 each slot's carry type; on a cost-carry slot it moves the result only when
 seller net acres are entered.
+
+## 11. Sensitivity additions (2026-12-02)
+
+Two additions to `engine/sensitivities.ts`. Neither changes a formula, and the
+reference behaviour the Python fixtures check is untouched:
+`reconcile_sensitivities` still passes every case.
+
+- **NRI vs. $/Acre Bid** (`nri_main`), listed after % Unitized. Columns run
+  from the deal's net-acre-weighted lease NRI -10% to +10% in 2.5% steps,
+  each adding the same change to every slot's own NRI (held to 0-100%), the
+  same delta rule as TC risk and NGL yield. No Python counterpart.
+- **Carry vs. D&C on its own.** The table can carry its own structure
+  (`SensitivityToggles.carrySensType`, `carrySensSellerMultiple`). When set,
+  every slot uses that carry type, and for a cost carry a slot with no seller
+  net acres assumes the seller keeps that multiple of the slot's net acres.
+  Without it (the default for engine callers, and what the fixtures run) each
+  slot keeps its own carry type, as before. The app sets it (cost carry,
+  1.00x by default) because new slots default to cost carry with no seller
+  acres, which left the table flat at every carry level.
+  `tests/sensitivity_nri_carry.test.ts` reproduces the flat table and checks
+  that a table cell equals the same carry entered on the deal by hand.
