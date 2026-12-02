@@ -66,7 +66,7 @@ async function main() {
   const annual = tables[1] as HTMLTableElement;
   const yHeader = [...annual.querySelectorAll("thead th")].map((h) => h.textContent);
   check("annual table runs through economic life", yHeader[1] === "2026" && Number(yHeader[yHeader.length - 1]) >= 2057, `${yHeader[1]}..${yHeader[yHeader.length - 1]}`);
-  check("EUR table shows raw vs residue gas and theoretical vs recovered NGL labels", /Raw Gas EUR\/ft \(Pre-Shrink\)/.test(document.body.textContent ?? "") && /Residue Gas EUR\/ft \(Post-Shrink\)/.test(document.body.textContent ?? "") && /Theoretical NGL/.test(document.body.textContent ?? "") && /Recovered NGL/.test(document.body.textContent ?? ""));
+  check("EUR table shows raw vs residue gas and pre- vs post-recovery NGL labels", /Raw Gas EUR\/ft \(Pre-Shrink\)/.test(document.body.textContent ?? "") && /Residue Gas EUR\/ft \(Post-Shrink\)/.test(document.body.textContent ?? "") && /NGL bbl\/ft \(Pre-Recovery\)/.test(document.body.textContent ?? "") && /Recovered NGL bbl\/ft \(Post-Recovery\)/.test(document.body.textContent ?? "") && !/theoretical/i.test(document.body.textContent ?? ""));
 
   // Full-cycle returns by slot on Results: one row per slot plus the whole deal
   const fcText = (attr: string, key: string) => document.querySelector(`[${attr}="${key}"]`)?.textContent ?? "";
