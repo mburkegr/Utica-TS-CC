@@ -41,7 +41,7 @@ const liveJson = JSON.parse(read("data/type_curve_library.json"));
 // non-finite volumes and a bad base lateral, so reaching the next line is itself the assertion.
 const live = loadTypeCurveLibrary(liveJson);
 const curves = [...live.values()];
-check("live library loads under the engine rules", live.size === 36, `${live.size} curves`);
+check("live library loads under the engine rules", live.size === 37, `${live.size} curves`);
 check("every live curve runs 360 months", curves.every((c) => c.months.length === 360));
 check("live library records the source workbook", /^[0-9a-f]{64}$/.test(String(liveJson.source_sha256 ?? "")), String(liveJson.source_sha256 ?? "").slice(0, 16));
 check("live library carries its units", /^bbl\/month/.test(liveJson.units?.oil ?? "") && /^Mcf\/month raw wellhead gas/.test(liveJson.units?.gas ?? ""));
@@ -64,7 +64,13 @@ const differs = [...byName].filter(([name, c]) => {
 check("every tracked row matches the built library exactly", byName.size === live.size && differs.length === 0, differs.slice(0, 3).map(([n]) => n).join(", "));
 
 // ---- the owner-approved corrections are in, once ----
-check("the CSV records the three corrections", notes.length === 3 && notes.some((n) => n.includes("24_south_oil")) && notes.some((n) => n.includes("25_south_rich_condensate")) && notes.some((n) => n.includes("5_north_lean_condensate: base_lateral 15000 -> 10000")), notes.join(" | "));
+check("the CSV records the two corrections still needed (TC 24 and 25 from thousands)", notes.length === 2 && notes.some((n) => n.includes("24_south_oil")) && notes.some((n) => n.includes("25_south_rich_condensate")), notes.join(" | "));
+// TC 5's base lateral was a correction; the 2026-12-02 workbook carries 10,000 ft itself.
+check("TC 5 runs at its 10,000 ft base lateral, now straight from the workbook", liveJson.curves["5_north_lean_condensate"]?.base_lateral === 10000 && !notes.some((n) => n.includes("5_north_lean_condensate")));
+// The 2026-12-02 addition: TC 20 V2 is TC 20 with oil doubled month by month and the same gas.
+const tc20 = liveJson.curves["20_core_lean_condensate_s"], tc20v2 = liveJson.curves["20_core_lean_condensate_s_v2"];
+check("the new curve 20_core_lean_condensate_s_v2 is in the library: TC 20's gas, twice its oil, same 15,000 ft lateral",
+  !!tc20v2 && tc20v2.base_lateral === 15000 && tc20v2.base_lateral === tc20.base_lateral && tc20v2.gas.every((g: number, i: number) => g === tc20.gas[i]) && tc20v2.oil.every((o: number, i: number) => Math.abs(o - 2 * tc20.oil[i]) <= 1e-9 * Math.max(1, o)) && tc20v2.oil.some((o: number) => o > 0));
 // A curve entered in thousands peaks below 10,000 Mcf/month of gas; every curve in Mcf peaks far above it.
 const lowPeak = curves.filter((c) => Math.max(...c.gas) < 10_000).map((c) => c.name);
 check("no curve is in thousands (every gas stream peaks at 10,000 Mcf/month or more)", lowPeak.length === 0, lowPeak.join(", ") || `lowest peak ${Math.round(Math.min(...curves.map((c) => Math.max(...c.gas)))).toLocaleString()}`);

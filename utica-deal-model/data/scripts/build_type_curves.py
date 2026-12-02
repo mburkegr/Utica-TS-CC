@@ -47,12 +47,12 @@ SHA_PREFIX = "# source_sha256="
 #    every other curve is in bbl and Mcf; scaled by 1,000 they match the GIS
 #    Type Curve Areas' EURs. The guard: a curve still in thousands peaks below
 #    10,000 Mcf/month of gas, where every curve in Mcf peaks far above it.
-#  - TC 5's base lateral is 10,000 ft, not the workbook's 15,000; 10,000 is the
-#    GIS BASE_LL and makes its EUR per foot match the map.
+#  - TC 5's base lateral was 15,000 ft in that workbook; corrected to 10,000 (the
+#    GIS BASE_LL). Fixed at the source in the 2026-12-02 workbook, so the entry
+#    is gone.
 CORRECTIONS = {
     "24_south_oil": {"scale": 1000},
     "25_south_rich_condensate": {"scale": 1000},
-    "5_north_lean_condensate": {"base_lateral": (15000, 10000)},
 }
 THOUSANDS_PEAK_GAS = 10_000
 

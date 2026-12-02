@@ -65,8 +65,8 @@ npm test && npm run build      # then commit, including dist/index.html
 `base_lateral`) and `tc_monthly` (`tc_name`, `month`, `oil`, `gas`), with oil
 in bbl/month and raw gas in Mcf/month per well at the base lateral. Corrections
 the owner approved for a workbook live in `CORRECTIONS` in the script (the
-December 2026 workbook: TC 24 and 25 scaled from thousands, TC 5's base lateral
-set to 10,000 ft); each refuses to apply once the workbook no longer has the
+December 2026 workbook: TC 24 and 25 scaled from thousands; TC 5's base
+lateral, once corrected to 10,000 ft, is now fixed in the workbook itself); each refuses to apply once the workbook no longer has the
 error, so delete an entry when the source is fixed. The library replaces the
 previous one entirely: a draft that names a retired curve stops with "Type
 curve not found" until the slot is given a current curve.
