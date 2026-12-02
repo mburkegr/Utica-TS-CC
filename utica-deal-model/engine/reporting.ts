@@ -44,7 +44,7 @@ export const PERIOD_METRIC_LABELS: Record<PeriodMetric, string> = {
   grossWellsSpud: "Gross Wells Spud",
   netWellsSpud: "Net Wells Spud",
   oilBblPerDay: "Net Production - Crude Oil (bbl/d)",
-  nglBblPerDay: "Net Production - NGL, Theoretical Yield Pre-Recovery (bbl/d)",
+  nglBblPerDay: "Net Production - NGL, Pre-Recovery (bbl/d)",
   gasMcfPerDay: "Net Production - Natural Gas, Residue Post-Shrink (Mcf/d)",
   totalMcfePerDay: "Net Production - Total (Mcfe/d)",
   oilRevenueK: "Revenues - Crude Oil ($k)",
@@ -168,10 +168,10 @@ export const EUR_LABELS: Record<Exclude<keyof SlotEur, "slotId" | "lateralLength
   oilEurPerFt: "Oil EUR / ft (Risked, Post-Economic-Limit)",
   rawGasEurPerFt: "Raw Gas EUR / ft (Pre-Shrink, Risked, Post-Economic-Limit)",
   residueGasEurPerFt: "Residue Gas EUR / ft (Post-Shrink, Risked, Post-Economic-Limit)",
-  theoreticalNglBblPerFt: "Theoretical NGL Volume / ft (Pre-Recovery)",
+  theoreticalNglBblPerFt: "NGL Volume / ft (Pre-Recovery)",
   recoveredNglBblPerFt: "Recovered NGL Sales Volume / ft (Post-Recovery)",
   gasShrinkFraction: "Gas Shrink (fraction of raw gas removed as liquids)",
-  nglRecoveredFraction: "NGL Recovered Fraction of Theoretical Yield",
+  nglRecoveredFraction: "NGL Recovered Fraction of Pre-Recovery Volume",
 };
 
 export function calcSlotEur(result: DealResult): SlotEur[] {

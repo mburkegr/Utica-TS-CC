@@ -43,6 +43,20 @@ for (const view of ["stacked", "split"] as const) {
   cleanup();
 }
 
+// No user-facing text says "theoretical" (the owner's call): every string in ui/ and the engine's
+// report labels, comments stripped. Field names such as theoreticalNglBblPerFt are code, not text.
+{
+  const fs = await import("node:fs"), path = await import("node:path");
+  const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
+  const walk = (d: string): string[] => fs.readdirSync(d).flatMap((f) => { const q = path.join(d, f); return fs.statSync(q).isDirectory() ? walk(q) : /\.(ts|tsx)$/.test(f) ? [q] : []; });
+  const files = [...walk(path.join(root, "ui")), path.join(root, "engine", "reporting.ts")];
+  const hits = files.flatMap((f) => {
+    const code = fs.readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+    return [...code.matchAll(/[Tt]heoretical(?![A-Za-z])/g)].map(() => path.relative(root, f));
+  });
+  check('no label, note or header says "theoretical"', hits.length === 0, hits.join(", ") || `${files.length} files scanned`);
+}
+
 // Scenario matrix: three pricing panels x D&C x TC risk x seven bids.
 const points: ScenarioPoint[] = [];
 for (const pricingCase of ["Downside", "Base", "Upside"] as const) for (const dcCase of ["Low", "Base", "High"] as const) for (const tcRisk of [0.8, 1.0, 1.2])

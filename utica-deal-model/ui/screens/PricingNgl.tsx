@@ -97,7 +97,7 @@ export function PricingNgl() {
             <td className="num derived">{f ? fmtPct(f.shrink, 2) : "-"}</td><td className="num derived">{f ? fmtPct(f.nglPctOfWti, 2) : "-"}</td><td className="num derived">{rec === null ? "-" : fmtPct(rec, 1)}</td></>; }} />
       </Section>
       <Section title="NGL component profiles"
-        note={`Every slot uses the Default profile unless you assign it a named one. Basket price = sum(recovery x content x $/gal) x 42 / $${NGL_WTI_CALIBRATION_BASE} WTI calibration base, applied as a percent of the monthly oil index. Reported NGL volumes are theoretical yield (pre-recovery).`}>
+        note={`Every slot uses the Default profile unless you assign it a named one. Basket price = sum(recovery x content x $/gal) x 42 / $${NGL_WTI_CALIBRATION_BASE} WTI calibration base, applied as a percent of the monthly oil index. Reported NGL volumes are pre-recovery.`}>
         <div className="ngl-toolbar">
           <div className="ethane-switch" role="group" aria-label="Ethane mode">
             <span className="switch-label">Ethane mode, applies to every profile and slot</span>

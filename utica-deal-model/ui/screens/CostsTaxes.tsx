@@ -21,7 +21,7 @@ export function CostsTaxes() {
     { key: "tcName", label: "Type Curve", kind: "select", options: tcOptions, readOnly: true },
     { key: "oilOpexBbl", label: "Oil Opex ($/bbl)", kind: "number", step: 0.05, min: 0, decimals: 2, prefix: "$" },
     { key: "gasOpexMcf", label: "Gas Opex ($/residue Mcf)", kind: "number", step: 0.01, min: 0, decimals: 2, prefix: "$" },
-    { key: "nglOpex", label: "NGL Opex ($/theoretical bbl)", kind: "number", step: 0.05, min: 0, decimals: 2, prefix: "$" },
+    { key: "nglOpex", label: "NGL Opex ($/bbl, pre-recovery)", kind: "number", step: 0.05, min: 0, decimals: 2, prefix: "$" },
     { key: "fixedLoe", label: "Fixed LOE ($/well/mo)", kind: "number", step: 50, min: 0, decimals: 0, prefix: "$" },
     { key: "dcCosts", label: "D&C ($/ft)", kind: "number", step: 25, min: 0, decimals: 0, prefix: "$" },
     { key: "bidPerAcre", label: "$/Acre Bid", kind: "number", step: 250, min: 1, decimals: 0, prefix: "$" },
