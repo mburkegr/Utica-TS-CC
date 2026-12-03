@@ -16,8 +16,10 @@ import { inputSignature } from "../ui/state/signature";
 import { prepareRun } from "../ui/adapters/prepareRun";
 import { currentSensitivities } from "../ui/adapters/sensitivityState";
 import { buildEmailReport, type ChartRenderer } from "../ui/export/emailReport";
-import { fmtPct, fmtMultiple } from "../ui/format/format";
-import { runDeal, runStandaloneSlots, fullCycleSummary, runTwoWaySensitivity, buildPeriodTable } from "../engine/index";
+import { fmtPct, fmtMultiple, fmtNumber } from "../ui/format/format";
+import { sensitivityToggles, specSignature } from "../ui/adapters/sensitivityState";
+import { equivalentBids } from "../ui/adapters/equivalentBid";
+import { runDeal, runStandaloneSlots, fullCycleSummary, runTwoWaySensitivity, buildPeriodTable, computeBases, carryValueBasis, carryValuePerAcre, carryForValue } from "../engine/index";
 import { Heatmap } from "../ui/charts/Heatmap";
 import { CumulativeFcfChart, ProductionChart } from "../ui/charts/TimeCharts";
 import { buildQuarterAnnualTable } from "../ui/adapters/periodTables";
@@ -79,6 +81,32 @@ async function main() {
   check("the tables not generated, and the scenario matrix, are listed as left out", missing.every((t) => html.includes(esc(t))) && html.includes("Scenario matrix") && /Not included because they were not generated/.test(html));
   const noPics = await buildEmailReport(st, async () => null);
   check("a chart this browser cannot draw leaves a note instead of a broken image", !/<img/.test(noPics) && (noPics.match(/could not be drawn/g) ?? []).length === 4);
+
+  // ---- carry value per net acre: included when the curve library and price deck are passed ----
+  check("without the engine data the carry tables are left out", !html.includes("Carry value per net acre"));
+  const withCarry = await buildEmailReport(st, stub, new Date("2026-12-01T22:30:00Z"), data);
+  const sb = computeBases(prep.slots, prep.deal, sensitivityToggles(st.ui));
+  const cb = carryValueBasis({ slots: prep.slots, inputs: prep.deal }, sb, data);
+  const cell = fmtNumber(sb.carrySensValues[2] * carryValuePerAcre(cb, 0.1), 0, "$");
+  const pv10Row = withCarry.slice(withCarry.indexOf(">Carry value per net acre</h2>")).match(/<tr>(?:(?!<\/tr>)[\s\S])*>PV 10%<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
+  const pv10Cells = [...pv10Row.matchAll(/>([^<]*)<\/td>/g)].map((m) => m[1]);
+  check("with it, the carry value table follows the sensitivities, each cell the engine's $/acre", withCarry.indexOf(">Carry value per net acre</h2>") > withCarry.indexOf(`>${esc(first.title)}</h3>`) && pv10Cells[3] === esc(cell), `${pv10Cells[3]} vs ${cell}`);
+  const k10 = carryForValue(cb, 0.1, sb.baseBid);
+  check("and the carry worth the deal's bid at each rate", withCarry.includes(`Carry worth ${esc(fmtNumber(sb.baseBid, 0, "$"))}/acre`) && withCarry.includes(`>${k10 === null ? "-" : k10 > 1 ? "over 100%" : fmtPct(k10, 2)}</td>`), k10 === null ? "-" : fmtPct(k10, 2));
+  check("the bid-each-carry-is-worth table is left out until both its heatmaps are generated", !withCarry.includes("the bid each carry is worth"));
+  // Generate the Carry and $/Acre tables as the page does; the equivalent-bid table then appears.
+  let st2 = st;
+  for (const key of ["carry_dc_custom", "bid_dc_custom"]) {
+    const spec = currentSensitivities(st2)!.grids.find((g) => g.spec.key === key)!.spec;
+    const g = runTwoWaySensitivity({ slots: prep.slots, inputs: prep.deal }, spec, sens0.bases, data);
+    st2 = reducer(st2, { type: "SET_GRID", key, result: { grid: g, signature: specSignature(signature, spec) }, baseSignature: signature });
+  }
+  const s2 = currentSensitivities(st2)!;
+  const cg = s2.grids.find((g) => g.spec.key === "carry_dc_custom")!.grid, bg = s2.grids.find((g) => g.spec.key === "bid_dc_custom")!.grid;
+  const withEq = await buildEmailReport(st2, stub, new Date("2026-12-01T22:30:00Z"), data);
+  const eq = cg && bg ? equivalentBids(cg, bg, s2.bases.baseDc) : [];
+  const firstBid = eq.find((e) => e.bid !== null);
+  check("with both generated, the bid each carry is worth is included, values from the page's calculation", !!cg && !!bg && withEq.includes("the bid each carry is worth") && eq.length === cg!.spec.yValues.length && !!firstBid && withEq.includes(`>${esc(fmtNumber(firstBid.bid!, 0, "$"))}</td>`), firstBid ? `${fmtPct(firstBid.carry, 1)} carry = ${fmtNumber(firstBid.bid!, 0, "$")}/ac` : "no bid");
 
   // ---- the Results controls ----
   render(<App data={data} initial={{ ...st, ui: { ...st.ui, tab: "results" } }} restoreDraft={false} />);

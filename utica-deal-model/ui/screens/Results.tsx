@@ -54,7 +54,7 @@ export function Results() {
           <tbody>
             <tr><td><b>Email export</b><div className="muted" data-testid="export-meta">{(() => { const s = currentSensitivities(state); const n = s ? s.grids.filter((g) => g.grid).length : 0, total = s ? s.grids.length : 0;
               return `${n} of ${total} sensitivity tables generated${s?.scenario ? ", scenario matrix generated" : ", scenario matrix not generated"}.`; })()}</div></td>
-              <td><ReportButtons filename={`${stem}_Export.html`} build={() => buildEmailReport(state)} /></td></tr>
+              <td><ReportButtons filename={`${stem}_Export.html`} build={() => buildEmailReport(state, undefined, undefined, data)} /></td></tr>
             <tr><td><b>Deal log</b><div className="muted" data-testid="deal-log-meta">Model run {state.results.ranAt ? fmtTimestamp(new Date(state.results.ranAt)) : "time not recorded"}.</div></td>
               <td><ExportButtons filename={`${stem}_Deal_Log.csv`} label="deal log" csv={() => {
                 const tc = buildTcAssumptions(r, eur, state.results.fullCycle);
