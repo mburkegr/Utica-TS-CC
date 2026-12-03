@@ -21,3 +21,4 @@ export {
   PERIOD_METRICS, PERIOD_METRIC_LABELS, EUR_LABELS,
   type PeriodTable, type PeriodMetric, type SlotEur, type DisplayWindow, type DealSummary, type FullCycleSummary, type ProductionSeriesPoint, type CumulativeFcfPoint,
 } from "./reporting";
+export { carryValueBasis, xnpv, carryValuePerAcre, carryForValue, carryValueRates, type CarryValueBasis } from "./carryValue";
