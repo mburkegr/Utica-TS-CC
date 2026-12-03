@@ -9,7 +9,8 @@
  */
 import React from "react";
 import { createRoot } from "react-dom/client";
-import type { DealResult, PeriodTable, FullCycleSummary } from "../../engine/index";
+import type { DealResult, PeriodTable, FullCycleSummary, EngineData } from "../../engine/index";
+import { buildCarryTables, type CarryTables, type TextTable } from "../adapters/carryValueTables";
 import { calcSlotEur, dealSummary, monthToIso, SCENARIO_DC_STEP } from "../../engine/index";
 import type { AppState } from "../state/types";
 import { Heatmap } from "../charts/Heatmap";
@@ -38,6 +39,8 @@ export interface EmailReportModel {
   /** Cumulative FCF and production, as on the Sensitivities tab's Charts section. */
   charts: ReportImage[];
   sensitivities: ReportSection[];
+  /** Carry value per net acre and, when generated, the bid each carry is worth (text tables). */
+  carry?: CarryTables | null;
   notGenerated: string[];
 }
 
@@ -94,6 +97,20 @@ export function emailReportHtml(m: EmailReportModel): string {
           : note("(picture could not be drawn in this browser)")}</td>`).join("")}</tr></table>`);
     }
   }
+  if (m.carry) {
+    // First column left-aligned (the row label), numbers right-aligned, zebra rows, as on the page.
+    const textTable = (t: TextTable) => table(`<tr>${t.head.map((h, i) => th(h, i === 0)).join("")}</tr>` +
+      t.rows.map((row, ri) => `<tr>${row.map((cell, ci) => td(cell, { left: ci === 0, bg: ri % 2 ? C.zebra : undefined })).join("")}</tr>`).join(""));
+    parts.push(h2("Carry value per net acre"));
+    parts.push(note(m.carry.note));
+    parts.push(textTable(m.carry.value));
+    parts.push(textTable(m.carry.match));
+    if (m.carry.equivalent) {
+      parts.push(`<h3 style="font:700 13px ${FONT};color:${C.ink};margin:14px 0 2px 0">Carry vs. $/acre: the bid each carry is worth</h3>`);
+      parts.push(note("At base D&C, each carry level's IRR from the Carry table and the $/acre bid with the same IRR from the $/Acre table (straight-line between its levels)."));
+      parts.push(textTable(m.carry.equivalent));
+    }
+  }
   if (m.notGenerated.length) parts.push(note(`Not included because they were not generated for this run: ${m.notGenerated.join("; ")}. Generate them on the Sensitivities tab, then export again.`));
 
   const body = `<div style="max-width:1100px;padding:16px;background:#FFFFFF;color:${C.ink};font-family:${FONT}">${parts.join("\n")}</div>`;
@@ -113,7 +130,8 @@ const PIXEL_RATIO = 1.5;
 /** Draws one chart element to a PNG data URL, or null when this browser cannot. */
 export type ChartRenderer = (el: React.ReactElement, displayWidth: number) => Promise<string | null>;
 
-export async function buildEmailReport(state: AppState, render: ChartRenderer = renderChartToPng, now = new Date()): Promise<string> {
+/** `data` (the curve library and price deck) lets the carry value tables be included; without it they are left out. */
+export async function buildEmailReport(state: AppState, render: ChartRenderer = renderChartToPng, now = new Date(), data?: EngineData): Promise<string> {
   const r = state.results.base as DealResult;
   const s = dealSummary(r);
   const perSlot = state.results.fullCycle as Record<number, FullCycleSummary | null> | null;
@@ -149,7 +167,8 @@ export async function buildEmailReport(state: AppState, render: ChartRenderer = 
 
   return emailReportHtml({
     dealName: state.ui.opportunityName, effectiveDate: monthToIso(r.settings.effectiveDate), ranAt: state.results.ranAt, exportedAt: now,
-    summary, tc: buildTcAssumptions(r, calcSlotEur(r), perSlot), quarterly: qa.table, quarterlySplitAt: qa.splitAt, charts, sensitivities: sections, notGenerated,
+    summary, tc: buildTcAssumptions(r, calcSlotEur(r), perSlot), quarterly: qa.table, quarterlySplitAt: qa.splitAt, charts, sensitivities: sections,
+    carry: data ? buildCarryTables(state, data) : null, notGenerated,
   });
 }
 
