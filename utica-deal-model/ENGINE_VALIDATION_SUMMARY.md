@@ -204,3 +204,26 @@ reference behaviour the Python fixtures check is untouched:
   acres, which left the table flat at every carry level.
   `tests/sensitivity_nri_carry.test.ts` reproduces the flat table and checks
   that a table cell equals the same carry entered on the deal by hand.
+
+## 12. Carry value per net acre (added 2026-12-03)
+
+`engine/carryValue.ts` reports what a carry is worth as a $/acre bid at chosen
+discount rates, and the carry worth a given $/acre. It reads existing engine
+runs and changes no result: IRR, MOIC and every reconciled figure are untouched.
+
+The owner chose the value by structure, following the Pinon Sundown workbook:
+- **WI given up:** PV of the operating cash flow (revenue less severance/ad
+  valorem and LOE, no capex) on the WI the carried party gets from first
+  production, the workbook's "PV Offer". Computed as carry % x the operating
+  profit of the same deal with no carry.
+- **Cost carry:** PV of the D&C we pay on the seller's share.
+
+Both are linear in the carry %. `tests/carry_value.test.ts` proves it against
+full runs rather than assuming it: a real 20% WI-given-up run loses exactly 20%
+of the uncarried operating profit each month, and a real 20% cost carry carries
+exactly 20% of the 100% D&C. Discounting matches Excel XNPV (days / 365 from the
+effective date, first-of-month dates). `tests/ui_carry_value.test.tsx` rebuilds a
+one-well PV25 by hand and matches the table. Per-acre figures divide by the
+included slots' total net acres, as the workbook does. With a Dale back-in on,
+the carried party's share is taken from the no-carry deal, so it ignores any
+shift in payout timing the carry itself would cause.

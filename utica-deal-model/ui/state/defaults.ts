@@ -69,7 +69,7 @@ export function defaultInputs(deck: PriceDeck | null, slotCount = 2): ModelInput
 export function defaultUi(): UiState {
   return { tab: "development", includeSlot: {}, opportunityName: "", chartWindow: "10Y", useTcRiskAsMain: false, useDcPctSteps: false,
     carryStartPct: 10.0, carryStepPct: 5.0, bidStart: null, bidStep: 500.0, productionView: "stacked",
-    carrySensType: "cost", carrySensSellerMultiple: 1.0 };
+    carrySensType: "cost", carrySensSellerMultiple: 1.0, carryPvStartPct: 5.0, carryPvStepPct: 2.5, carryPvMatchBid: null };
 }
 
 export function initialState(deck: PriceDeck | null): AppState {

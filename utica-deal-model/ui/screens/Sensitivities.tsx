@@ -9,6 +9,7 @@ import type { SensitivitySpec } from "../../engine/index";
 import { prepareRun } from "../adapters/prepareRun";
 import { sensitivityToggles, specSignature } from "../adapters/sensitivityState";
 import { equivalentBids } from "../adapters/equivalentBid";
+import { carryValueBasis, carryValuePerAcre, carryForValue, carryValueRates } from "../../engine/index";
 import { fmtNumber, fmtPct } from "../format/format";
 import { ExportButtons } from "../components/ExportButtons";
 import { sensitivityGridCsv, scenarioCsv, safeFileStem } from "../format/csv";
@@ -141,6 +142,7 @@ export function Sensitivities() {
       </Section>
       {customs.map((s) => card(s, s.key !== "carry_dc_custom" || carryValid))}
       <EquivalentBids />
+      <CarryValueTables />
       <GroupDivider title="Charts" />
       <DealCharts r={base} />
       <Section title={`Scenario matrix: IRR vs $/acre bid (color = D&C at base ±$${SCENARIO_DC_STEP.toFixed(0)}/ft, size = TC risk 80/100/120%, pricing ±$5 oil / ±$0.25 gas)`}
@@ -177,6 +179,60 @@ function EquivalentBids() {
               <td className="num">{r.bid !== null ? fmtNumber(r.bid, 0, "$") : r.side === "above" ? `above ${fmtNumber(r.bound, 0, "$")}` : r.side === "below" ? `below ${fmtNumber(r.bound, 0, "$")}` : "-"}</td></tr>))}
           </tbody>
         </table></div>)}
+    </Section>
+  );
+}
+
+/**
+ * Carry value per net acre at the discount rates typed in: the $/acre bid each
+ * carry level is worth, and the carry worth a chosen $/acre. Uses the carry
+ * table's structure and levels, so it works with no carry on the deal.
+ */
+function CarryValueTables() {
+  const { state, dispatch, data } = useApp();
+  const ui = state.ui;
+  const sig = state.results.signature;
+  const stale = sig !== null && sig !== currentSignature(state);
+  const run = prepareRun(state.inputs, ui);
+  const toggles = sensitivityToggles(ui);
+  const bases = computeBases(run.slots, run.deal, toggles);
+  const start = ui.carryPvStartPct ?? 5, step = ui.carryPvStepPct ?? 2.5;
+  const target = ui.carryPvMatchBid ?? bases.baseBid;
+  const setupKey = `${sig}|${toggles.carrySensType}|${toggles.carrySensSellerMultiple}`;
+  const basis = React.useMemo(() => {
+    if (sig === null || stale || run.errors.length) return null;
+    try { return carryValueBasis({ slots: run.slots, inputs: run.deal }, bases, data); } catch { return null; }
+  }, [setupKey, stale]);
+  const rates: (number | null)[] = [null, ...carryValueRates(start, step)];
+  const rateLabel = (r: number | null) => (r === null ? "Undiscounted" : `PV ${fmtNumber(r * 100, Math.round(r * 1000) % 10 ? 1 : 0)}%`);
+  const levels = bases.carrySensValues;
+  const isCost = (toggles.carrySensType ?? "cost") === "cost";
+  return (
+    <Section title="Carry value per net acre" note={`What a carry is worth as a $/acre bid, at the discount rates below, discounted to the effective date the way Excel's XNPV does. ${isCost
+      ? "Cost carry: the present value of the D&C we pay on the seller's share (seller's acres per the carry setup above)."
+      : "WI given up: the present value of the operating cash flow (revenue less taxes and LOE, no capex) on the WI the carried party gets from first production, as in a PV Offer."} Per net acre on the deal's ${fmtNumber(basis?.netAcres ?? 0, 1)} net acres. Uses the carry structure and carry levels set above; no carry is needed on the deal.`}>
+      <Row>
+        <NumberField label="First discount rate (%)" value={start} step={0.5} min={0} decimals={1} suffix="%" onChange={(v) => dispatch({ type: "SET_UI", patch: { carryPvStartPct: v } })} />
+        <NumberField label="Discount rate step (%)" value={step} step={0.5} min={0.1} decimals={1} suffix="%" onChange={(v) => dispatch({ type: "SET_UI", patch: { carryPvStepPct: v } })} />
+        <NumberField label="$/acre to match" value={target} step={250} min={1} decimals={0} prefix="$" help="The carry worth this $/acre is shown at each discount rate. Defaults to the deal's bid." onChange={(v) => dispatch({ type: "SET_UI", patch: { carryPvMatchBid: v } })} />
+      </Row>
+      {!basis ? <p className="muted" data-testid="carry-value-empty">{stale ? "Rerun the base model to refresh these tables." : "Run the base model to see carry values."}</p> : (
+        <div>
+          <div className="table-wrap" style={{ marginBottom: 12 }}><table className="mini" data-testid="carry-value-table">
+            <thead><tr><th>$/acre the carry is worth</th>{levels.map((c) => <th key={c} className="num">{fmtPct(c, 1)} carry</th>)}</tr></thead>
+            <tbody>{rates.map((r) => { const v = carryValuePerAcre(basis, r); return (
+              <tr key={String(r)} data-rate={r ?? "undiscounted"}><td>{rateLabel(r)}</td>{levels.map((c) => <td key={c} className="num">{fmtNumber(c * v, 0, "$")}</td>)}</tr>); })}
+            </tbody>
+          </table></div>
+          <div className="table-wrap"><table className="mini" data-testid="carry-match-table">
+            <thead><tr><th>Carry worth {fmtNumber(target, 0, "$")}/acre</th><th className="num">Carry</th><th className="num">Value of a 100% carry</th></tr></thead>
+            <tbody>{rates.map((r) => { const k = carryForValue(basis, r, target); return (
+              <tr key={String(r)} data-rate={r ?? "undiscounted"}><td>{rateLabel(r)}</td>
+                <td className="num">{k === null ? "-" : k > 1 ? "over 100%" : fmtPct(k, 2)}</td>
+                <td className="num">{fmtNumber(carryValuePerAcre(basis, r), 0, "$")}/ac</td></tr>); })}
+            </tbody>
+          </table></div>
+        </div>)}
     </Section>
   );
 }
