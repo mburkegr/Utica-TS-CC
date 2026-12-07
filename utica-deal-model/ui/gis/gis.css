@@ -18,6 +18,8 @@
   --gis-unit-coi-line:#6B4A8F;--gis-unit-coi-fill:#A585C9;
   --gis-unit-nle-line:#6E6E78;--gis-unit-nle-fill:#B0B0B8;
   --gis-unit-other-line:var(--grey-600);--gis-unit-other-fill:var(--grey-400);
+  /* Drilling units: teal, a hue no unit status, D&C band or pick uses. */
+  --gis-du-line:#0B6E78;--gis-du-fill:#3FA7B1;
   --gis-dc-line:#3A4A52;--gis-label-dc-text:#101820;--gis-label-dc-bg:rgba(255,255,255,.92);--gis-label-dc-ring:rgba(16,24,32,.35);
   --gis-dc-u500-fill:#075A23;
   --gis-dc-d500-fill:#1C8A36;
@@ -41,6 +43,7 @@
     --gis-unit-coi-line:#C4A5E4;--gis-unit-coi-fill:#7A5AA3;
     --gis-unit-nle-line:#9A9AA6;--gis-unit-nle-fill:#55555E;
     --gis-unit-other-line:var(--grey-400);--gis-unit-other-fill:var(--grey-600);
+    --gis-du-line:#5FD0D9;--gis-du-fill:#1F7F88;
     --gis-dc-line:#C9D6DE;--gis-label-dc-text:#F2F7FA;--gis-label-dc-bg:rgba(10,14,20,.86);--gis-label-dc-ring:rgba(242,247,250,.35);
     --gis-dc-u500-fill:#16702E;
     --gis-dc-d500-fill:#34A84B;
@@ -64,6 +67,7 @@
   --gis-unit-coi-line:#C4A5E4;--gis-unit-coi-fill:#7A5AA3;
   --gis-unit-nle-line:#9A9AA6;--gis-unit-nle-fill:#55555E;
   --gis-unit-other-line:var(--grey-400);--gis-unit-other-fill:var(--grey-600);
+  --gis-du-line:#5FD0D9;--gis-du-fill:#1F7F88;
   --gis-dc-line:#C9D6DE;--gis-label-dc-text:#F2F7FA;--gis-label-dc-bg:rgba(10,14,20,.86);--gis-label-dc-ring:rgba(242,247,250,.35);
   --gis-dc-u500-fill:#16702E;
   --gis-dc-d500-fill:#34A84B;

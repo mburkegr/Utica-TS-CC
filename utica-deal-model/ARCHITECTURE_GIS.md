@@ -276,6 +276,35 @@ West`, `Chaney Southwest`, `Chaney Southeast`), `Whitacre CBN 4B` (inside
 stay, Unit D&C keeps joining on them, so no `NAME_ALIASES` were added; when the
 kept units are dropped, alias the four renames to carry their D&C over.
 
+**ODNR Drilling Units** (`opt.drilling_units`,
+`gis-data/layers/ODNR_Drilling_Units_EPSG4326.geojson`, 1,014 polygons) shows
+where horizontal wells have been drilled. ODNR describes each polygon as "the
+boundary of the area a horizontal well or wells are producing", taken from the
+as-drilled survey plat or the unitization boundary; boundaries are approximate
+and the plat is the authority. Units of wells on one pad are merged and keyed
+by the pad, a well off a pad by its API number. Off by default, lazy, canvas,
+unlabeled, one static teal style (`--gis-du-*`). `zIndex` and
+`selectionPriority` 45 put it under ODNR Units and over Type Curve Areas, so a
+click inside a unit still identifies the unit first and the drilling unit
+resolves beneath it. Of the 1,014, 700 have less than 10% of their area
+inside any ODNR unit of the 2026-12-01 layer (138 overlap partly, 176 lie
+mostly inside one): drilled acreage that was never unitized. Category `wells`, not `units`: select mode keys picks on `UNIT_ID`,
+which a drilling unit does not have, so it neither loads nor picks them.
+Popup: title "Well pad N", else "Well <API>", else "Drilling unit"; PAD_ID and
+API_WELLNO (both optional), ACRES.
+
+Built by `gis-data/scripts/build_drilling_units.py` from ODNR's
+`Horizontal_Drilling_Units` shapefile (downloaded 2026-12-07; 1,016 records).
+The source carries only `PADAUTO`, `API_WELLNO` and ODNR's export stamps, so:
+the 2 records with no geometry are dropped; `PAD_ID` is `PADAUTO` (0 means no
+pad and is omitted); `API_WELLNO` stays as filed, blank omitted (961 are blank,
+and two values, `Marcellus` and `1692`, are not API numbers); `ACRES` is the
+planar area in the source CRS, which agrees with the geodesic area of the
+reprojected polygon to 0.25% on every feature; `DU_ID` is `PAD-<pad>`,
+`API-<api>` or `DU-<n>`, collision-suffixed, because eight pad numbers repeat
+across 17 records. `create_dat`, `create_by`, `edit_date` and `edit_by` are
+dropped: every record carries the export date and an ODNR service account.
+
 ### Unit search and operator filter
 
 829 units cannot be picked out by eye, so `gis/search.ts` indexes them and

@@ -124,6 +124,11 @@ export function operatorOf(value: unknown): string {
   return OPERATOR_ALIASES[key] ?? (EOG_PREFIX.test(key) ? "EOG" : raw);
 }
 
+/** Drilling unit popup title: ODNR keys a merged pad unit by its pad, a lone well by its API number. */
+export function drillingUnitTitle(p: Record<string, unknown>): string {
+  return p.PAD_ID ? `Well pad ${p.PAD_ID}` : p.API_WELLNO ? `Well ${p.API_WELLNO}` : "Drilling unit";
+}
+
 // ---------------------------------------------------------------------------
 // D&C display
 // ---------------------------------------------------------------------------
@@ -230,6 +235,25 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
       },
       fallback: { label: "Other", stroke: "--gis-unit-other-line", weight: 1.4, fill: "--gis-unit-other-fill", fillOpacity: 0.15 },
     },
+  },
+  {
+    // Drilled acreage, under the units: ODNR's outline of the area each horizontal
+    // well or pad produces, from as-drilled plats. The source has no name,
+    // operator or date, so the popup is the pad, the API number and the area.
+    id: "opt.drilling_units", name: "ODNR Drilling Units", category: "wells", tier: "optional", geometry: "polygon",
+    source: { kind: "asset", manifestKey: "drilling_units" }, loading: "lazy", defaultVisible: false, renderer: "canvas",
+    zIndex: 45, idField: "DU_ID", nameField: "DU_ID", selectable: true, selectionPriority: 45,
+    description: "Horizontal drilling units (1,014 polygons): the area each producing horizontal well or well pad drains, from ODNR's as-drilled survey plats. Approximate boundaries; the as-drilled plat is the authority. Drawn under the ODNR units, so drilled acreage outside any unit shows on its own.",
+    attribution: "ODNR Division of Oil and Gas Resources Management, Horizontal_Drilling_Units shapefile (NAD83 Ohio South ftUS, reprojected to EPSG:4326)",
+    popup: {
+      title: drillingUnitTitle,
+      fields: [
+        { key: "PAD_ID", label: "Well pad", format: "text", optional: true },
+        { key: "API_WELLNO", label: "API well no.", format: "text", optional: true },
+        { key: "ACRES", label: "Acres", format: "integer" },
+      ],
+    },
+    style: { kind: "static", legendLabel: "Drilled (producing) area", style: { stroke: "--gis-du-line", weight: 1.2, opacity: 1, fill: "--gis-du-fill", fillOpacity: 0.14 } },
   },
   {
     id: "opt.unit_dc", name: "Unit D&C", category: "units", tier: "optional", geometry: "polygon",

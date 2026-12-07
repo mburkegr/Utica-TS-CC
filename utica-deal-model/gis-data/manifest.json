@@ -49,6 +49,14 @@
         "id": "aa9aaeafae8ed736e292f9a24b299f50",
         "url": "/_blob/aa9aaeafae8ed736e292f9a24b299f50"
       }
+    },
+    "drilling_units": {
+      "file": "gis-data/layers/ODNR_Drilling_Units_EPSG4326.geojson",
+      "sha256": "666ba8d019c021d2500497d0c89942e9d745a06dc0b61de1b36c68d0cf2510c6",
+      "asset": {
+        "id": "32f6d02c9ab6dad57eaa9a6b568aa7f8",
+        "url": "/_blob/32f6d02c9ab6dad57eaa9a6b568aa7f8"
+      }
     }
   }
 }
