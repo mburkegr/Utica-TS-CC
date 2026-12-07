@@ -156,6 +156,7 @@ tbody tr:nth-child(even) td{background:var(--zebra)}
 tbody tr:hover td{background:var(--row-hover)}
 td.num,th.num{text-align:right}
 .slot-table td input[type=number],.slot-table td input[type=text]{width:100px}.slot-table td select{max-width:340px}
+.slot-table td input.slot-name{width:150px;padding:3px 5px;border:1px solid transparent;background:transparent}.slot-table td input.slot-name:hover{border-color:var(--input-line)}.slot-table td input.slot-name:focus{outline:none;border-color:var(--focus);box-shadow:0 0 0 3px var(--focus-glow);background:var(--input-bg)}.slot-table td input.slot-name::placeholder{color:var(--muted)}
 .slot-table .field{min-width:0}.slot-table .field-input{border:1px solid transparent;background:transparent}.slot-table .field-input:hover,.slot-table .field-input:focus-within{border-color:var(--input-line);background:var(--input-bg)}
 .slot-table td .field-input input{padding:3px 5px;background:transparent}.slot-table td .field-input:focus-within input{background:var(--input-bg)}
 .sticky{position:sticky;background:var(--card);z-index:3}.sticky.c1{left:0;min-width:48px;font-weight:700}.sticky.c2{left:48px;min-width:88px;box-shadow:inset -2px 0 0 var(--head-accent)}

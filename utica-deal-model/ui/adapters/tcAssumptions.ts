@@ -6,6 +6,7 @@
 import type { DealResult, FullCycleSummary, SlotEur } from "../../engine/index";
 import { monthToIso, EUR_LABELS } from "../../engine/index";
 import type { TcAssumptionRow } from "../format/csv";
+import { unitIdOnly, type SlotNames } from "../format/slotName";
 import { fmtNumber, fmtPct, fmtMultiple, fmtMonth } from "../format/format";
 
 /** "Cost carry 50% of seller (80 ac)", "WI given up 20%" or "None"; the percent is the prepared fraction. */
@@ -15,7 +16,7 @@ function carryLabel(p: DealResult["slots"][number]["prepared"]): string {
   return p.carryType === "cost" ? `Cost carry ${pc} of seller (${fmtNumber(p.sellerNetAcres, 1, "", "", false)} ac)` : `WI given up ${pc}`;
 }
 
-export function buildTcAssumptions(r: DealResult, eur: SlotEur[], perSlot: Record<number, FullCycleSummary | null> | null): { heads: { id: number; unit: string }[]; rows: TcAssumptionRow[] } {
+export function buildTcAssumptions(r: DealResult, eur: SlotEur[], perSlot: Record<number, FullCycleSummary | null> | null, names: SlotNames = unitIdOnly): { heads: { id: number; unit: string }[]; rows: TcAssumptionRow[] } {
   type V = string | number | null;
   const money = (d: number) => (x: V) => fmtNumber(x as number | null, d, "$", "", false);
   const num = (d: number) => (x: V) => fmtNumber(x as number | null, d, "", "", false);
@@ -53,6 +54,6 @@ export function buildTcAssumptions(r: DealResult, eur: SlotEur[], perSlot: Recor
     { label: "NGL Opex ($/bbl)", values: r.slots.map((s) => s.prepared.nglOpex), show: money(2) },
     { label: "Fixed LOE ($/well/month)", values: r.slots.map((s) => s.prepared.fixedLoe), show: money(0) },
   ];
-  const heads = r.slots.map((s) => ({ id: s.prepared.slotId, unit: s.prepared.daleUnitId }));
+  const heads = r.slots.map((s) => ({ id: s.prepared.slotId, unit: names(s.prepared.slotId, s.prepared.daleUnitId) }));
   return { heads, rows };
 }

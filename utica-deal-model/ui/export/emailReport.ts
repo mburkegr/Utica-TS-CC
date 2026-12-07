@@ -20,6 +20,7 @@ import { dealChartProps } from "../charts/DealCharts";
 import { buildQuarterAnnualTable } from "../adapters/periodTables";
 import { currentSensitivities } from "../adapters/sensitivityState";
 import { buildTcAssumptions } from "../adapters/tcAssumptions";
+import { slotNames } from "../format/slotName";
 import { PERIOD_GROUPS, fmtPeriodValue, shortLabel } from "../components/PeriodTableView";
 import type { TcAssumptionRow } from "../format/csv";
 import { fmtNumber, fmtPct, fmtMultiple, fmtMonth, fmtThousands, fmtTimestamp } from "../format/format";
@@ -167,7 +168,7 @@ export async function buildEmailReport(state: AppState, render: ChartRenderer = 
 
   return emailReportHtml({
     dealName: state.ui.opportunityName, effectiveDate: monthToIso(r.settings.effectiveDate), ranAt: state.results.ranAt, exportedAt: now,
-    summary, tc: buildTcAssumptions(r, calcSlotEur(r), perSlot), quarterly: qa.table, quarterlySplitAt: qa.splitAt, charts, sensitivities: sections,
+    summary, tc: buildTcAssumptions(r, calcSlotEur(r), perSlot, slotNames(state.inputs.slots)), quarterly: qa.table, quarterlySplitAt: qa.splitAt, charts, sensitivities: sections,
     carry: data ? buildCarryTables(state, data) : null, notGenerated,
   });
 }

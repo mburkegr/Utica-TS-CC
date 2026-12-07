@@ -4,6 +4,7 @@ import { PERIOD_METRIC_LABELS, PERIOD_METRICS, monthToIso, NGL_COMPONENTS } from
 import { fmtTimestamp } from "./format";
 import { axisLabel } from "../charts/Heatmap";
 import type { UnitAnalysisRow } from "../../gis/index";
+import { unitIdOnly, type SlotNames } from "./slotName";
 
 const cell = (v: unknown): string => {
   if (v === null || v === undefined) return "";
@@ -37,7 +38,7 @@ export function periodTableCsv(t: PeriodTable): string {
  * our WI that month x the lease NRI, the engine's own definition of the
  * effective NRI behind every revenue line.
  */
-export function monthlyDetailCsv(r: DealResult): string {
+export function monthlyDetailCsv(r: DealResult, names: SlotNames = unitIdOnly): string {
   const end = r.deal.economicCalendarEnd;
   const head = ["Unit", "Slot", "Type Curve", "Month", "Production Month (well age)",
     "Index Oil ($/bbl)", "Index Gas ($/Mcf)", "Realized Oil ($/bbl)", "Realized Residue Gas ($/Mcf)", "Realized NGL ($/bbl)",
@@ -59,7 +60,7 @@ export function monthlyDetailCsv(r: DealResult): string {
       if (m.month > end) break;
       cum += m.slotTotalCashFlow;
       const sch = m.promote.schedule, live = m.hasWellData;
-      out.push([p.daleUnitId, p.slotId, p.tcName, monthToIso(m.month), live ? m.period : "",
+      out.push([names(p.slotId, p.daleUnitId), p.slotId, p.tcName, monthToIso(m.month), live ? m.period : "",
         m.indexOilPrice, m.indexGasPrice, live ? m.localOilPrice : "", live ? m.localGasPrice : "", live ? m.localNglPrice : "",
         k.grossWells, k.preDaleWorkingInterest, m.effectiveWorkingInterest, k.leaseNri, m.effectiveWorkingInterest * k.leaseNri, m.effectiveNetWells,
         carryLabel, yn(m.carryReversionActive), dncShare, yn(m.promote.ownershipFactor < 1),
@@ -211,7 +212,7 @@ export function dealLogCsv(x: DealLogInput): string {
   out.push(["TC INPUTS USED FOR MODEL RUN"]);
   const cols: [string, (s: SlotInput) => unknown][] = [
     ["dale_promote", (s) => s.dalePromote], ["dale_unit_id", (s) => s.daleUnitId], ["dale_payout_group", (s) => s.dalePayoutGroup], ["dale_first_well_carry", (s) => s.daleFirstWellCarry],
-    ["carry_enabled", (s) => s.carryEnabled], ["carry_wi_reversion_pct", (s) => s.carryWiReversionPct], ["carry_type", (s) => (s.carryType === "cost" ? "cost" : "wi_given_up")], ["seller_net_acres", (s) => s.sellerNetAcres ?? 0], ["slot_id", (s) => s.slotId], ["tc_name", (s) => s.tcName],
+    ["carry_enabled", (s) => s.carryEnabled], ["carry_wi_reversion_pct", (s) => s.carryWiReversionPct], ["carry_type", (s) => (s.carryType === "cost" ? "cost" : "wi_given_up")], ["seller_net_acres", (s) => s.sellerNetAcres ?? 0], ["slot_id", (s) => s.slotId], ["slot_name", (s) => s.slotName?.trim() || s.daleUnitId], ["tc_name", (s) => s.tcName],
     ["gross_wells", (s) => s.grossWells], ["net_acres", (s) => s.netAcres], ["unit_acres", (s) => s.unitAcres], ["use_calc_unit_acres", (s) => s.useCalcUnitAcres],
     ["pct_unitized", (s) => s.pctUnitized], ["drilling_spud_month", (s) => s.drillingSpudMonth], ["flowback_delay", (s) => s.flowbackDelay], ["net_revenue_interest", (s) => s.netRevenueInterest],
     ["lateral_length", (s) => s.lateralLength], ["dc_costs", (s) => s.dcCosts], ["tc_risk", (s) => s.tcRisk], ["bid_per_acre", (s) => s.bidPerAcre],

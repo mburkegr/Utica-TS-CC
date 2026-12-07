@@ -2,6 +2,7 @@ import React from "react";
 import type { SlotInput } from "../../engine/index";
 import { NumberField, MonthField } from "./fields";
 import { columnTabKeyDown } from "./columnTab";
+import { slotLabel } from "../format/slotName";
 
 export type SlotColumn =
   | { key: keyof SlotInput; label: string; kind: "number"; step?: number; min?: number; max?: number; decimals?: number; prefix?: string; suffix?: string; help?: string; readOnly?: boolean; fallback?: number }
@@ -20,17 +21,19 @@ export interface SlotTableProps {
   extra?: (s: SlotInput) => React.ReactNode; // trailing read-only cells (e.g. standalone returns)
   extraHeaders?: string[];
   actions?: (s: SlotInput) => React.ReactNode;
+  /** When given, the Unit column is editable: a display name per slot (blank falls back to the Dale unit id). */
+  onRename?: (slotId: number, name: string) => void;
 }
 
 /** One table over the canonical slot objects; Slot and Unit are sticky identifying columns on every tab. */
-export function SlotTable({ slots, columns, include, onChange, onInclude, extra, extraHeaders = [], actions }: SlotTableProps) {
+export function SlotTable({ slots, columns, include, onChange, onInclude, extra, extraHeaders = [], actions, onRename }: SlotTableProps) {
   return (
     <div className="table-wrap">
       <table className="slot-table" onKeyDown={columnTabKeyDown}>
         <thead>
           <tr>
             <th className="sticky c1">Slot</th>
-            <th className="sticky c2">Unit</th>
+            <th className="sticky c2" title={onRename ? "Name each slot; leave blank to show its Dale unit id. A label only: it does not change the Dale unit or any result." : undefined}>Unit</th>
             {onInclude && <th title="Include this slot in the model run">Incl.</th>}
             {columns.map((c) => <th key={String(c.key)} title={c.help}>{c.label}</th>)}
             {extraHeaders.map((h) => <th key={h} className="derived">{h}</th>)}
@@ -43,7 +46,9 @@ export function SlotTable({ slots, columns, include, onChange, onInclude, extra,
             return (
               <tr key={s.slotId} className={included ? undefined : "excluded"}>
                 <td className="sticky c1">{s.slotId}</td>
-                <td className="sticky c2">{s.daleUnitId}</td>
+                <td className="sticky c2">{onRename
+                  ? <input type="text" className="slot-name" aria-label={`Name for slot ${s.slotId}`} data-slot-name={s.slotId} value={s.slotName ?? s.daleUnitId} placeholder={s.daleUnitId} onChange={(e) => onRename(s.slotId, e.target.value)} />
+                  : slotLabel(s)}</td>
                 {onInclude && <td><input type="checkbox" checked={included} onChange={(e) => onInclude(s.slotId, e.target.checked)} /></td>}
                 {columns.map((c) => <td key={String(c.key)}>{renderCell(s, c, onChange)}</td>)}
                 {extra && extra(s)}
