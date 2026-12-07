@@ -19,7 +19,7 @@ export interface UnitFilterProps {
  * Checkboxes rather than a multi-select: the rail already uses them for layer
  * visibility, and a <select multiple> hides what is chosen behind a scroll and
  * makes deselecting one of several a modifier-click. Collapsed by default so
- * eighteen operators do not push the layer panel off screen.
+ * fifteen operators do not push the layer panel off screen.
  */
 export function UnitFilter({ status, operators, onNeedLayer, onToggle, onClear }: UnitFilterProps) {
   const [open, setOpen] = React.useState(false);

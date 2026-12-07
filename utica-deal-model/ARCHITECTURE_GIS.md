@@ -205,6 +205,8 @@ lower-cased, so matching tolerates case and spacing:
 | `INR Onio`, `INR Ohio` | INR Ohio |
 | any name starting with the word `EOG` or `EAP` (`EOG Ohio`, `EOG Resources`, ...), `Encino Acquisition Partners`, `Eclipse`, `OG Resources` | EOG |
 | `Rice Drilling D` | EQT |
+| `Grenadier`, `Grenadier Energy`, `Grenadier Energy III` | Grenadier Energy |
+| `Tiburon Oil & Gas Ohio`, `Tiburon Oil and Gas Ohio` | Tiburon Oil and Gas Ohio |
 
 EOG is the one prefix rule rather than a list, on the owner's instruction that
 anything EOG or EAP lists as EOG: EAP (Encino Acquisition Partners) is now
@@ -215,7 +217,7 @@ acquired Rice Energy in 2017.
 
 The canonical name is what display, legends and grouping use; `OPERATOR`
 itself is never rewritten and the drawer's full attribute list shows it as
-filed, so the 24 filed values reduce to 18 for display while the file still
+filed, so the 24 filed values reduce to 15 for display while the file still
 round-trips to the source.
 
 A blank filing (Alabaster NE STC NB in the 2026-12-01 extract) displays as
@@ -226,9 +228,8 @@ drops the unit, and "selecting every operator" covers 828 of 829 units.
 Aliases are added only on explicit approval, never inferred from a name that
 merely resembles another. `Tiburon` (1 unit) is deliberately absent: it is an
 active operator in its own right, not a short spelling of `Tiburon Oil and Gas
-Ohio`. `Tiburon Oil & Gas Ohio` (3 pending units) and the Grenadier spellings
-(`Grenadier`, `Grenadier Energy`, `Grenadier Energy III`), new in the
-2026-12-01 extract, are likewise not merged: they await the owner's call.
+Ohio`. The Grenadier and `Tiburon Oil & Gas Ohio` spellings, new in the
+2026-12-01 extract, were merged on the owner's approval (2026-12-07).
 
 Provenance: ODNR Division of Oil and Gas Resources Management `Unitizations`
 shapefile, NAD83 / StatePlane Ohio South FIPS 3402 (US survey feet),

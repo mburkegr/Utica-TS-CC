@@ -68,7 +68,7 @@ check("results are stable for a repeated query", searchUnits(index, "north").map
 const data = indexCollection(def, fc);
 const options = operatorOptions(data);
 check("operator options cover every unit exactly once", options.reduce((n, o) => n + o.count, 0) === 829, String(options.reduce((n, o) => n + o.count, 0)));
-check("options are the canonical operators, so the variants appear once each", options.length === 18, `${options.length} operators`);
+check("options are the canonical operators, so the variants appear once each", options.length === 15, `${options.length} operators`);
 check("options are ordered by unit count", options.map((o) => o.count).every((c, i, a) => i === 0 || a[i - 1] >= c), options.slice(0, 3).map((o) => `${o.operator}:${o.count}`).join(" | "));
 check("the folded operators carry their combined counts", options.find((o) => o.operator === "EOG")?.count === 239 && options.find((o) => o.operator === "Gulfport Appalachia")?.count === 118 && options.find((o) => o.operator === "EQT")?.count === 4, options.find((o) => o.operator === "EOG")?.count + "/" + options.find((o) => o.operator === "Gulfport Appalachia")?.count);
 check("no option is a filed variant name", !options.some((o) => ["EOG Ohio", "Eclipse", "OG Resources", "Rice Drilling D", "Gulfport Energy", "INR Onio"].includes(o.operator)), options.map((o) => o.operator).join(" | "));

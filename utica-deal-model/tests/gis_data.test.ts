@@ -74,7 +74,7 @@ check("the tracked file stores raw ODNR status codes, not expanded names", statu
 const rawOperators = [...new Set(odnr.data.collection.features.map((f) => String(f.properties!.OPERATOR)))];
 const canonical = [...new Set(rawOperators.map(operatorOf))];
 check("the tracked file keeps every operator name as filed", ["Gulfport Energy Transferred to Gulfport Appalachia", "Gulfport Appalachia", "Gulfport Energy", "INR Onio", "INR Ohio", "EOG Ohio", "EOG Resources", "Eclipse", "OG Resources", "Rice Drilling D", "Tiburon", "Tiburon Oil and Gas Ohio", "Tiburon Oil & Gas Ohio", "Grenadier", "Grenadier Energy", "Grenadier Energy III", ""].every((v) => rawOperators.includes(v)), `${rawOperators.length} filed values`);
-check("canonicalization merges the Gulfport, INR and EOG variants and nothing else", rawOperators.length === 24 && canonical.length === 18, `${rawOperators.length} filed → ${canonical.length} canonical`);
+check("canonicalization merges the Gulfport, INR, EOG, Grenadier and Tiburon Oil variants and nothing else", rawOperators.length === 24 && canonical.length === 15, `${rawOperators.length} filed → ${canonical.length} canonical`);
 check("no filed operator is dropped or blanked by canonicalization", canonical.every((c) => c.length > 0) && rawOperators.every((r) => canonical.includes(operatorOf(r))));
 const unitsPer = (name: string) => odnr.data.collection.features.filter((f) => operatorOf(f.properties!.OPERATOR) === name).length;
 check("EOG gathers every EOG filing in the data", unitsPer("EOG") === 239, `${unitsPer("EOG")} units`);
@@ -82,6 +82,8 @@ check("the one unit filed with no operator shows as not filed", unitsPer(OPERATO
 // The 2026-12-01 extract dropped ODNR's edit date: only units unchanged since the previous extract keep one.
 const undated = odnr.data.collection.features.filter((f) => !f.properties!.EDIT_DATE);
 check("units new or changed in the 2026-12-01 extract carry no edit date, every other unit keeps one", undated.length === 93 && odnr.data.collection.features.filter((f) => f.properties!.EDIT_DATE).every((f) => /^\d{4}-\d{2}-\d{2}$/.test(String(f.properties!.EDIT_DATE))), `${undated.length} undated`);
+check("Grenadier gathers its three spellings", unitsPer("Grenadier Energy") === 10 && unitsPer("Grenadier Energy III") === 0 && unitsPer("Grenadier") === 0, `${unitsPer("Grenadier Energy")} units`);
+check("Tiburon Oil and Gas Ohio gathers the & spelling, and plain Tiburon stays its own operator", unitsPer("Tiburon Oil and Gas Ohio") === 5 && unitsPer("Tiburon Oil & Gas Ohio") === 0 && unitsPer("Tiburon") === 1, `${unitsPer("Tiburon Oil and Gas Ohio")}/${unitsPer("Tiburon")}`);
 check("EQT holds the Rice Drilling D units", unitsPer("EQT") === 4, `${unitsPer("EQT")} units`);
 const M_PER_DEG_LAT = 110574, M_PER_DEG_LON_AT = (lat: number) => 111320 * Math.cos((lat * Math.PI) / 180);
 const ringM2 = (ring: number[][], lat0: number) => {
