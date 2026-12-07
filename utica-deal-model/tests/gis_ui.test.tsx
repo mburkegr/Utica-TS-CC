@@ -143,7 +143,7 @@ async function main() {
   await waitFor(() => screen.getByTestId("unit-filter-list"));
   const opts = [...screen.getByTestId("unit-filter-list").querySelectorAll(".gis-filter-option")].map((o) => o.textContent);
   check("the list shows canonical operators with counts, most units first", opts[0] === "Ascent309" && opts[1] === "EOG239" && opts[2] === "Gulfport Appalachia118", opts.slice(0, 3).join(" | "));
-  check("one option per canonical operator, no filed variants", opts.length === 18 && !opts.some((t) => /^(EOG Ohio|Eclipse|OG Resources|Rice Drilling D|Gulfport Energy|INR Onio)\d/.test(t ?? "")), String(opts.length));
+  check("one option per canonical operator, no filed variants", opts.length === 15 && !opts.some((t) => /^(EOG Ohio|Eclipse|OG Resources|Rice Drilling D|Gulfport Energy|INR Onio)\d/.test(t ?? "")), String(opts.length));
 
   check("the unit filed with no operator is listed, so the filter can reach every unit", opts.includes("Operator not filed1"));
   fireEvent.click(screen.getByTestId("unit-filter-option-EQT"));

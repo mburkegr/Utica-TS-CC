@@ -105,6 +105,13 @@ export const OPERATOR_ALIASES: Record<string, string> = {
   "og resources": "EOG",
   // EQT acquired Rice Energy in 2017.
   "rice drilling d": "EQT",
+  // Approved by the owner, 2026-12-07: the Grenadier filings are one operator.
+  "grenadier": "Grenadier Energy",
+  "grenadier energy": "Grenadier Energy",
+  "grenadier energy iii": "Grenadier Energy",
+  // Approved by the owner, 2026-12-07: "&" and "and" are one filing.
+  "tiburon oil & gas ohio": "Tiburon Oil and Gas Ohio",
+  "tiburon oil and gas ohio": "Tiburon Oil and Gas Ohio",
   // "Tiburon" is deliberately absent: it is an active operator in its own
   // right, not a short spelling of "Tiburon Oil and Gas Ohio".
 };

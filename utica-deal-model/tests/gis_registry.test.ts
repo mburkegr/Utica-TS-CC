@@ -59,7 +59,7 @@ check("the EOG/EAP rule needs a whole word: look-alikes pass through as filed", 
 check("Rice Drilling D files under EQT", operatorOf("Rice Drilling D") === "EQT");
 check("an unaliased operator passes through as filed", operatorOf("Ascent") === "Ascent" && operatorOf("Hilcorp Energy") === "Hilcorp Energy");
 check("Tiburon is an operator in its own right, not folded into Tiburon Oil and Gas Ohio", operatorOf("Tiburon") === "Tiburon" && operatorOf("Tiburon Oil and Gas Ohio") === "Tiburon Oil and Gas Ohio");
-check("the alias map holds only the approved entries", Object.keys(OPERATOR_ALIASES).sort().join("|") === ["gulfport energy transferred to gulfport appalachia", "gulfport appalachia", "gulfport energy", "inr onio", "inr ohio", "encino acquisition partners", "eclipse", "og resources", "rice drilling d"].sort().join("|"), Object.keys(OPERATOR_ALIASES).join(" | "));
+check("the alias map holds only the approved entries", Object.keys(OPERATOR_ALIASES).sort().join("|") === ["gulfport energy transferred to gulfport appalachia", "gulfport appalachia", "gulfport energy", "inr onio", "inr ohio", "encino acquisition partners", "eclipse", "og resources", "rice drilling d", "grenadier", "grenadier energy", "grenadier energy iii", "tiburon oil & gas ohio", "tiburon oil and gas ohio"].sort().join("|"), Object.keys(OPERATOR_ALIASES).join(" | "));
 check("the popup derives the canonical operator and leaves OPERATOR untouched", units.popup.fields.find((f) => f.key === "OPERATOR")!.derive!({ OPERATOR: "Gulfport Energy" }) === "Gulfport Appalachia");
 
 // Unit D&C: the layer exists to show a number on the map, so its label is on by default.
