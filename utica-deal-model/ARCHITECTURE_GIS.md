@@ -173,13 +173,14 @@ back to the map file. The drawer still lists every raw attribute under "All
 attributes in the map file" (including `Shape_Area`).
 
 **ODNR Units** (`opt.odnr_units`, `gis-data/layers/ODNR_Units_EPSG4326.geojson`,
-789 polygons) is the second Layer Library entry: off by default, lazy,
+829 polygons) is the second Layer Library entry: off by default, lazy,
 unlabeled, `selectionPriority` 50 and `zIndex` 50 so a unit draws over the type
 curve areas and identifies first. It is the one `renderer: "canvas"` layer;
-789 interactive SVG paths make panning sluggish, and the units carry no labels,
+829 interactive SVG paths make panning sluggish, and the units carry no labels,
 which is what SVG would otherwise buy. Styled categorically on `STATUS`, so
 pending units read differently from effective ones.
-Popup: OPERATOR, ORDER_NO, STATUS, FORMATION, ACRES, EDIT_DATE.
+Popup: OPERATOR, ORDER_NO, STATUS, FORMATION, ACRES, EDIT_DATE (optional:
+units without one show n/a; see the 2026-12-01 notes below).
 
 **Codes in, names out.** The tracked GeoJSON holds what ODNR filed; the
 registry translates at display time, so no lookup is ever baked into the data.
@@ -214,13 +215,20 @@ acquired Rice Energy in 2017.
 
 The canonical name is what display, legends and grouping use; `OPERATOR`
 itself is never rewritten and the drawer's full attribute list shows it as
-filed, so the 20 filed values reduce to 14 for display while the file still
+filed, so the 24 filed values reduce to 18 for display while the file still
 round-trips to the source.
+
+A blank filing (Alabaster NE STC NB in the 2026-12-01 extract) displays as
+`OPERATOR_NOT_FILED`, "Operator not filed", rather than an empty string. That
+is a label for a missing value, not an alias: without it the operator filter
+drops the unit, and "selecting every operator" covers 828 of 829 units.
 
 Aliases are added only on explicit approval, never inferred from a name that
 merely resembles another. `Tiburon` (1 unit) is deliberately absent: it is an
 active operator in its own right, not a short spelling of `Tiburon Oil and Gas
-Ohio` (2 units).
+Ohio`. `Tiburon Oil & Gas Ohio` (3 pending units) and the Grenadier spellings
+(`Grenadier`, `Grenadier Energy`, `Grenadier Energy III`), new in the
+2026-12-01 extract, are likewise not merged: they await the owner's call.
 
 Provenance: ODNR Division of Oil and Gas Resources Management `Unitizations`
 shapefile, NAD83 / StatePlane Ohio South FIPS 3402 (US survey feet),
@@ -229,24 +237,48 @@ than EPSG:3735, whose false easting differs by ~1.2 m. Conversion notes:
 
 - Two exact duplicate rows in the source (Guthrie HN FRA East, order 2024-149,
   and Guthrie HN FRA West, order 2025-14 — identical attributes and identical
-  geometry) are dropped, taking 791 records to 789 features.
+  geometry) are dropped: 821 records in the 2026-12-01 extract give 819
+  features (791 gave 789 in the previous one).
 - `UNIT_ID` is a slug of the unit name, collision-suffixed. The source has no
-  usable key: `OrderNo` is blank for 48 pending units and repeats across 7.
+  usable key: `OrderNo` is blank for 56 units and repeats across 5. A refresh
+  keeps the id of every unit whose name is unchanged, so ids never re-key.
 - `OPERATOR` is the source `company` with whitespace collapsed (it embeds CR/LF
   and non-breaking spaces). The name itself is left exactly as filed; variants
   are reconciled at display time by `OPERATOR_ALIASES`, above, never here.
 - `FORMATION` is title-cased; the source mixes `Utica`/`UTICA`.
-- `ACRES` is the source `Shape_STAr` (projected ft²) over 43,560. `gis_data`
+- `ACRES` is the planar area in the source CRS (ft²) over 43,560. ODNR used to
+  ship this as `Shape_STAr`; the 2026-12-01 extract dropped the field, and the
+  computed area matches the old value to 0.1 acre on every unit whose shape
+  did not change. `gis_data`
   re-derives area from the reprojected rings and fails if any unit disagrees by
   more than 2%, which is the check that would catch a bad reprojection: wrong
   CRS output can still validate as lon/lat inside the region bbox.
 - The ODNR editing fields `create_by` and `edit_by` (internal staff ids) are
-  dropped; `create_dat` is empty for every record. `edit_date` is kept as
-  `EDIT_DATE`, the data vintage.
+  dropped; `create_dat` is empty for every record. `edit_date` was kept as
+  `EDIT_DATE`, the data vintage. The 2026-12-01 extract no longer has it: a unit
+  unchanged from the previous layer keeps its date, and the 93 new or changed
+  units have none rather than an invented one.
+
+**Refreshing the layer.** `gis-data/scripts/build_odnr_units.py` (pyshp and
+pyproj; CI does not run it) applies all of the above to a new `Unitizations`
+shapefile, reading the current layer for ids and dates. Units missing from
+the new extract are dropped unless named with `--keep`, which copies them
+unchanged and adds a `SOURCE_NOTE`.
+
+2026-12-01 refresh (821 records): 42 new units, 829 in all. Twelve units of the
+previous layer are not in the extract. On the owner's instruction the two
+Pidgeon A units (East, West) were dropped and the other ten kept with
+`SOURCE_NOTE`: `Begley East 2`, `Breitenstine W`, `Chaney South II`, `Chaney
+South III` (each the same polygon now filed as `Begley IV`, `Breitenstine
+West`, `Chaney Southwest`, `Chaney Southeast`), `Whitacre CBN 4B` (inside
+`Whitacre CBR NE`), `Rubel SE Unit` (inside `Justice N`), and `Claugus West`,
+`Gazelle NSH`, `Oryx NSH`, `Reed I` (no overlapping unit). While the old names
+stay, Unit D&C keeps joining on them, so no `NAME_ALIASES` were added; when the
+kept units are dropped, alias the four renames to carry their D&C over.
 
 ### Unit search and operator filter
 
-789 units cannot be picked out by eye, so `gis/search.ts` indexes them and
+829 units cannot be picked out by eye, so `gis/search.ts` indexes them and
 `ui/gis/UnitSearch.tsx` puts a box at the top of the GIS rail. Search is scoped
 to units on purpose: the reference layers are found by looking at the map.
 
@@ -419,7 +451,7 @@ instead of identifying features. Picks are outlined in magenta
 the click highlight. Turning the switch on shows ODNR Units and loads every
 `units`-category layer, so the D&C fields are there even with Unit D&C hidden.
 In select mode a unit search result adds that unit (never removes it) and
-flies to it, since search is how one unit is found among 789.
+flies to it, since search is how one unit is found among 829.
 
 The list opens in the Deal Model's **Unit Analysis** tab ("Open in Deal
 Model"): operator, hearing year, wells, average lateral, D&C $/ft and unit

@@ -44,7 +44,7 @@ export interface StaticStyle { kind: "static"; style: PathStyle; legendLabel: st
 export type StyleSpec = StaticStyle | CategoricalStyle;
 
 export type FieldFormat = "text" | "integer" | "number" | "acres_from_m2" | "date" | "percent";
-export interface PopupField { key: string; label: string; format?: FieldFormat; /** derive a display value instead of reading `key` */ derive?: (props: Record<string, unknown>) => unknown }
+export interface PopupField { key: string; label: string; format?: FieldFormat; /** derive a display value instead of reading `key` */ derive?: (props: Record<string, unknown>) => unknown; /** may be absent on some features (shows "n/a"); exempt from the data test's no-missing-value check */ optional?: boolean }
 export interface PopupSpec { title: (props: Record<string, unknown>) => string; fields: PopupField[] }
 
 export interface LabelSpec {

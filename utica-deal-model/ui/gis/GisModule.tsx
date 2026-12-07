@@ -74,7 +74,7 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
    * the hit test, the selection, the feature count, zoom to layer — reads
    * through here, so none of them can disagree about what is filtered out.
    * Memoized on the operator and the loaded units, so panning does not
-   * re-filter 789 polygons.
+   * re-filter 829 polygons.
    */
   const unitsRaw = store.data(UNITS_LAYER);
   const unitsDef = React.useMemo(() => defs.find((d) => d.id === UNITS_LAYER) ?? null, [defs]);
@@ -178,7 +178,7 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
     const at = labelAnchor(hit.feature.geometry);
     const b = bboxOfGeometry(hit.feature.geometry);
     if (stateRef.current.selectMode) {
-      // Select mode: searching is how you find one unit among 789, so a pick adds it (never removes) and flies there.
+      // Select mode: searching is how you find one unit among 829, so a pick adds it (never removes) and flies there.
       const { picks: cur, setPicks: set } = picksRef.current;
       if (!cur.includes(hit.id)) set([...cur, hit.id]);
       if (b) adapter.fitBbox(padBbox(b, 0.6), 15);

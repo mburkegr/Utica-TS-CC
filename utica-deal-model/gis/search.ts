@@ -7,7 +7,7 @@
  * Node tests alongside the rest of gis/.
  *
  * Scoped to units deliberately. The reference layers are found by looking at
- * the map; units are 789 polygons you cannot pick out by eye. If a second
+ * the map; units are 829 polygons you cannot pick out by eye. If a second
  * searchable layer arrives, generalise this then rather than guessing now.
  */
 import type { Feature, LayerData, LayerDefinition } from "./layers/types";

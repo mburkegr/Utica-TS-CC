@@ -32,7 +32,7 @@ check("PHASE_ORDER is still the geological order for anything listing phases", P
 check("counties keep their own outline token, distinct from townships", getLayer("ref.counties").style.kind === "static" && (getLayer("ref.counties").style as any).style.stroke === "--gis-county-line" && (getLayer("ref.townships").style as any).style.stroke === "--gis-township-line");
 check("phase classifier strips region and merges Dry Gas East/West", phaseOf("North Rich Condensate") === "Rich Condensate" && phaseOf("Core Dry Gas East") === "Dry Gas" && phaseOf("South Oil") === "Oil" && regionOf("Core Wet Gas") === "Core");
 
-// ODNR Units: the unit layer is canvas-rendered (789 polygons), keyed on UNIT_ID and styled by order status.
+// ODNR Units: the unit layer is canvas-rendered (829 polygons), keyed on UNIT_ID and styled by order status.
 const units = getLayer("opt.odnr_units");
 check("ODNR Units: canvas renderer, unlabeled, drawn and selected above the type curve areas", units.renderer === "canvas" && units.label === undefined && units.zIndex > getLayer("opt.tc_areas").zIndex && units.selectionPriority > getLayer("opt.tc_areas").selectionPriority);
 check("ODNR Units: identity UNIT_ID, name UNIT_NAME, category units", units.idField === "UNIT_ID" && units.nameField === "UNIT_NAME" && units.category === "units");

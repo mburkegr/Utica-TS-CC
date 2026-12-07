@@ -5,7 +5,8 @@ Builds the ODNR Units layer from ODNR's Unitizations shapefile.
     python3 gis-data/scripts/build_odnr_units.py build \
         <Unitizations.shp> \
         gis-data/layers/ODNR_Units_EPSG4326.geojson \
-        gis-data/layers/ODNR_Units_EPSG4326.geojson
+        gis-data/layers/ODNR_Units_EPSG4326.geojson \
+        [--keep "Unit Name" ...]
 
 The second path is the current layer (read first, for stable ids and EDIT_DATE),
 the third is where the refreshed layer is written; they may be the same file.
@@ -33,6 +34,13 @@ Conventions (ARCHITECTURE_GIS.md, "ODNR Units"):
 Rings follow the shapefile: clockwise rings are outer boundaries, counter-
 clockwise rings are holes, each assigned to the outer ring that contains it.
 One outer ring makes a Polygon, several a MultiPolygon.
+
+--keep: units the owner wants kept although the extract no longer has them.
+Each is copied unchanged from the current layer, with SOURCE_NOTE saying which
+extract it is missing from, and appended after the extract's units. Every other
+unit missing from the extract is dropped. A --keep name that is in the extract,
+or not in the current layer, stops the build. As of the 2026-12-01 refresh the
+owner kept ten (all but the two Pidgeon A units); see ARCHITECTURE_GIS.md.
 """
 import json
 import re
@@ -78,7 +86,7 @@ def geometry(shape, transform):
     return geom, area
 
 
-def build(shp_path, current_path, out_path):
+def build(shp_path, current_path, out_path, keep=()):
     import shapefile
     from pyproj import CRS, Transformer
 
@@ -137,6 +145,24 @@ def build(shp_path, current_path, out_path):
         if not p["EDIT_DATE"]:
             del p["EDIT_DATE"]
 
+    extract_names = {f["properties"]["UNIT_NAME"] for f in features}
+    vintage = re.search(r"(\d{8})", shp_path.replace("\\", "/"))
+    tag = f"{vintage.group(1)[4:]}-{vintage.group(1)[:2]}-{vintage.group(1)[2:4]}" if vintage else "the current"
+    for name in keep:
+        if name in extract_names:
+            raise SystemExit(f"--keep {name!r}: that unit is in the extract; nothing to keep")
+        olds = prev_by_name.get(name)
+        if not olds:
+            raise SystemExit(f"--keep {name!r}: not in the current layer")
+        for o in olds:
+            props = dict(o["properties"])
+            props.setdefault("SOURCE_NOTE", f"Not in ODNR's {tag} Unitizations extract; kept from the previous extract at the owner's request")
+            features.append({"type": "Feature", "properties": props, "geometry": o["geometry"]})
+            print(f"  kept (missing from extract): {name}")
+    missing = sorted({f["properties"]["UNIT_NAME"] for f in current} - extract_names - set(keep))
+    for name in missing:
+        print(f"  dropped (missing from extract): {name}")
+
     out = {"type": "FeatureCollection", "name": "ODNR_Units",
            "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:OGC:1.3:CRS84"}}, "features": features}
     with open(out_path, "w", encoding="utf-8") as fh:
@@ -148,8 +174,8 @@ def build(shp_path, current_path, out_path):
 
 def main():
     args = sys.argv[1:]
-    if len(args) == 4 and args[0] == "build":
-        build(*args[1:])
+    if len(args) >= 4 and args[0] == "build" and (len(args) == 4 or args[4] == "--keep"):
+        build(*args[1:4], keep=args[5:])
     else:
         raise SystemExit(__doc__)
 

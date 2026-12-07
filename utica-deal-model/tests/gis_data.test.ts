@@ -4,7 +4,7 @@
  * every attribute the registry's popups and labels read, and matches its manifest digest.
  */
 import * as fs from "node:fs"; import * as path from "node:path"; import { createHash } from "node:crypto";
-import { LAYER_REGISTRY, validateCollection, indexCollection, bboxWithin, bboxOfGeometry, OHIO_REGION_BBOX, unionBbox, hitTest, labelAnchor, pointInGeometry, placeLabels, operatorOf, phaseOf, PHASE_ORDER, type Bbox, type FeatureCollection } from "../gis/index";
+import { LAYER_REGISTRY, validateCollection, indexCollection, bboxWithin, bboxOfGeometry, OHIO_REGION_BBOX, unionBbox, hitTest, labelAnchor, pointInGeometry, placeLabels, operatorOf, OPERATOR_NOT_FILED, phaseOf, PHASE_ORDER, type Bbox, type FeatureCollection } from "../gis/index";
 import manifest from "../gis-data/manifest.json";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -17,7 +17,7 @@ const EXPECTED: Record<string, { count: number; geometry: string[] }> = {
   "ref.townships": { count: 168, geometry: ["Polygon", "MultiPolygon"] },
   "ref.phase_windows": { count: 19, geometry: ["Polygon"] },
   "opt.tc_areas": { count: 30, geometry: ["Polygon"] },
-  "opt.odnr_units": { count: 789, geometry: ["Polygon", "MultiPolygon"] },
+  "opt.odnr_units": { count: 829, geometry: ["Polygon", "MultiPolygon"] },
   "opt.unit_dc": { count: 363, geometry: ["Polygon"] },
 };
 
@@ -44,7 +44,7 @@ for (const def of LAYER_REGISTRY) {
   const needed = [def.idField, def.nameField, ...def.popup.fields.map((f) => f.key), ...(def.label ? [def.label.field] : [])];
   const missing = needed.filter((k) => !props.has(k));
   check(`${def.id}: popup/label attributes present`, missing.length === 0, missing.join(",") || needed.join(","));
-  const empty = fc.features.filter((f) => def.popup.fields.some((pf) => !pf.derive && (f.properties?.[pf.key] === undefined || f.properties?.[pf.key] === null)));
+  const empty = fc.features.filter((f) => def.popup.fields.some((pf) => !pf.derive && !pf.optional && (f.properties?.[pf.key] === undefined || f.properties?.[pf.key] === null)));
   check(`${def.id}: no feature is missing a popup value`, empty.length === 0, `${empty.length} features`);
   if (def.label) { const anchors = fc.features.map((f) => labelAnchor(f.geometry)); check(`${def.id}: label anchor inside its polygon for every feature`, anchors.every((a, i) => a && pointInGeometry(a, fc.features[i].geometry)), `${anchors.filter((a, i) => !(a && pointInGeometry(a, fc.features[i].geometry))).length} outside`); }
   union = union ? unionBbox(union, data.bbox) : data.bbox;
@@ -72,11 +72,15 @@ check("the tracked file stores raw ODNR status codes, not expanded names", statu
 // Operator canonicalization is a display-time map: the filed values stay in the tracked file.
 const rawOperators = [...new Set(odnr.data.collection.features.map((f) => String(f.properties!.OPERATOR)))];
 const canonical = [...new Set(rawOperators.map(operatorOf))];
-check("the tracked file keeps every operator name as filed", ["Gulfport Energy Transferred to Gulfport Appalachia", "Gulfport Appalachia", "Gulfport Energy", "INR Onio", "INR Ohio", "EOG Ohio", "EOG Resources", "Eclipse", "OG Resources", "Rice Drilling D", "Tiburon", "Tiburon Oil and Gas Ohio"].every((v) => rawOperators.includes(v)), `${rawOperators.length} filed values`);
-check("canonicalization merges the Gulfport, INR and EOG variants and nothing else", rawOperators.length === 20 && canonical.length === 14, `${rawOperators.length} filed → ${canonical.length} canonical`);
+check("the tracked file keeps every operator name as filed", ["Gulfport Energy Transferred to Gulfport Appalachia", "Gulfport Appalachia", "Gulfport Energy", "INR Onio", "INR Ohio", "EOG Ohio", "EOG Resources", "Eclipse", "OG Resources", "Rice Drilling D", "Tiburon", "Tiburon Oil and Gas Ohio", "Tiburon Oil & Gas Ohio", "Grenadier", "Grenadier Energy", "Grenadier Energy III", ""].every((v) => rawOperators.includes(v)), `${rawOperators.length} filed values`);
+check("canonicalization merges the Gulfport, INR and EOG variants and nothing else", rawOperators.length === 24 && canonical.length === 18, `${rawOperators.length} filed → ${canonical.length} canonical`);
 check("no filed operator is dropped or blanked by canonicalization", canonical.every((c) => c.length > 0) && rawOperators.every((r) => canonical.includes(operatorOf(r))));
 const unitsPer = (name: string) => odnr.data.collection.features.filter((f) => operatorOf(f.properties!.OPERATOR) === name).length;
-check("EOG gathers every EOG filing in the data", unitsPer("EOG") === 233, `${unitsPer("EOG")} units`);
+check("EOG gathers every EOG filing in the data", unitsPer("EOG") === 239, `${unitsPer("EOG")} units`);
+check("the one unit filed with no operator shows as not filed", unitsPer(OPERATOR_NOT_FILED) === 1 && odnr.data.collection.features.some((f) => f.properties!.UNIT_NAME === "Alabaster NE STC NB" && operatorOf(f.properties!.OPERATOR) === OPERATOR_NOT_FILED));
+// The 2026-12-01 extract dropped ODNR's edit date: only units unchanged since the previous extract keep one.
+const undated = odnr.data.collection.features.filter((f) => !f.properties!.EDIT_DATE);
+check("units new or changed in the 2026-12-01 extract carry no edit date, every other unit keeps one", undated.length === 93 && odnr.data.collection.features.filter((f) => f.properties!.EDIT_DATE).every((f) => /^\d{4}-\d{2}-\d{2}$/.test(String(f.properties!.EDIT_DATE))), `${undated.length} undated`);
 check("EQT holds the Rice Drilling D units", unitsPer("EQT") === 4, `${unitsPer("EQT")} units`);
 const M_PER_DEG_LAT = 110574, M_PER_DEG_LON_AT = (lat: number) => 111320 * Math.cos((lat * Math.PI) / 180);
 const ringM2 = (ring: number[][], lat0: number) => {
