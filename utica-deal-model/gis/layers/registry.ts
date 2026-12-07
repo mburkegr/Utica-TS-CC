@@ -110,9 +110,16 @@ export const OPERATOR_ALIASES: Record<string, string> = {
 };
 /** Approved by the owner: every EOG or EAP filing ("EOG Ohio", "EOG Resources", "EAP Ohio", ...) is EOG. */
 const EOG_PREFIX = /^(eog|eap)\b/;
+/**
+ * Shown for a unit ODNR filed with no operator (Alabaster NE STC NB in the
+ * 2026-12-01 extract), so it still has a name in the popup, search and the
+ * operator filter, which would otherwise drop it and undercount the layer.
+ */
+export const OPERATOR_NOT_FILED = "Operator not filed";
 /** Canonical operator name for display and grouping; an unaliased name passes through as filed. */
 export function operatorOf(value: unknown): string {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
+  if (!raw) return OPERATOR_NOT_FILED;
   const key = raw.toLowerCase();
   return OPERATOR_ALIASES[key] ?? (EOG_PREFIX.test(key) ? "EOG" : raw);
 }
@@ -199,7 +206,7 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
     id: "opt.odnr_units", name: "ODNR Units", category: "units", tier: "optional", geometry: "polygon",
     source: { kind: "asset", manifestKey: "odnr_units" }, loading: "lazy", defaultVisible: false, renderer: "canvas",
     zIndex: 50, idField: "UNIT_ID", nameField: "UNIT_NAME", selectable: true, selectionPriority: 50,
-    description: "Ohio unitization units ordered under ORC 1509.28 (789 polygons), colored by order status: Pending, Effective, Chief's Order Issued, No Longer Effective. Canvas-rendered: at this feature count SVG paths make panning sluggish.",
+    description: "Ohio unitization units ordered under ORC 1509.28 (829 polygons), colored by order status: Pending, Effective, Chief's Order Issued, No Longer Effective. Canvas-rendered: at this feature count SVG paths make panning sluggish.",
     attribution: "ODNR Division of Oil and Gas Resources Management, Unitizations shapefile (NAD83 Ohio South ftUS, reprojected to EPSG:4326)",
     popup: {
       title: (p) => String(p.UNIT_NAME ?? "Unit"),
@@ -209,7 +216,7 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
         { key: "STATUS", label: "Status", derive: (p) => unitStatusLabel(p.STATUS) },
         { key: "FORMATION", label: "Formation", format: "text" },
         { key: "ACRES", label: "Acres", format: "integer" },
-        { key: "EDIT_DATE", label: "ODNR updated", format: "date" },
+        { key: "EDIT_DATE", label: "ODNR updated", format: "date", optional: true },
       ],
     },
     style: {

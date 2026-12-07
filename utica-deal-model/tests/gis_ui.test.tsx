@@ -88,7 +88,7 @@ async function main() {
   // ODNR Units: the same optional-layer contract, plus a status legend and unit-first identification.
   fireEvent.click(screen.getByTestId("layer-toggle-opt.odnr_units"));
   await waitFor(() => { if (adapter.layers.get("opt.odnr_units") == null) throw new Error("units not on map"); }, { timeout: 10000 });
-  check("toggling ODNR Units lazy-loads all 789 units and places them on the map", store.get("opt.odnr_units").state === "ready" && /5 layers · 1,016 features/.test(screen.getByTestId("gis-status").textContent ?? ""), screen.getByTestId("gis-status").textContent ?? "");
+  check("toggling ODNR Units lazy-loads all 829 units and places them on the map", store.get("opt.odnr_units").state === "ready" && /5 layers · 1,056 features/.test(screen.getByTestId("gis-status").textContent ?? ""), screen.getByTestId("gis-status").textContent ?? "");
   check("ODNR Units draws unlabeled", adapter.labels.get("opt.odnr_units") == null && document.querySelector('[data-testid="label-toggle-opt.odnr_units"]') === null);
   const legendLabels = [...screen.getByTestId("legend-opt.odnr_units").querySelectorAll(".gis-legend-row")].map((r) => r.textContent);
   check("ODNR Units legend shows the four expanded ODNR status names", legendLabels.join("|") === "Pending|Effective|Chief's Order Issued|No Longer Effective", legendLabels.join("|"));
@@ -142,20 +142,21 @@ async function main() {
   fireEvent.click(screen.getByTestId("unit-filter-toggle"));
   await waitFor(() => screen.getByTestId("unit-filter-list"));
   const opts = [...screen.getByTestId("unit-filter-list").querySelectorAll(".gis-filter-option")].map((o) => o.textContent);
-  check("the list shows canonical operators with counts, most units first", opts[0] === "Ascent299" && opts[1] === "EOG233" && opts[2] === "Gulfport Appalachia114", opts.slice(0, 3).join(" | "));
-  check("one option per canonical operator, no filed variants", opts.length === 14 && !opts.some((t) => /^(EOG Ohio|Eclipse|OG Resources|Rice Drilling D|Gulfport Energy|INR Onio)\d/.test(t ?? "")), String(opts.length));
+  check("the list shows canonical operators with counts, most units first", opts[0] === "Ascent309" && opts[1] === "EOG239" && opts[2] === "Gulfport Appalachia118", opts.slice(0, 3).join(" | "));
+  check("one option per canonical operator, no filed variants", opts.length === 18 && !opts.some((t) => /^(EOG Ohio|Eclipse|OG Resources|Rice Drilling D|Gulfport Energy|INR Onio)\d/.test(t ?? "")), String(opts.length));
 
+  check("the unit filed with no operator is listed, so the filter can reach every unit", opts.includes("Operator not filed1"));
   fireEvent.click(screen.getByTestId("unit-filter-option-EQT"));
   await waitFor(() => { if (adapter.layers.get("opt.odnr_units")?.featureCount !== 4) throw new Error("not filtered"); });
   check("ticking one operator redraws the map with only its units", adapter.layers.get("opt.odnr_units")?.featureCount === 4);
   check("the toggle names the single selected operator", screen.getByTestId("unit-filter-toggle").textContent?.startsWith("EQT") === true);
   check("the status line counts what is drawn, not what is loaded", /5 layers · 231 features/.test(screen.getByTestId("gis-status").textContent ?? ""), screen.getByTestId("gis-status").textContent ?? "");
-  check("the filter reports how much it is hiding", /4 of 789 units/.test(screen.getByTestId("unit-filter-clear").textContent ?? ""), screen.getByTestId("unit-filter-clear").textContent ?? "");
+  check("the filter reports how much it is hiding", /4 of 829 units/.test(screen.getByTestId("unit-filter-clear").textContent ?? ""), screen.getByTestId("unit-filter-clear").textContent ?? "");
 
   // Two at once: the point of the multi-select.
   fireEvent.click(screen.getByTestId("unit-filter-option-Antero"));
   await waitFor(() => { if (adapter.layers.get("opt.odnr_units")?.featureCount !== 11) throw new Error("not unioned"); });
-  check("ticking a second operator unions the two", adapter.layers.get("opt.odnr_units")?.featureCount === 11 && /11 of 789 units/.test(screen.getByTestId("unit-filter-clear").textContent ?? ""));
+  check("ticking a second operator unions the two", adapter.layers.get("opt.odnr_units")?.featureCount === 11 && /11 of 829 units/.test(screen.getByTestId("unit-filter-clear").textContent ?? ""));
   check("the toggle summarises a multi-operator selection", screen.getByTestId("unit-filter-toggle").textContent?.startsWith("2 operators") === true, screen.getByTestId("unit-filter-toggle").textContent ?? "");
   check("both boxes read as ticked", (screen.getByTestId("unit-filter-option-EQT") as HTMLInputElement).checked && (screen.getByTestId("unit-filter-option-Antero") as HTMLInputElement).checked);
   fireEvent.click(screen.getByTestId("unit-filter-option-EQT"));
@@ -177,8 +178,8 @@ async function main() {
   const zoomed = adapter.fits[adapter.fits.length - 1];
   check("zoom to layer frames the selection's acreage, not the whole play", adapter.fits.length === fitsBeforeZoom + 1 && zoomed[2] < -80.5 && zoomed[0] > -81.5, zoomed?.map((v) => v.toFixed(3)).join(","));
   fireEvent.click(screen.getByTestId("unit-filter-clear"));
-  await waitFor(() => { if (adapter.layers.get("opt.odnr_units")?.featureCount !== 789) throw new Error("not restored"); });
-  check("clearing restores every unit", adapter.layers.get("opt.odnr_units")?.featureCount === 789 && /5 layers · 1,016 features/.test(screen.getByTestId("gis-status").textContent ?? ""));
+  await waitFor(() => { if (adapter.layers.get("opt.odnr_units")?.featureCount !== 829) throw new Error("not restored"); });
+  check("clearing restores every unit", adapter.layers.get("opt.odnr_units")?.featureCount === 829 && /5 layers · 1,056 features/.test(screen.getByTestId("gis-status").textContent ?? ""));
   check("the clear affordance goes away and the toggle resets", document.querySelector('[data-testid="unit-filter-clear"]') === null && screen.getByTestId("unit-filter-toggle").textContent?.startsWith("All operators") === true);
   fireEvent.click(screen.getByTestId("unit-filter-toggle"));
 
