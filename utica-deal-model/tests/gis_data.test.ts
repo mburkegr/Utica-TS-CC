@@ -17,6 +17,7 @@ const EXPECTED: Record<string, { count: number; geometry: string[] }> = {
   "ref.townships": { count: 168, geometry: ["Polygon", "MultiPolygon"] },
   "ref.phase_windows": { count: 19, geometry: ["Polygon"] },
   "opt.tc_areas": { count: 30, geometry: ["Polygon"] },
+  "opt.drilling_units": { count: 1014, geometry: ["Polygon", "MultiPolygon"] },
   "opt.odnr_units": { count: 829, geometry: ["Polygon", "MultiPolygon"] },
   "opt.unit_dc": { count: 363, geometry: ["Polygon"] },
 };
@@ -50,7 +51,7 @@ for (const def of LAYER_REGISTRY) {
   union = union ? unionBbox(union, data.bbox) : data.bbox;
   loaded.push({ def, data });
 }
-check("registered: counties, townships, phase windows, type curve areas, ODNR units, unit D&C", Object.keys(EXPECTED).every((id) => LAYER_REGISTRY.some((l) => l.id === id)));
+check("registered: counties, townships, phase windows, type curve areas, drilling units, ODNR units, unit D&C", Object.keys(EXPECTED).every((id) => LAYER_REGISTRY.some((l) => l.id === id)));
 check("map default extent (union bbox) encompasses every reference layer", union !== null && loaded.every((l) => bboxWithin(l.data.bbox, union!)), union?.map((v) => v.toFixed(3)).join(","));
 
 // Phase windows draw as one unfilled outline now, but every Area must still
@@ -151,7 +152,7 @@ check("with type curve areas on, the TC polygon is the primary hit at Carrollton
 // Inside a unit, the unit identifies first and the rest of the stack still resolves beneath it.
 const inUnit = labelAnchor(odnr.data.byId.get("BOWERSTON_NORTH")!.geometry)!;
 const unitHits = hitTest(inUnit, loaded);
-check("inside Bowerston North the unit is the primary hit, over the TC area, township, county and phase window", unitHits.map((h) => h.def.id).join(",") === "opt.odnr_units,opt.tc_areas,ref.townships,ref.counties,ref.phase_windows", unitHits.map((h) => h.def.id).join(","));
+check("inside Bowerston North the unit is the primary hit, over its drilling unit, the TC area, township, county and phase window", unitHits.map((h) => h.def.id).join(",") === "opt.odnr_units,opt.drilling_units,opt.tc_areas,ref.townships,ref.counties,ref.phase_windows", unitHits.map((h) => h.def.id).join(","));
 check("Bowerston North resolves to its ODNR attributes", unitHits[0]?.feature.properties?.UNIT_NAME === "Bowerston North" && unitHits[0]?.feature.properties?.STATUS === "EFF" && unitHits[0]?.feature.properties?.OPERATOR === "EOG Ohio", JSON.stringify(unitHits[0]?.feature.properties));
 const cands = tc.data.collection.features.map((f, i) => { const a = labelAnchor(f.geometry)!; return { id: String(i), x: (a[0] + 81.72) * 400, y: (40.87 - a[1]) * 400, width: 26, height: 20, priority: 1 }; });
 const shown = placeLabels(cands, { width: 500, height: 520 });

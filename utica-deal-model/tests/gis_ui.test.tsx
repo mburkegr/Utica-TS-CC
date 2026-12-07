@@ -186,6 +186,14 @@ async function main() {
   fireEvent.click(screen.getByTestId("layer-toggle-opt.odnr_units"));
   await waitFor(() => { if (adapter.layers.get("opt.odnr_units") != null) throw new Error("units still on"); });
 
+  // ODNR Drilling Units: drilled acreage as its own toggle, independent of the units layer.
+  check("ODNR Drilling Units is listed and not fetched until toggled", screen.getByTestId("layer-toggle-opt.drilling_units") !== null && store.get("opt.drilling_units").state === "idle");
+  fireEvent.click(screen.getByTestId("layer-toggle-opt.drilling_units"));
+  await waitFor(() => { if (adapter.layers.get("opt.drilling_units") == null) throw new Error("drilling units not on map"); }, { timeout: 10000 });
+  check("toggling it loads all 1,014 drilling units, with no labels and the units layer still off", store.get("opt.drilling_units").state === "ready" && adapter.layers.get("opt.drilling_units")?.featureCount === 1014 && adapter.labels.get("opt.drilling_units") == null && adapter.layers.get("opt.odnr_units") == null);
+  fireEvent.click(screen.getByTestId("layer-toggle-opt.drilling_units"));
+  await waitFor(() => { if (adapter.layers.get("opt.drilling_units") != null) throw new Error("drilling units still on"); });
+
   // Unit D&C: a toggleable layer of only the units that have a cost, labelled with it.
   check("Unit D&C is listed and not fetched until toggled", screen.getByTestId("layer-toggle-opt.unit_dc") !== null && store.get("opt.unit_dc").state === "idle");
   fireEvent.click(screen.getByTestId("layer-toggle-opt.unit_dc"));
