@@ -100,7 +100,11 @@ async function main() {
   // ---- the Development tab's slot table too ----
   render(<App data={data} initial={{ ...st0, inputs, ui: { ...st0.ui, tab: "development" } }} restoreDraft={false} />);
   const devRows = [...document.querySelectorAll(".slot-table tbody tr")];
-  const devCtl = (row: number, n: number) => devRows[row].querySelectorAll('input:not([type="checkbox"]), select')[n] as HTMLElement;
+  // The Unit column's name box comes first on Development; it tabs down like any other column.
+  const devCtl = (row: number, n: number) => devRows[row].querySelectorAll('input:not([type="checkbox"]):not(.slot-name), select')[n] as HTMLElement;
+  const nameBox = (row: number) => devRows[row].querySelector("input.slot-name") as HTMLElement;
+  tab(nameBox(0));
+  check("Development slot table: Tab goes down the Unit name column too", document.activeElement === nameBox(1));
   tab(devCtl(0, 0));
   check("Development slot table: Tab goes down to the next slot's type curve", document.activeElement === devCtl(1, 0) && devCtl(1, 0).tagName === "SELECT");
 

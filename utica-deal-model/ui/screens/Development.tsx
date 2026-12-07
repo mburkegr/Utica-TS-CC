@@ -57,13 +57,14 @@ export function Development() {
         {state.results.error && <Banner kind="error">{state.results.error}</Banner>}
       </Section>
 
-      <Section title="Slots and units" note="Each row is a slot (a unit or well tranche). Slot and Unit identify the row on every tab. The curve column shows base lateral and month-1 rates for the selected type curve; standalone IRR and MOIC are each slot run as its own deal.">
+      <Section title="Slots and units" note="Each row is a slot (a unit or well tranche). Slot and Unit identify the row on every tab; type in the Unit column to name a slot (a label only, it does not change the Dale unit or any result). The curve column shows base lateral and month-1 rates for the selected type curve; standalone IRR and MOIC are each slot run as its own deal.">
         <Row>
           <NumberField label="Number of slots" value={slots.length} step={1} min={1} max={60} decimals={0} width={140} onChange={(v) => dispatch({ type: "SET_SLOT_COUNT", count: v })} help="Adds default rows or trims from the end; use Dup and Del on a row for finer control" />
         </Row>
         <SlotTable slots={slots} columns={cols} include={state.ui.includeSlot}
           onChange={(id, patch) => dispatch({ type: "SET_SLOT", slotId: id, patch })}
           onInclude={(id, inc) => dispatch({ type: "SET_INCLUDE", slotId: id, include: inc })}
+          onRename={(id, name) => dispatch({ type: "SET_SLOT", slotId: id, patch: { slotName: name } })}
           extraHeaders={["Selected curve (per well, unrisked)", "Standalone IRR", "Standalone MOIC"]}
           extra={(s) => <><td className="derived curve-info">{curveInfo(s.tcName)}</td><td className="num derived" data-standalone-irr={s.slotId}>{st?.[s.slotId] ? fmtPct(st[s.slotId].irr, 1) : "-"}</td><td className="num derived">{st?.[s.slotId] ? fmtMultiple(st[s.slotId].moic) : "-"}</td></>}
           actions={(s) => <><button className="link" onClick={() => dispatch({ type: "DUPLICATE_SLOT", slotId: s.slotId })}>Dup</button><button className="link" onClick={() => dispatch({ type: "REMOVE_SLOT", slotId: s.slotId })}>Del</button></>}

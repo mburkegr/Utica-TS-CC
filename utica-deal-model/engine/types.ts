@@ -134,6 +134,8 @@ export interface SlotInput {
   nglYield: number; // GPM on raw gas
   /** Optional NGL profile id; undefined or null uses the deal default profile. */
   nglProfileId?: string | null;
+  /** Optional display name for the slot (UI label only; the engine never reads it). */
+  slotName?: string;
 
   dalePromote: boolean;
   daleUnitId: string;

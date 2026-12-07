@@ -11,6 +11,7 @@ import { ExportButtons } from "../components/ExportButtons";
 import { periodTableCsv, monthlyDetailCsv, fullCycleCsv, tcAssumptionsCsv, dealLogCsv, safeFileStem, type FullCycleRow } from "../format/csv";
 import { inputSignature } from "../state/signature";
 import { buildTcAssumptions } from "../adapters/tcAssumptions";
+import { slotNames, type SlotNames } from "../format/slotName";
 import { buildQuarterAnnualTable } from "../adapters/periodTables";
 import { currentSensitivities } from "../adapters/sensitivityState";
 import { buildEmailReport } from "../export/emailReport";
@@ -18,6 +19,7 @@ import { ReportButtons } from "../components/ReportButtons";
 
 export function Results() {
   const { state, dispatch, data } = useApp();
+  const names = React.useMemo(() => slotNames(state.inputs.slots), [state.inputs.slots]);
   const r = state.results.base;
   if (!r) return (
     <div className="empty">
@@ -57,17 +59,17 @@ export function Results() {
               <td><ReportButtons filename={`${stem}_Export.html`} build={() => buildEmailReport(state, undefined, undefined, data)} /></td></tr>
             <tr><td><b>Deal log</b><div className="muted" data-testid="deal-log-meta">Model run {state.results.ranAt ? fmtTimestamp(new Date(state.results.ranAt)) : "time not recorded"}.</div></td>
               <td><ExportButtons filename={`${stem}_Deal_Log.csv`} label="deal log" csv={() => {
-                const tc = buildTcAssumptions(r, eur, state.results.fullCycle);
+                const tc = buildTcAssumptions(r, eur, state.results.fullCycle, names);
                 return dealLogCsv({ dealName: state.ui.opportunityName, downloadedAt: new Date(), ranAt: state.results.ranAt, runInputs: state.results.runInputs,
                   inputsChangedSinceRun: state.results.signature !== inputSignature(state.inputs, state.ui.includeSlot), result: r, deck: data.priceDeck, tcHeads: tc.heads, tcRows: tc.rows });
               }} /></td></tr>
             <tr><td><b>Monthly production and cash-flow detail (full life)</b><div className="muted">Each unit month by month, then the deal total; WI and NRI each month, so carries and the Dale back-in show; prices, volumes, revenue, costs and cash flow.</div></td>
-              <td><ExportButtons filename={`${stem}_Monthly_Production_Cash_Flow.csv`} label="monthly detail" csv={() => monthlyDetailCsv(r)} /></td></tr>
+              <td><ExportButtons filename={`${stem}_Monthly_Production_Cash_Flow.csv`} label="monthly detail" csv={() => monthlyDetailCsv(r, names)} /></td></tr>
           </tbody>
         </table></div>
       </Section>
-      <FullCycleReturns r={r} perSlot={state.results.fullCycle} stem={stem} />
-      <TcAssumptions r={r} eur={eur} perSlot={state.results.fullCycle} stem={stem} />
+      <FullCycleReturns r={r} perSlot={state.results.fullCycle} stem={stem} names={names} />
+      <TcAssumptions r={r} eur={eur} perSlot={state.results.fullCycle} stem={stem} names={names} />
       <Section title="Quarterly and annual output: 3 years by quarter, then 8 years by year" note="Quarters run from the model start through the end of its third year (at least 12 quarters), then calendar years follow, so no period is skipped or counted twice. Cumulative FCF is from the model start throughout. All returns and tables use the full modeled economic life. Discounted values are not shown because the engine carries no discounting, matching the reference model." right={<ExportButtons filename={`${stem}_Quarterly_Annual.csv`} csv={() => periodTableCsv(qa.table)} />}><PeriodTableView table={qa.table} splitAt={qa.splitAt} title="$ in thousands" /></Section>
       <Section title="Annual output, full economic life" right={<ExportButtons filename={`${stem}_Annual.csv`} csv={() => periodTableCsv(y)} />}><PeriodTableView table={y} title="$ in thousands" /></Section>
       <Section title="Type-curve outputs per slot" note="Single gross well, risked, through the economic limit. Gas is shown both pre-shrink (raw) and post-shrink (residue); NGL both as pre-recovery volume and recovered sales volume.">
@@ -84,10 +86,10 @@ export function Results() {
   );
 }
 
-function FullCycleReturns({ r, perSlot, stem }: { r: DealResult; perSlot: Record<number, FullCycleSummary | null> | null; stem: string }) {
+function FullCycleReturns({ r, perSlot, stem, names }: { r: DealResult; perSlot: Record<number, FullCycleSummary | null> | null; stem: string; names: SlotNames }) {
   const whole = React.useMemo(() => fullCycleSummary(r), [r]);
   const table: FullCycleRow[] = [
-    ...r.slots.map((s) => ({ label: String(s.prepared.slotId), unit: s.prepared.daleUnitId, summary: perSlot?.[s.prepared.slotId] ?? null })),
+    ...r.slots.map((s) => ({ label: String(s.prepared.slotId), unit: names(s.prepared.slotId, s.prepared.daleUnitId), summary: perSlot?.[s.prepared.slotId] ?? null })),
     { label: "Whole deal", unit: "", summary: whole },
   ];
   const k = (x: number) => fmtThousands(x, 0);
@@ -118,8 +120,8 @@ function FullCycleReturns({ r, perSlot, stem }: { r: DealResult; perSlot: Record
  * foot from the last run, and its full-cycle returns. Read-only; values are
  * read from the run, nothing is recomputed here.
  */
-function TcAssumptions({ r, eur, perSlot, stem }: { r: DealResult; eur: SlotEur[]; perSlot: Record<number, FullCycleSummary | null> | null; stem: string }) {
-  const { heads, rows } = buildTcAssumptions(r, eur, perSlot);
+function TcAssumptions({ r, eur, perSlot, stem, names }: { r: DealResult; eur: SlotEur[]; perSlot: Record<number, FullCycleSummary | null> | null; stem: string; names: SlotNames }) {
+  const { heads, rows } = buildTcAssumptions(r, eur, perSlot, names);
   return (
     <Section title="Type curve assumptions"
       note="One column per slot, as run: deal-level D&C and bid overrides are applied, and EURs are per foot of lateral for one gross well, risked, through the economic limit, from the last run. Gas EUR is residue gas after shrink. Returns are each slot's individual full-cycle IRR and MOIC, as in Full-cycle returns by slot."

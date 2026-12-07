@@ -8,6 +8,7 @@ import type { NglComponents, NglProfile } from "../../engine/index";
 import { fmtMonth, fmtPct } from "../format/format";
 import { ConfirmButton, TextField } from "../components/fields";
 import { columnTabKeyDown } from "../components/columnTab";
+import { slotLabel } from "../format/slotName";
 
 type ComponentGroup = "content" | "recoverEthane" | "rejectEthane" | "nglShrink" | "nglPrices";
 const GROUPS: { key: ComponentGroup; label: string; step: number; decimals: number; max?: number; prefix?: string }[] = [
@@ -123,7 +124,7 @@ export function PricingNgl() {
                 <TextField value={p.name} onChange={(v) => dispatch({ type: "UPDATE_NGL_PROFILE", id: p.id, patch: { name: v } })} width={220} />
                 <span className="muted">used by {usedBy(p.id).length ? `slot${usedBy(p.id).length > 1 ? "s" : ""} ${usedBy(p.id).join(", ")}` : "no slots"}</span>
                 <span className="grow" />
-                <span className="pick">{state.inputs.slots.map((x) => <label key={x.slotId} className="pick-slot" title={x.daleUnitId}><input type="checkbox" checked={sel.has(x.slotId)} onChange={() => toggleSel(p.id, x.slotId)} /> {x.slotId}</label>)}</span>
+                <span className="pick">{state.inputs.slots.map((x) => <label key={x.slotId} className="pick-slot" title={slotLabel(x)}><input type="checkbox" checked={sel.has(x.slotId)} onChange={() => toggleSel(p.id, x.slotId)} /> {x.slotId}</label>)}</span>
                 <button className="btn secondary" data-apply-selected={p.id} disabled={sel.size === 0} onClick={() => dispatch({ type: "ASSIGN_NGL_PROFILE", profileId: p.id, slotIds: [...sel] })}>Apply to selected</button>
                 <ConfirmButton label="Apply to all slots" confirmLabel={`Set every slot to ${p.name}`} onConfirm={() => dispatch({ type: "ASSIGN_NGL_PROFILE", profileId: p.id, slotIds: "all" })} />
                 <ConfirmButton label="Remove" confirmLabel="Remove profile (slots revert to Default)" onConfirm={() => dispatch({ type: "REMOVE_NGL_PROFILE", id: p.id })} />
