@@ -114,8 +114,15 @@ Towe trade workbook (`Towe_trade_02.18.26.xlsx`, Trade Table).
   which the package earns the target IRR, found by bisecting the bid override
   to $1/acre. No economics are computed outside the engine; the rest is
   arithmetic on those values (`ui/adapters/acreageTrade.ts`).
-- **Our acreage.** Rows of net acres, NRI and $/acre, plus the % traded (the
-  workbook's "% of Towe Acreage Traded").
+- **Our acreage**, two ways that add together. Rows typed in with net acres,
+  NRI and $/acre (kept as entered under either valuation); and our own slots
+  put in the fixed **Our acreage** package from the slot table's package list,
+  valued by the engine exactly as their packages are, at bid and at the
+  target IRR. Ratios at bid then use our at-bid $/acre, ratios at the target
+  IRR our target-IRR $/acre, so modeled acreage meets the same hurdle as
+  theirs. If our modeled acreage cannot reach the target, the target-IRR
+  figures read n/a rather than fall back to the typed rows alone. Plus the %
+  traded (the workbook's "% of Towe Acreage Traded").
 - **Acre basis.** Net acres by default. The NRI basis normalizes to a
   reference NRI (80% by default): NRI acres = net acres x NRI / 80%. At 80% the
   two bases agree exactly; a different NRI moves that block's acres, and so the

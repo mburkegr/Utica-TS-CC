@@ -245,6 +245,7 @@ svg.tchart{width:100%;height:auto;max-height:340px;background:var(--chart-bg);bo
 .trade-pkg-name:hover,.trade-text:hover{border-color:var(--input-line)}
 .trade-pkg-name:focus,.trade-text:focus{outline:none;border-color:var(--focus);box-shadow:0 0 0 3px var(--focus-glow);background:var(--input-bg)}
 .trade-text{font-weight:400;width:200px}
+.trade-ours tr.trade-modeled td{color:var(--text)}.trade-ours tr.trade-modeled td:first-child{padding-left:14px;font-style:italic}.trade-pkg-ours{gap:10px;border-style:dashed}
 .trade-ours .field{min-width:0}.trade-ours td{vertical-align:middle}
 /* Inputs sit flush right under their right-aligned headers, so each header labels the box below it. */
 .trade-ours td.num .field{margin-left:auto}.trade-ours td.num input{text-align:right}
