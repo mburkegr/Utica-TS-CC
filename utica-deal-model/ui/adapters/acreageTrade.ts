@@ -239,6 +239,67 @@ export function tradeRows(setup: TradeSetup, valuation: TradeValuation | null, s
   return { ours, oursBid, oursTarget, modeled, rows, total: n > 1 ? tradeRow("all", "All packages", tAcres, tBid, tTarget, oursBid, oursTarget, setup.valueMode, boot) : null };
 }
 
+/** One line of the trade summary: net acres, NRI acres (net x NRI, not normalized), $/acre on the basis, value. */
+export interface SummaryLine { name: string; net: number; nri: number; perAcre: number | null; value: number | null }
+export interface TradeSummary {
+  trading: { rows: SummaryLine[]; available: SummaryLine; pct: number; traded: SummaryLine; remaining: SummaryLine };
+  receiving: { rows: SummaryLine[]; acquired: SummaryLine; cash: number; unspent: number };
+  /** Their acres acquired (basis) per one of ours traded. */
+  ratio: number | null;
+}
+
+/**
+ * The workbook's trade summary. Trading: our acreage, what share is traded and
+ * what remains. Receiving: our traded value plus any cash we pay (less any cash
+ * they pay) buys their packages in the order listed, each at its own $/acre,
+ * filling one before the next, so the last package bought may be partial and
+ * later ones get nothing; anything left once every package is bought is
+ * `unspent`. Values use the balancing valuation (bid or target IRR).
+ */
+export function tradeSummary(setup: TradeSetup, tr: TradeRows, valuation: TradeValuation, slots: readonly SlotInput[]): TradeSummary {
+  const line = (name: string, net: number, nri: number, acres: number, value: number | null): SummaryLine => ({ name, net, nri, perAcre: value !== null && acres > 0 ? value / acres : null, value });
+  const rows: SummaryLine[] = [];
+  let net = 0, nri = 0, tNet = 0, tNri = 0;
+  for (const r of setup.ours) {
+    const p = rowPct(r, setup.pctTraded);
+    rows.push(line(r.name, r.netAcres, r.netAcres * r.nri, basisAcres(r.netAcres, r.nri, setup.basis, setup.refNri), basisAcres(r.netAcres, r.nri, setup.basis, setup.refNri) * r.pricePerAcre));
+    net += r.netAcres; nri += r.netAcres * r.nri; tNet += r.netAcres * p; tNri += r.netAcres * r.nri * p;
+  }
+  const m = tr.modeled;
+  if (m) {
+    const p = modeledPct(setup), mNri = m.netAcres * (m.nri ?? 0);
+    rows.push(line(OUR_PACKAGE_NAME, m.netAcres, mNri, m.acres, setup.valueMode === "bid" ? m.bidValue : m.targetValue));
+    net += m.netAcres; nri += mNri; tNet += m.netAcres * p; tNri += mNri * p;
+  }
+  const o = tr.ours;
+  const trading = {
+    rows,
+    available: line("Total available", net, nri, o.acres, o.value),
+    pct: effectivePct(o),
+    traded: line("Total traded", tNet, tNri, o.tradedAcres, o.tradedValue),
+    remaining: line("Remaining", net - tNet, nri - tNri, o.remainingAcres, o.remainingValue),
+  };
+  const cash = Number.isFinite(setup.cashBoot) ? setup.cashBoot : 0;
+  let budget = o.tradedValue + cash;
+  const got: SummaryLine[] = [];
+  let aNet = 0, aNri = 0, aAcres = 0, aValue = 0;
+  for (const p of setup.packages) {
+    const v = valuation.packages.find((x) => x.id === p.id);
+    if (!v || v.slotIds.length === 0) continue;
+    const value = setup.valueMode === "bid" ? v.atBid?.value ?? null : v.atTarget?.value ?? null;
+    const acres = setup.basis === "net" ? v.netAcres : slots.filter((sl) => v.slotIds.includes(sl.slotId)).reduce((a, sl) => a + basisAcres(sl.netAcres, sl.netRevenueInterest, "nri", setup.refNri), 0);
+    if (value === null || !(value > 0)) { got.push({ name: p.name, net: 0, nri: 0, perAcre: null, value: null }); continue; }
+    const take = Math.max(0, Math.min(value, budget)), f = take / value;
+    got.push({ name: p.name, net: v.netAcres * f, nri: v.nriNetAcres * f, perAcre: acres > 0 ? value / acres : null, value: take });
+    budget -= take; aNet += v.netAcres * f; aNri += v.nriNetAcres * f; aAcres += acres * f; aValue += take;
+  }
+  return {
+    trading,
+    receiving: { rows: got, acquired: { name: "Total acquired", net: aNet, nri: aNri, perAcre: aAcres > 0 ? aValue / aAcres : null, value: aValue }, cash, unspent: Math.max(0, budget) },
+    ratio: o.tradedAcres > 0 ? aAcres / o.tradedAcres : null,
+  };
+}
+
 /** Ratio vs. price: their $/acre down the side, ours across the top, seven of each, centred on the current values unless a start is set. */
 export function ratioGrid(setup: TradeSetup, theirPer: number | null, ourPer: number | null): { their: number[]; our: number[]; cells: number[][] } {
   const axis = (start: number | null, step: number, centre: number | null) => {
@@ -291,7 +352,7 @@ export const signedMoney = (x: number | null) => (x === null || !Number.isFinite
 export const bootPhrase = (boot: number) => (boot ? `, with ${fmtNumber(Math.abs(boot), 0, "$")} cash ${boot > 0 ? "we pay" : "they pay"}` : "");
 
 export interface TradeGridReport { title: string; note: string; table: TextTable }
-export interface TradeReportTables { note: string; ours: TextTable; ratios: TextTable; balance: TextTable; returns: TextTable; ratioGrid: TradeGridReport; fullTrade: TradeGridReport }
+export interface TradeReportTables { note: string; summary: { trading: TextTable; receiving: TextTable }; ours: TextTable; ratios: TextTable; balance: TextTable; returns: TextTable; ratioGrid: TradeGridReport; fullTrade: TradeGridReport }
 
 /** Their $/acre and ours at the current values, as the Ratio vs. price and Full trade tables centre on them. */
 export function gridCurrent(setup: TradeSetup, tr: TradeRows): { theirPer: number | null; ourPer: number | null } {
@@ -313,7 +374,18 @@ export function buildTradeReport(state: AppState): TradeReportTables | null {
   const rg = ratioGrid(t, cur.theirPer, cur.ourPer);
   const gridTable = (g: { their: number[]; our: number[]; cells: number[][] }, cell: (c: number) => string): TextTable =>
     ({ head: [`Their $/${unit} \u2193  Our $/${unit} \u2192`, ...g.our.map((o) => money(o))], rows: g.their.map((th, i) => [money(th), ...g.cells[i].map(cell)]) });
+  const sm = tradeSummary(t, { ours, oursBid, oursTarget, modeled, rows, total }, v, state.inputs.slots);
+  const sl = (l: SummaryLine) => [l.name, fmtNumber(l.net, 1), fmtNumber(l.nri, 1), money(l.perAcre), money(l.value)];
+  const sh = (first: string) => [first, "Net acres", "NRI acres", `$ / ${unit}`, "Total value"];
+  const sr = sm.ratio === null ? "n/a" : ratio2(sm.ratio);
   return {
+    summary: {
+      trading: { head: sh("Trading: our acreage"), rows: [...sm.trading.rows.map(sl), sl(sm.trading.available), ["% of our acreage traded", "", "", "", fmtPct(sm.trading.pct, 0)], sl(sm.trading.traded),
+        ["Trade ratio", `${sr} : 1.00`, "", `${sr} of their ${unit}s for 1.0 of ours`, ""], sl({ ...sm.trading.remaining, name: "Remaining acreage" })] },
+      receiving: { head: sh(`Receiving: ${sm.receiving.rows.map((r) => r.name).join(" + ")}`), rows: [...sm.receiving.rows.map(sl), sl(sm.receiving.acquired),
+        ...(sm.receiving.cash ? [[sm.receiving.cash > 0 ? "Includes cash we pay" : "Less cash they pay", "", "", "", money(Math.abs(sm.receiving.cash))]] : []),
+        ...(sm.receiving.unspent > 0.5 ? [["Not covered by their packages", "", "", "", money(sm.receiving.unspent)]] : [])] },
+    },
     note: `Acres on the ${basisLabel(t.basis, t.refNri)} basis. Ratio = their acres per one of ours at equal value. Their acreage is valued at the bids on its slots and at the flat $/net acre that earns a ${tgt} IRR, each package run as its own deal. Balancing uses the ${t.valueMode === "bid" ? "at-bid" : `${tgt} IRR`} value; ${fmtPct(effectivePct(ours), 0)} of our acreage offered is traded${bootPhrase(t.cashBoot)}.`,
     ours: { head: ["Our acreage", "Net acres", "NRI", `$ / ${unit}`, "Value", "% to trade"],
       rows: [...t.ours.map((r) => [r.name, fmtNumber(r.netAcres, 2), fmtPct(r.nri, 2), money(r.pricePerAcre), money(basisAcres(r.netAcres, r.nri, t.basis, t.refNri) * r.pricePerAcre), fmtPct(rowPct(r, t.pctTraded), 0)]),

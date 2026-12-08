@@ -18,7 +18,7 @@ import { reducer } from "../ui/state/reducer";
 import { inputSignature } from "../ui/state/signature";
 import { makeArchivedDeal, tradeFromArchive } from "../ui/adapters/archive";
 import { prepareRun } from "../ui/adapters/prepareRun";
-import { ourSide, tradeRows, ratioGrid, fmtRatio, ratio2, solveBidForIrr, valuePackages, tradeSignature, buildTradeReport, basisAcres, signedMoney, OUR_PACKAGE_ID, packageName, rowPct } from "../ui/adapters/acreageTrade";
+import { ourSide, tradeRows, ratioGrid, fmtRatio, ratio2, solveBidForIrr, valuePackages, tradeSignature, buildTradeReport, basisAcres, signedMoney, OUR_PACKAGE_ID, packageName, rowPct, tradeSummary } from "../ui/adapters/acreageTrade";
 import { runDeal, runDealMetrics, fullCycleSummary, runStandaloneSlots } from "../engine/index";
 import { fmtPct, fmtMultiple, fmtNumber } from "../ui/format/format";
 import { buildEmailReport } from "../ui/export/emailReport";
@@ -164,10 +164,42 @@ async function main() {
   const ran = reducer(withVal, { type: "RUN_DONE", signature: eSig, base: runDeal(ePrep.slots, ePrep.deal, data), standalone: {}, fullCycle: {}, ranAt: "2026-12-08T12:00:00Z", runInputs: { deal: ePrep.deal, slots: ePrep.slots } });
   const html = await buildEmailReport({ ...ran, results: { ...ran.results, trade: v } }, async () => null, new Date(), data);
   check("the email renders both grids with their titles", html.includes("Ratio vs. price: their net acres for 1 of our net acres") && html.includes("Full trade: their net acres for all 100.00 of our net acres") && html.includes(rep!.fullTrade.table.rows[6][7]));
-  const csv = tradeCsv(withVal.ui.trade, tradeRows(withVal.ui.trade, v, withVal.inputs.slots), v);
+  const csv = tradeCsv(withVal.ui.trade, tradeRows(withVal.ui.trade, v, withVal.inputs.slots), v, withVal.inputs.slots);
+  check("the export carries the trade summary, its traded value matching the ours table's Traded row", rep!.summary.trading.rows.find((r) => r[0] === "Total traded")![4] === rep!.ours.rows.find((r) => r[0] === "Traded")![4] && rep!.summary.receiving.rows.some((r) => r[0] === "Total acquired"));
+  check("the email shows the trade summary", html.includes("Trade summary") && html.includes("Receiving: Package A + Package B"));
+  check("the CSV carries the trade summary", /Trade summary: trading/.test(csv) && /Trade summary: receiving/.test(csv));
   check("the CSV carries both grids", /Ratio vs\. price: their acres for 1 of ours/.test(csv) && /Full trade, no cash: their acres for all 100 of ours/.test(csv), csv.split("\n").slice(-3).join(" / "));
   const moved = { ...withVal, inputs: { ...assigned, slots: assigned.slots.map((x, i) => (i === 0 ? { ...x, netAcres: x.netAcres + 5 } : x)) } };
   check("and leaves them out once the inputs change (the check above can fail)", buildTradeReport(moved) === null);
+
+  // ---- trade summary: the owner's Towe / Rubel + Storm workbook, on the net basis ----
+  // Ours at the workbook's values (its $12,600 is per NRI acre; here per net acre = value / net). 75% traded.
+  // The sheet shows net acres rounded: 302.2 + 71.5 would total 373.7, the sheet says 373.6, so the inputs are 302.16 and 71.46.
+  // Theirs at $8,400 per NRI acre at 80% NRI. Storm is 139.1 net; Larrick has acreage but the value runs out first.
+  {
+    const ws: TradeSetup = { ...defaultTrade(), basis: "net", valueMode: "bid", pctTraded: 0.75, cashBoot: 0,
+      ours: [{ id: "o1", name: "OWS Rutledge (Towe)", netAcres: 302.16, nri: 241.7 / 302.16, pricePerAcre: 3045732 / 302.16 },
+             { id: "o2", name: "Remaining Acreage (HWW)", netAcres: 71.46, nri: 57.2 / 71.46, pricePerAcre: 720216 / 71.46 }],
+      packages: [{ id: "a", name: "Rubel SW (3 wells)" }, { id: "b", name: "Rubel SE (2 wells)" }, { id: "c", name: "Storm" }, { id: "d", name: "Larrick" }] } as TradeSetup;
+    const pv = (id: string, net: number, value: number) => ({ id, slotIds: [1], netAcres: net, nriNetAcres: net * 0.8, atBid: { value, irr: 0.2, moic: 2, pv10: 0 }, atTarget: null });
+    const wv: TradeValuation = { signature: "x", targetIrr: 0.2, ranAt: "now", packages: [pv("a", 198.7, 1335400), pv("b", 139.3, 935967), pv("c", 139.1, 139.1 * 0.8 * 8400), pv("d", 100, 100 * 0.8 * 8400)] };
+    const sm = tradeSummary(ws, tradeRows(ws, wv, []), wv, []);
+    const f1 = (x: number) => fmtNumber(x, 1), f0 = (x: number | null) => fmtNumber(x ?? NaN, 0, "$");
+    const tw = sm.trading, rc = sm.receiving;
+    check("summary trading: total available 373.6 net, 298.9 NRI acres, $3,765,948", f1(tw.available.net) === "373.6" && f1(tw.available.nri) === "298.9" && f0(tw.available.value) === "$3,765,948", `${f1(tw.available.net)} ${f1(tw.available.nri)} ${f0(tw.available.value)}`);
+    check("summary trading: 75% traded = 280.2 net, 224.2 NRI acres, $2,824,461", fmtPct(tw.pct, 0) === "75%" && f1(tw.traded.net) === "280.2" && f1(tw.traded.nri) === "224.2" && f0(tw.traded.value) === "$2,824,461", `${f1(tw.traded.net)} ${f1(tw.traded.nri)} ${f0(tw.traded.value)}`);
+    check("summary trading: remaining 93.4 net, 74.7 NRI acres, $941,487", f1(tw.remaining.net) === "93.4" && f1(tw.remaining.nri) === "74.7" && f0(tw.remaining.value) === "$941,487", `${f1(tw.remaining.net)} ${f1(tw.remaining.nri)} ${f0(tw.remaining.value)}`);
+    check("summary receiving: Rubel SW and SE bought whole", f1(rc.rows[0].net) === "198.7" && f0(rc.rows[0].value) === "$1,335,400" && f1(rc.rows[1].net) === "139.3" && f1(rc.rows[1].nri) === "111.4" && f0(rc.rows[1].value) === "$935,967");
+    check("summary receiving: Storm partly, 82.3 net, 65.8 NRI acres, the $553,09x left (the sheet's inputs are rounded to the dollar)", f1(rc.rows[2].net) === "82.3" && f1(rc.rows[2].nri) === "65.8" && ["$553,094", "$553,095"].includes(f0(rc.rows[2].value)), `${f1(rc.rows[2].net)} ${f1(rc.rows[2].nri)} ${f0(rc.rows[2].value)}`);
+    check("summary receiving: Larrick gets nothing once the value runs out", rc.rows[3].net === 0 && rc.rows[3].value === 0);
+    check("summary receiving: total acquired 420.3 net, 336.2 NRI acres, our traded $2,824,461, nothing unspent", f1(rc.acquired.net) === "420.3" && f1(rc.acquired.nri) === "336.2" && f0(rc.acquired.value) === "$2,824,461" && rc.unspent < 0.5, `${f1(rc.acquired.net)} ${f1(rc.acquired.nri)} ${f0(rc.acquired.value)}`);
+    check("summary trade ratio 1.50 : 1.00", sm.ratio !== null && ratio2(sm.ratio) === "1.50", String(sm.ratio));
+    // Counterfactuals: cash we pay buys more of Storm; enough value to buy everything leaves the rest unspent.
+    const withCash = tradeSummary({ ...ws, cashBoot: 100000 }, tradeRows({ ...ws, cashBoot: 100000 }, wv, []), wv, []);
+    check("cash we pay is spent on their acreage too", Math.abs(withCash.receiving.acquired.value! - 2924461) < 1 && withCash.receiving.rows[2].net > sm.receiving.rows[2].net);
+    const all = tradeSummary({ ...ws, pctTraded: 1, ours: ws.ours.map((r) => ({ ...r, pricePerAcre: r.pricePerAcre * 2 })) }, tradeRows({ ...ws, pctTraded: 1, ours: ws.ours.map((r) => ({ ...r, pricePerAcre: r.pricePerAcre * 2 })) }, wv, []), wv, []);
+    check("when our value exceeds all their packages, every package is bought whole and the rest shows as not covered", all.receiving.rows.every((r, i) => Math.abs(r.net - wv.packages[i].netAcres) < 1e-9) && all.receiving.unspent > 0);
+  }
 
   // ---- on the page ----
   render(<App data={data} initial={{ ...st0, inputs }} restoreDraft={false} />);
@@ -209,6 +241,10 @@ async function main() {
   check("the ratio vs. price table is titled with what a cell means", screen.getByTestId("trade-grid-title").textContent === "Their net acres for 1 of our net acres", screen.getByTestId("trade-grid-title").textContent ?? "");
   check("the ratio vs. price table is drawn, with the current cell marked", document.querySelectorAll("[data-testid='trade-grid'] tbody tr").length === 7 && document.querySelectorAll("[data-testid='trade-grid'] .trade-current").length === 1);
   // Full trade: all 200 of our acres, no cash. Each cell = 200 x our $/acre over theirs; the headline is at current values.
+  check("the trade summary is on the page, both sides, with the trade ratio", !!screen.queryByTestId("trade-sum-trading") && !!screen.queryByTestId("trade-sum-receiving") && / : 1\.00$/.test(screen.getByTestId("trade-sum-ratio").textContent ?? ""), screen.queryByTestId("trade-sum-ratio")?.textContent ?? "");
+  const cellNum = (sel: string) => Number((document.querySelector(sel)?.textContent ?? "NaN").replace(/[$,]/g, "") || "0");
+  const acqV = cellNum("[data-sum='acquired'] td:last-child"), tradedV = cellNum("[data-sum='traded'] td:last-child"), unspentV = document.querySelector("[data-sum='unspent']") ? cellNum("[data-sum='unspent'] td:last-child") : 0;
+  check("on the page, total acquired plus anything their packages do not cover equals our traded value", Number.isFinite(acqV) && tradedV > 0 && Math.abs(acqV + unspentV - tradedV) <= 1, `${acqV} + ${unspentV} vs ${tradedV}`);
   check("the full trade table is titled with our whole traded acreage", screen.getByTestId("trade-full-title").textContent === "Their net acres for all 200.00 of our net acres", screen.getByTestId("trade-full-title").textContent ?? "");
   const fullCells = [...document.querySelectorAll("[data-testid='trade-full-grid'] tbody tr")].map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent ?? ""));
   const ratioCells = [...document.querySelectorAll("[data-testid='trade-grid'] tbody tr")].map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent ?? ""));

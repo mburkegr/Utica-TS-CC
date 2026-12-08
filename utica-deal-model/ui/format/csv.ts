@@ -6,7 +6,7 @@ import { axisLabel } from "../charts/Heatmap";
 import type { UnitAnalysisRow } from "../../gis/index";
 import { unitIdOnly, type SlotNames } from "./slotName";
 import type { TradeSetup, TradeValuation } from "../state/types";
-import { rowPct, modeledPct, effectivePct, gridCurrent, ratioGrid, fullTradeGrid, type TradeRows } from "../adapters/acreageTrade";
+import { rowPct, modeledPct, effectivePct, gridCurrent, ratioGrid, fullTradeGrid, tradeSummary, type SummaryLine, type TradeRows } from "../adapters/acreageTrade";
 
 const cell = (v: unknown): string => {
   if (v === null || v === undefined) return "";
@@ -235,7 +235,7 @@ export function dealLogCsv(x: DealLogInput): string {
  * Acreage trade: our acreage, then one row per package (and the total) with
  * both valuations, the ratios and the balancing figures on the trade's basis.
  */
-export function tradeCsv(setup: TradeSetup, tr: TradeRows, valuation: TradeValuation): string {
+export function tradeCsv(setup: TradeSetup, tr: TradeRows, valuation: TradeValuation, slots: readonly SlotInput[]): string {
   const { ours, oursBid, oursTarget, modeled, rows: rowsIn, total } = tr;
   const basis = setup.basis === "net" ? "net acres" : `NRI acres normalized to ${setup.refNri * 100}% NRI`;
   const target = `${Math.round(valuation.targetIrr * 1000) / 10}% IRR`;
@@ -256,6 +256,12 @@ export function tradeCsv(setup: TradeSetup, tr: TradeRows, valuation: TradeValua
       `Balancing on (${setup.valueMode === "bid" ? "bid" : target})`, "Cash to balance", "Gap after cash", "Our acres to balance", "Their acres at parity", "Effective ratio"],
     ...[...rowsIn, ...(total ? [total] : [])].map((r) => [r.name, r.acres, r.bidValue, r.bidPerAcre, r.bidRatio, r.targetValue, r.targetPerAcre, r.targetRatio, r.value, r.cashToBalance, r.gap, r.ourAcresToBalance, r.theirAcresAtParity, r.effectiveRatio]),
   ];
+  const sm = tradeSummary(setup, tr, valuation, slots);
+  const sl = (l: SummaryLine) => [l.name, Math.round(l.net * 100) / 100, Math.round(l.nri * 100) / 100, l.perAcre ?? "", l.value ?? ""];
+  out.push([], ["Trade summary: trading", "Net acres", "NRI acres", "$ per acre", "Total value"], ...sm.trading.rows.map(sl), sl(sm.trading.available), ["% traded", "", "", "", sm.trading.pct], sl(sm.trading.traded),
+    ["Trade ratio (their acres per one of ours)", sm.ratio ?? ""], sl(sm.trading.remaining),
+    [], ["Trade summary: receiving", "Net acres", "NRI acres", "$ per acre", "Total value"], ...sm.receiving.rows.map(sl), sl(sm.receiving.acquired),
+    ...(sm.receiving.cash ? [["Cash (+ we pay, - they pay)", "", "", "", sm.receiving.cash]] : []), ...(sm.receiving.unspent > 0.5 ? [["Not covered by their packages", "", "", "", sm.receiving.unspent]] : []));
   const cur = gridCurrent(setup, tr);
   const grid = (title: string, g: { their: number[]; our: number[]; cells: number[][] }) =>
     [[], [title], ["Their $ per acre (down) / our $ per acre (across)", ...g.our], ...g.their.map((th, i) => [th, ...g.cells[i].map((c) => Math.round(c * 100) / 100)])];

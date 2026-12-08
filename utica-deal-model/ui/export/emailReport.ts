@@ -120,6 +120,10 @@ export function emailReportHtml(m: EmailReportModel): string {
       t.rows.map((row, ri) => `<tr>${row.map((cell, ci) => td(cell, { left: ci === 0, bg: ri % 2 ? C.zebra : undefined })).join("")}</tr>`).join(""));
     parts.push(h2("Acreage trade"));
     parts.push(note(m.trade.note));
+    parts.push(`<h3 style="font:700 13px ${FONT};color:${C.ink};margin:14px 0 2px 0">Trade summary</h3>`);
+    parts.push(note("NRI acres are net acres x NRI. Our traded value buys their packages in the order listed, each at its own $/acre, filling one before the next."));
+    parts.push(textTable(m.trade.summary.trading));
+    parts.push(textTable(m.trade.summary.receiving));
     parts.push(textTable(m.trade.ours));
     parts.push(textTable(m.trade.ratios));
     parts.push(textTable(m.trade.balance));
