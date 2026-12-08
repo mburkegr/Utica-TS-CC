@@ -121,8 +121,12 @@ Towe trade workbook (`Towe_trade_02.18.26.xlsx`, Trade Table).
   target IRR. Ratios at bid then use our at-bid $/acre, ratios at the target
   IRR our target-IRR $/acre, so modeled acreage meets the same hurdle as
   theirs. If our modeled acreage cannot reach the target, the target-IRR
-  figures read n/a rather than fall back to the typed rows alone. Plus the %
-  traded (the workbook's "% of Towe Acreage Traded").
+  figures read n/a rather than fall back to the typed rows alone. Each row,
+  and the modeled acreage, has its own **% to trade** (the workbook's "% of
+  Towe Acreage Traded", row by row). Ratios and balancing use the acreage
+  traded at its blended $/acre; with one % on every row that is the same as
+  the workbook's single %. Setups saved with the old single % apply it to
+  every row that has none of its own.
 - **Acre basis.** Net acres by default. The NRI basis normalizes to a
   reference NRI (80% by default): NRI acres = net acres x NRI / 80%. At 80% the
   two bases agree exactly; a different NRI moves that block's acres, and so the

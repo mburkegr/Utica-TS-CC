@@ -69,7 +69,7 @@ export function defaultInputs(deck: PriceDeck | null, slotCount = 2): ModelInput
 export function defaultTrade(): TradeSetup {
   return {
     packages: [{ id: "pkg-1", name: "Package A" }],
-    ours: [{ id: "our-1", name: "Our acreage", netAcres: 0, nri: 0.80, pricePerAcre: 12000 }],
+    ours: [{ id: "our-1", name: "Our acreage", netAcres: 0, nri: 0.80, pricePerAcre: 12000, pctTraded: 1 }],
     pctTraded: 1.0, cashBoot: 0, basis: "net", refNri: 0.80, targetIrr: 0.20, valueMode: "bid",
     gridTheirStart: null, gridTheirStep: 1000, gridOurStart: null, gridOurStep: 1000,
   };
