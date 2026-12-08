@@ -188,8 +188,32 @@ export function hearingDate(value: unknown): string {
   return m ? `${Number(m[2])}/${Number(m[3])}/${m[1].slice(2)}` : String(value ?? "") || "n/a";
 }
 
+/** Geo overlay zones, as the source image colours them. */
+export const GEO_ZONE_ORDER = ["red", "yellow", "green"] as const;
+/** "red" → "Red". The raw value stays lowercase in the data. */
+export function zoneLabel(value: unknown): string { const s = String(value ?? "").trim(); return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : "Unknown"; }
+
 /** Optional layers (Layer Library). Off by default, lazy-loaded on first toggle, cached for the session. */
 export const OPTIONAL_LAYERS: LayerDefinition[] = [
+  {
+    // Traced from a section-grid map image (gis-data/source/geo_overlay.webp) by
+    // gis-data/scripts/build_geo_overlay.py. The image has no legend, so ZONE is
+    // the colour as drawn; drawn under every other optional layer.
+    id: "opt.geo_overlay", name: "Geo", category: "reference", tier: "optional", geometry: "polygon",
+    source: { kind: "asset", manifestKey: "geo_overlay" }, loading: "lazy", defaultVisible: false, renderer: "svg",
+    zIndex: 35, idField: "GEO_ID", nameField: "ZONE", selectable: true, selectionPriority: 35,
+    description: "Red, yellow and green zones across Paris, West, Brown, Augusta and Washington townships, traced from a map image and placed on township corners (fit within about 170 m). Zones are named by colour as drawn.",
+    attribution: "Internal map image, georeferenced to TIGER 2025 township corners",
+    popup: {
+      title: (p) => `Geo: ${zoneLabel(p.ZONE)}`,
+      fields: [{ key: "ZONE", label: "Zone", derive: (p) => zoneLabel(p.ZONE) }],
+    },
+    style: {
+      kind: "categorical", field: "ZONE", order: [...GEO_ZONE_ORDER],
+      classes: Object.fromEntries(GEO_ZONE_ORDER.map((z) => [z, { label: zoneLabel(z), stroke: `--gis-geo-${z}-line` as StyleToken, weight: 1, opacity: 0.9, fill: `--gis-geo-${z}-fill` as StyleToken, fillOpacity: 0.4 }])) as Record<string, PathStyle & { label: string }>,
+      fallback: { label: "Other", stroke: "--gis-unit-other-line", weight: 1, fill: "--gis-unit-other-fill", fillOpacity: 0.3 },
+    },
+  },
   {
     id: "opt.tc_areas", name: "Type Curve Areas", category: "reference", tier: "optional", geometry: "polygon",
     source: { kind: "asset", manifestKey: "tc_areas" }, loading: "lazy", defaultVisible: false, renderer: "svg",

@@ -79,6 +79,7 @@ them.
 | `data/price_file_library.json` | `data/source/price_deck.csv` | `data/scripts/build_price_deck.py build` |
 | `data/type_curve_library.json` | `data/source/type_curves.csv` | `data/scripts/build_type_curves.py build` |
 | `gis-data/layers/ODNR_Units_DC_EPSG4326.geojson` | `gis-data/source/unit_dc.csv` | `gis-data/scripts/build_unit_dc.py build` |
+| `gis-data/layers/Geo_Overlay_EPSG4326.geojson` | `gis-data/source/geo_overlay.webp` | `gis-data/scripts/build_geo_overlay.py build` |
 | `dist/index.html` | all source | `npm run build` |
 
 The CSVs are the tracked source of truth, deliberately, so a single new

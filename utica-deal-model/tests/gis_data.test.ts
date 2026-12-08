@@ -20,6 +20,7 @@ const EXPECTED: Record<string, { count: number; geometry: string[] }> = {
   "opt.drilling_units": { count: 1014, geometry: ["Polygon", "MultiPolygon"] },
   "opt.odnr_units": { count: 829, geometry: ["Polygon", "MultiPolygon"] },
   "opt.unit_dc": { count: 363, geometry: ["Polygon"] },
+  "opt.geo_overlay": { count: 9, geometry: ["Polygon"] },
 };
 
 let union: Bbox | null = null;
@@ -51,7 +52,7 @@ for (const def of LAYER_REGISTRY) {
   union = union ? unionBbox(union, data.bbox) : data.bbox;
   loaded.push({ def, data });
 }
-check("registered: counties, townships, phase windows, type curve areas, drilling units, ODNR units, unit D&C", Object.keys(EXPECTED).every((id) => LAYER_REGISTRY.some((l) => l.id === id)));
+check("registered: counties, townships, phase windows, type curve areas, drilling units, ODNR units, unit D&C, Geo", Object.keys(EXPECTED).every((id) => LAYER_REGISTRY.some((l) => l.id === id)));
 check("map default extent (union bbox) encompasses every reference layer", union !== null && loaded.every((l) => bboxWithin(l.data.bbox, union!)), union?.map((v) => v.toFixed(3)).join(","));
 
 // Phase windows draw as one unfilled outline now, but every Area must still
