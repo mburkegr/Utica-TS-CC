@@ -4,7 +4,7 @@ import { Section, Row, NumberField, Banner, ConfirmButton } from "../components/
 import { ExportButtons } from "../components/ExportButtons";
 import type { TradeSetup, TradeBasis, TradeValueMode, TradeOurRow, TradeValuation, AppState } from "../state/types";
 import type { FullCycleSummary } from "../../engine/index";
-import { valuePackages, tradeSignature, tradeRows, ratioGrid, fullTradeGrid, tradeSummary, type SummaryLine, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, OUR_PACKAGE_ID, OUR_PACKAGE_NAME, packageName, rowPct, modeledPct, effectivePct } from "../adapters/acreageTrade";
+import { valuePackages, tradeSignature, tradeRows, ratioGrid, fullTradeGrid, tradeSummary, type SummaryLine, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, movePackage, OUR_PACKAGE_ID, OUR_PACKAGE_NAME, packageName, rowPct, modeledPct, effectivePct } from "../adapters/acreageTrade";
 import { slotLabel } from "../format/slotName";
 import { fmtNumber, fmtPct, fmtMultiple, fmtThousands } from "../format/format";
 import { tradeCsv, safeFileStem } from "../format/csv";
@@ -86,13 +86,18 @@ export function AcreageTrade() {
       </div>
       {error && <Banner kind="error">{error}</Banner>}
 
-      <Section title="Trade packages" note={`Put each slot you are analyzing into a package; a package is valued as its own deal, like the standalone slot runs. Choose "${OUR_PACKAGE_NAME}" for slots that are ours: they are valued the same way and counted on our side. Slots left out of every package, and slots not included in the model, are not part of the trade.`}
+      <Section title="Trade packages" note={`Put each slot you are analyzing into a package; a package is valued as its own deal, like the standalone slot runs. Choose "${OUR_PACKAGE_NAME}" for slots that are ours: they are valued the same way and counted on our side. Slots left out of every package, and slots not included in the model, are not part of the trade. The numbers are the fill order: in the trade summary our value buys package 1 until it is used up, then 2, and so on; the arrows change it.`}
         right={<button className="btn secondary" data-testid="trade-add-package" onClick={() => set({ packages: [...t.packages, { id: nextId("pkg", t.packages), name: nextPackageName(t.packages) }] })}>Add package</button>}>
         <Row>
-          {t.packages.map((p) => (
+          {t.packages.map((p, i) => (
             <span key={p.id} className="trade-pkg" data-package={p.id}>
+              {t.packages.length > 1 && <span className="trade-pkg-order" title="Fill order: our value buys this package after the ones before it" data-testid={`trade-order-${p.id}`}>{i + 1}</span>}
               <input className="trade-pkg-name" aria-label="Package name" value={p.name} onChange={(e) => set({ packages: t.packages.map((x) => (x.id === p.id ? { ...x, name: e.target.value } : x)) })} />
               <span className="muted">{assigned.filter((s) => s.tradePackageId === p.id).length} slots</span>
+              {t.packages.length > 1 && <>
+                <button type="button" className="link trade-pkg-move" aria-label={`Fill ${p.name} earlier`} title="Fill earlier" disabled={i === 0} data-testid={`trade-earlier-${p.id}`} onClick={() => set({ packages: movePackage(t.packages, i, -1) })}>&larr;</button>
+                <button type="button" className="link trade-pkg-move" aria-label={`Fill ${p.name} later`} title="Fill later" disabled={i === t.packages.length - 1} data-testid={`trade-later-${p.id}`} onClick={() => set({ packages: movePackage(t.packages, i, 1) })}>&rarr;</button>
+              </>}
               {t.packages.length > 1 && <ConfirmButton label="Remove" confirmLabel="Remove package" className="link" onConfirm={() => dispatch({ type: "REMOVE_TRADE_PACKAGE", id: p.id })} testId={`trade-remove-${p.id}`} />}
             </span>
           ))}

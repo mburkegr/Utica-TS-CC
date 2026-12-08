@@ -148,9 +148,12 @@ Towe trade workbook (`Towe_trade_02.18.26.xlsx`, Trade Table).
 - **Trade summary.** The workbook's two-sided layout. Trading: our rows (net
   acres, NRI acres = net x NRI, $/acre on the basis, value), total available,
   % traded, total traded, the trade ratio and what remains. Receiving: our
-  traded value, with any cash, buys their packages in the order listed at each
+  traded value, with any cash, buys their packages in fill order at each
   package's own $/acre, filling one before the next (so the last one bought
   can be partial); total acquired, and anything their packages cannot cover.
+  The fill order is the numbered order of the package chips, changed with
+  their arrows. Each package is valued on its own, so reordering does not need
+  a re-value.
   Checked against the Towe / Rubel + Storm sheet (1.50 : 1.00, 420.3 net
   acres acquired). In the email export and the CSV.
 - **Full trade.** The no-cash view: we trade all the acreage we offer (after
