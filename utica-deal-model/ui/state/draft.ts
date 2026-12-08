@@ -9,12 +9,12 @@ import { STATE_SCHEMA_VERSION } from "./types";
 export const DRAFT_KEY = "utica-deal-model-draft";
 export const DRAFT_DEBOUNCE_MS = 400;
 
-export interface Draft { schemaVersion: string; savedAt: string; inputs: ModelInputs; ui: Pick<UiState, "includeSlot" | "opportunityName" | "chartWindow"> }
+export interface Draft { schemaVersion: string; savedAt: string; inputs: ModelInputs; ui: Pick<UiState, "includeSlot" | "opportunityName" | "chartWindow"> & { trade?: UiState["trade"] } }
 
 export function saveDraft(state: AppState): void {
   try {
     const d: Draft = { schemaVersion: STATE_SCHEMA_VERSION, savedAt: new Date().toISOString(), inputs: state.inputs,
-      ui: { includeSlot: state.ui.includeSlot, opportunityName: state.ui.opportunityName, chartWindow: state.ui.chartWindow } };
+      ui: { includeSlot: state.ui.includeSlot, opportunityName: state.ui.opportunityName, chartWindow: state.ui.chartWindow, trade: state.ui.trade } };
     globalThis.localStorage?.setItem(DRAFT_KEY, JSON.stringify(d));
   } catch { /* storage unavailable or full: ignore */ }
 }

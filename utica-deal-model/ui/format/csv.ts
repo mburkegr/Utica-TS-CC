@@ -5,6 +5,8 @@ import { fmtTimestamp } from "./format";
 import { axisLabel } from "../charts/Heatmap";
 import type { UnitAnalysisRow } from "../../gis/index";
 import { unitIdOnly, type SlotNames } from "./slotName";
+import type { TradeSetup, TradeValuation } from "../state/types";
+import type { OurSide, TradeRow } from "../adapters/acreageTrade";
 
 const cell = (v: unknown): string => {
   if (v === null || v === undefined) return "";
@@ -226,5 +228,27 @@ export function dealLogCsv(x: DealLogInput): string {
 
   out.push(["TYPE CURVE ASSUMPTIONS"], ["TC Assumptions", ...x.tcHeads.map((h) => h.unit)], ["Slot", ...x.tcHeads.map((h) => h.id)],
     ...x.tcRows.map((row) => (row.group ? [row.group] : [row.label, ...(row.values ?? [])])));
+  return rows(out);
+}
+
+/**
+ * Acreage trade: our acreage, then one row per package (and the total) with
+ * both valuations, the ratios and the balancing figures on the trade's basis.
+ */
+export function tradeCsv(setup: TradeSetup, ours: OurSide, rowsIn: TradeRow[], total: TradeRow | null, valuation: TradeValuation): string {
+  const basis = setup.basis === "net" ? "net acres" : `NRI acres normalized to ${setup.refNri * 100}% NRI`;
+  const target = `${Math.round(valuation.targetIrr * 1000) / 10}% IRR`;
+  const out: unknown[][] = [
+    ["Acreage trade", `basis: ${basis}`, `target: ${target}`, `valued ${valuation.ranAt}`],
+    [],
+    ["Our acreage", "Net acres", "NRI", "Acres on basis", "$ per acre", "Value"],
+    ...setup.ours.map((r) => { const a = setup.basis === "net" ? r.netAcres : (r.netAcres * r.nri) / setup.refNri; return [r.name, r.netAcres, r.nri, a, r.pricePerAcre, a * r.pricePerAcre]; }),
+    ["Total offered", "", "", ours.acres, ours.pricePerAcre, ours.value],
+    ["Traded", setup.pctTraded, "", ours.tradedAcres, "", ours.tradedValue],
+    [],
+    ["Package", "Their acres", "Value at bid", "$ per acre at bid", "Ratio at bid", `Value at ${target}`, `$ per acre at ${target}`, `Ratio at ${target}`,
+      `Balancing on (${setup.valueMode === "bid" ? "bid" : target})`, "Gap (theirs less ours)", "Our acres to balance", "Their acres at parity"],
+    ...[...rowsIn, ...(total ? [total] : [])].map((r) => [r.name, r.acres, r.bidValue, r.bidPerAcre, r.bidRatio, r.targetValue, r.targetPerAcre, r.targetRatio, r.value, r.gap, r.ourAcresToBalance, r.theirAcresAtParity]),
+  ];
   return rows(out);
 }

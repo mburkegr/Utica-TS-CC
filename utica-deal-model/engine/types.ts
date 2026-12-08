@@ -136,6 +136,8 @@ export interface SlotInput {
   nglProfileId?: string | null;
   /** Optional display name for the slot (UI label only; the engine never reads it). */
   slotName?: string;
+  /** Optional acreage-trade package the slot belongs to (UI grouping only; the engine never reads it). */
+  tradePackageId?: string;
 
   dalePromote: boolean;
   daleUnitId: string;

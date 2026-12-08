@@ -1,0 +1,145 @@
+/**
+ * Acreage trade tab. Checks, in order:
+ *  - the trade arithmetic reproduces the owner's Towe trade workbook
+ *    (Trade Table: 1.70 : 1.00, 477.10 acres acquired; the 5,000-11,000 ratio strip);
+ *  - the NRI basis equals the net basis at the reference NRI and moves only with a different NRI;
+ *  - the target-IRR bid really gives the target IRR (checked against the engine, both sides of it);
+ *  - "at bid" values are the engine's own acquisition and returns for that package alone;
+ *  - packages are labels: assigning one never marks the base run stale, but it does stale the valuation;
+ *  - packages survive duplicate, remove, archive and load;
+ *  - the tab works end to end on the page, and the export carries the tables only when current.
+ */
+import "global-jsdom/register";
+import React from "react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { App } from "../ui/App";
+import { initialState, defaultTrade } from "../ui/state/defaults";
+import { reducer } from "../ui/state/reducer";
+import { inputSignature } from "../ui/state/signature";
+import { makeArchivedDeal, tradeFromArchive } from "../ui/adapters/archive";
+import { prepareRun } from "../ui/adapters/prepareRun";
+import { ourSide, tradeRows, ratioGrid, fmtRatio, ratio2, solveBidForIrr, valuePackages, tradeSignature, buildTradeReport, basisAcres } from "../ui/adapters/acreageTrade";
+import { runDeal, runDealMetrics, fullCycleSummary } from "../engine/index";
+import type { TradeSetup, TradeValuation, AppState } from "../ui/state/types";
+import { deck, lib } from "./adapters";
+import { loadJson, toDealInputs, toSlotInputs, type Frame } from "./harness";
+
+const data = { typeCurves: lib, priceDeck: deck };
+let failures = 0;
+const check = (n: string, ok: boolean, d = "") => { console.log(`  ${ok ? "PASS" : "FAIL"}  ${n}${d ? "  (" + d + ")" : ""}`); if (!ok) failures++; };
+const near = (a: number | null | undefined, b: number, tol = 1e-6) => a !== null && a !== undefined && Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+
+async function main() {
+  console.log("\nAcreage trade");
+
+  // ---- the Towe trade workbook (Trade Table, rows 5-10) ----
+  // GR trades 75% of 373.606 Towe acres at $12,600 and receives Rubel SW 198.7202 + Rubel SE 139.2807623 at the $7,400 bid;
+  // the workbook solves Storm as the plug and reports 477.10 acres acquired at 1.70 : 1.00.
+  const towe: TradeSetup = { ...defaultTrade(), ours: [{ id: "a", name: "OWS Rutledge", netAcres: 302.156, nri: 0.8, pricePerAcre: 12600 }, { id: "b", name: "HWW", netAcres: 71.45, nri: 0.8, pricePerAcre: 12600 }], pctTraded: 0.75 };
+  const rubelAcres = 198.7202 + 139.2807623;
+  const wbVal: TradeValuation = { signature: "x", targetIrr: 0.2, ranAt: "", packages: [{ id: "pkg-1", slotIds: [1], netAcres: rubelAcres, nriNetAcres: rubelAcres * 0.8, atBid: { value: rubelAcres * 7400, irr: null, moic: null, pv10: 0 }, atTarget: null }] };
+  const wbSlots = [{ slotId: 1, netAcres: rubelAcres, netRevenueInterest: 0.8 }] as any;
+  const wb = tradeRows(towe, wbVal, wbSlots);
+  check("our traded acreage matches the workbook: 280.2045 acres, $3,530,576.70 on net acres", near(wb.ours.tradedAcres, 280.2045) && near(wb.ours.tradedValue, 280.2045 * 12600), `${wb.ours.tradedAcres}`);
+  check("trade ratio at bid is the workbook's 1.70 : 1.00", fmtRatio(wb.rows[0].bidRatio) === "1.70 : 1.00", fmtRatio(wb.rows[0].bidRatio));
+  check("their acres at parity equal the workbook's Total Acreage Acquired (477.10495945945934)", near(wb.rows[0].theirAcresAtParity, 477.10495945945934, 1e-9), String(wb.rows[0].theirAcresAtParity));
+  check("so the Storm plug is the workbook's 139.1039971594594 acres", near(wb.rows[0].theirAcresAtParity! - rubelAcres, 139.1039971594594, 1e-9));
+  check("the balancing gap is what the Rubel units fall short of our traded value", near(wb.rows[0].gap, rubelAcres * 7400 - 280.2045 * 12600));
+  const strip = ratioGrid({ ...towe, gridTheirStart: 5000, gridTheirStep: 1000, gridOurStart: 12600, gridOurStep: 1000 }, 7400, 12600);
+  check("the ratio strip reproduces the workbook's 2.52 / 2.10 / 1.80 / 1.58 / 1.40 / 1.26 / 1.15", strip.cells.map((r) => ratio2(r[0])).join(" ") === "2.52 2.10 1.80 1.58 1.40 1.26 1.15", strip.cells.map((r) => ratio2(r[0])).join(" "));
+  check("ratios round halves up as Excel does, where toFixed would not", (12600 / 8000).toFixed(2) === "1.57" && ratio2(12600 / 8000) === "1.58");
+  const centred = ratioGrid(towe, 7400, 12600);
+  check("the default ratio table is centred on the current values", centred.their[3] === 7000 && centred.our[3] === 13000, `${centred.their.join(",")} | ${centred.our.join(",")}`);
+
+  // ---- acre basis ----
+  const nriSame = tradeRows({ ...towe, basis: "nri" }, wbVal, wbSlots);
+  check("at the reference 80% NRI the NRI basis gives the net basis's ratio and parity", near(nriSame.rows[0].bidRatio, wb.rows[0].bidRatio!) && near(nriSame.rows[0].theirAcresAtParity, wb.rows[0].theirAcresAtParity!));
+  const hiNri = ourSide([{ id: "a", name: "x", netAcres: 100, nri: 0.85, pricePerAcre: 12000 }], 1, "nri", 0.8);
+  check("on the NRI basis an 85% NRI block counts 85/80 of its net acres, at the $/acre entered", near(hiNri.acres, 106.25) && near(hiNri.value, 106.25 * 12000));
+  check("on the net basis NRI does not move acres", basisAcres(100, 0.85, "net", 0.8) === 100);
+
+  // ---- engine-backed valuation ----
+  const L0 = loadJson("C11", "L00_inputs.json");
+  const inputs = { deal: toDealInputs(L0.run_deal_inputs_after_app_preprocessing), slots: toSlotInputs(L0.model_slot_df_after_app_preprocessing as Frame) };
+  const st0 = initialState(deck);
+  const ui = { ...st0.ui, trade: { ...defaultTrade(), packages: [{ id: "pkg-1", name: "Package A" }, { id: "pkg-2", name: "Package B" }] } };
+  const assigned = { ...inputs, slots: inputs.slots.map((s, i) => ({ ...s, tradePackageId: i < 2 ? "pkg-1" : "pkg-2" })) };
+  check("assigning packages never changes the base run signature", inputSignature(assigned, ui.includeSlot) === inputSignature(inputs, ui.includeSlot));
+  check("but it does change the trade valuation's signature", tradeSignature(assigned, ui) !== tradeSignature(inputs, ui));
+  const prep = prepareRun(assigned, ui);
+  const pkgA = prep.slots.filter((s) => s.tradePackageId === "pkg-1");
+  const solved = solveBidForIrr(pkgA, prep.deal, data, 0.2);
+  const bid = "bid" in solved ? solved.bid : NaN;
+  const irrAt = (b: number) => runDealMetrics(pkgA, { ...prep.deal, useBidOverride: true, bidOverride: b }, data).irr ?? -1;
+  check("the solved bid earns at least the target IRR, and $2/acre more falls below it", irrAt(bid) >= 0.2 && irrAt(bid + 2) < 0.2, `$${bid.toFixed(2)}: ${irrAt(bid).toFixed(5)} / ${irrAt(bid + 2).toFixed(5)}`);
+  const unreachable = solveBidForIrr(pkgA, prep.deal, data, 50);
+  check("an unreachable target says so instead of returning a bid", "note" in unreachable && /even at \$1/.test(unreachable.note));
+  const v = valuePackages(assigned, ui, data) as TradeValuation;
+  const direct = runDeal(pkgA, prep.deal, data);
+  const a = v.packages.find((p) => p.id === "pkg-1")!;
+  check("at bid: value, IRR and MOIC are the engine's own for that package alone", near(a.atBid!.value, fullCycleSummary(direct).acquisition) && a.atBid!.irr === direct.irr && a.atBid!.moic === direct.moic);
+  check("at bid the value is net acres x bid", near(a.atBid!.value, pkgA.reduce((t, s) => t + s.netAcres * s.bidPerAcre, 0)));
+  check("at target: value is the solved bid x net acres, and its IRR is the target", near(a.atTarget!.value, a.atTarget!.bid * a.netAcres) && Math.abs(a.atTarget!.irr! - 0.2) < 1e-3, `${a.atTarget!.irr}`);
+  check("each package is valued on its own slots", a.slotIds.join(",") === "1,2" && v.packages.find((p) => p.id === "pkg-2")!.slotIds.join(",") === "3");
+  const offUi = { ...ui, includeSlot: { 3: false } };
+  const vOff = valuePackages(assigned, offUi, data) as TradeValuation;
+  check("a slot not included in the model is left out of its package", vOff.packages.find((p) => p.id === "pkg-2")!.slotIds.length === 0 && vOff.packages.find((p) => p.id === "pkg-2")!.atBid === null);
+
+  // ---- state ----
+  let s: AppState = { ...st0, inputs: assigned, ui };
+  s = reducer(s, { type: "DUPLICATE_SLOT", slotId: 1 });
+  check("a duplicated slot stays in its package", s.inputs.slots[1].tradePackageId === "pkg-1" && s.inputs.slots.length === 4);
+  s = reducer(s, { type: "REMOVE_TRADE_PACKAGE", id: "pkg-2" });
+  check("removing a package takes its slots out of the trade", s.inputs.slots.every((x) => x.tradePackageId !== "pkg-2") && s.ui.trade.packages.length === 1);
+  const arch = makeArchivedDeal("Trade test", assigned, { ...ui, trade: { ...ui.trade, pctTraded: 0.6 } });
+  check("an archived deal keeps the trade setup and the slots' packages", arch.ui.trade?.pctTraded === 0.6 && arch.inputs.slots[2].tradePackageId === "pkg-2" && tradeFromArchive(arch).pctTraded === 0.6);
+  check("a deal archived before the tab loads with the default trade setup", tradeFromArchive({ ...arch, ui: { includeSlot: {}, chartWindow: "10Y" } }).packages[0].name === "Package A");
+  const loaded = reducer({ ...st0, ui: { ...ui, trade: { ...ui.trade, pctTraded: 0.3 } } }, { type: "LOAD_INPUTS", inputs });
+  check("loading other inputs without a trade setup resets it rather than keeping the last deal's", loaded.ui.trade.pctTraded === 1 && loaded.results.trade === null);
+
+  // ---- export ----
+  const withVal: AppState = { ...st0, inputs: assigned, ui: { ...ui, trade: { ...ui.trade, ours: [{ id: "our-1", name: "Ours", netAcres: 100, nri: 0.8, pricePerAcre: 12000 }] } }, results: { ...st0.results, trade: v } };
+  const rep = buildTradeReport(withVal);
+  check("the export carries the trade tables when the valuation is current", rep !== null && rep.ratios.rows.length === 3 && rep.ratios.rows[2][0] === "All packages", String(rep?.ratios.rows.length));
+  const moved = { ...withVal, inputs: { ...assigned, slots: assigned.slots.map((x, i) => (i === 0 ? { ...x, netAcres: x.netAcres + 5 } : x)) } };
+  check("and leaves them out once the inputs change (the check above can fail)", buildTradeReport(moved) === null);
+
+  // ---- on the page ----
+  render(<App data={data} initial={{ ...st0, inputs }} restoreDraft={false} />);
+  const tab = [...document.querySelectorAll(".rail nav .tab")].find((b) => b.textContent === "Acreage Trade") as HTMLElement;
+  check("the Acreage Trade tab is in the rail", !!tab);
+  tab.click();
+  await waitFor(() => screen.getByTestId("acreage-trade"));
+  check("Value packages is disabled until a slot is in a package", (screen.getByTestId("trade-value") as HTMLButtonElement).disabled);
+  fireEvent.click(screen.getByTestId("trade-add-package"));
+  await waitFor(() => { if (document.querySelectorAll(".trade-pkg").length !== 2) throw new Error("no second package"); });
+  const sel = (id: number) => document.querySelector(`[data-trade-slot='${id}']`) as HTMLSelectElement;
+  fireEvent.change(sel(1), { target: { value: "pkg-1" } });
+  fireEvent.change(sel(2), { target: { value: "pkg-1" } });
+  fireEvent.change(sel(3), { target: { value: "pkg-2" } });
+  check("each slot's package is picked from a list of the packages", sel(3).value === "pkg-2" && [...sel(3).options].map((o) => o.textContent).join("|") === "Not in the trade|Package A|Package B");
+  const acresBox = document.querySelector("[data-our='our-1'] td:nth-child(2) input") as HTMLInputElement;
+  fireEvent.focus(acresBox); fireEvent.change(acresBox, { target: { value: "200" } }); fireEvent.blur(acresBox);
+  await waitFor(() => { if (!/2,400,000/.test(screen.getByTestId("trade-ours-value").textContent ?? "")) throw new Error("value not updated"); });
+  check("our acreage value is acres x $/acre as you type (200 x $12,000)", /\$2,400,000/.test(screen.getByTestId("trade-ours-value").textContent ?? ""), screen.getByTestId("trade-ours-value").textContent ?? "");
+  fireEvent.click(screen.getByTestId("trade-value"));
+  await waitFor(() => screen.getByTestId("trade-ratios"), { timeout: 20000 });
+  const ratioCell = document.querySelector("[data-trade-row='pkg-1'] [data-ratio='bid']")?.textContent ?? "";
+  const pageA = (valuePackages({ ...inputs, slots: inputs.slots.map((x) => ({ ...x, tradePackageId: x.slotId < 3 ? "pkg-1" : "pkg-2" })) }, { ...st0.ui, trade: { ...defaultTrade(), packages: [{ id: "pkg-1", name: "Package A" }, { id: "pkg-2", name: "Package B" }] } }, data) as TradeValuation).packages[0];
+  check("the page's ratio at bid is our $12,000 over package A's $/net acre at bid", ratioCell === fmtRatio(12000 / (pageA.atBid!.value / pageA.netAcres)), ratioCell);
+  check("the table has a row per package and an All packages total", !!document.querySelector("[data-trade-row='pkg-2']") && !!document.querySelector("[data-trade-row='all']"));
+  check("package returns show the solved bid for the target IRR", /^\$[\d,]+$/.test(document.querySelector("[data-solved-bid='pkg-1']")?.textContent ?? ""), document.querySelector("[data-solved-bid='pkg-1']")?.textContent ?? "");
+  check("the ratio vs. price table is drawn, with the current cell marked", document.querySelectorAll("[data-testid='trade-grid'] tbody tr").length === 7 && document.querySelectorAll(".trade-current").length === 1);
+  fireEvent.click(screen.getByTestId("trade-mode-target"));
+  await waitFor(() => { if (!document.querySelector("[data-testid='trade-mode-target'][aria-pressed='true']")) throw new Error("mode"); });
+  const parity = document.querySelector("[data-parity='pkg-1']")?.textContent ?? "";
+  check("switching balancing to the target-IRR value uses that value", parity === ((200 * 12000) / (pageA.atTarget!.value / pageA.netAcres)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), parity);
+  check("assigning packages did not mark the model stale", !/Inputs changed since last run/.test(document.body.textContent ?? ""));
+  fireEvent.change(sel(3), { target: { value: "" } });
+  await waitFor(() => { if (!/Inputs changed since packages were valued/.test(document.body.textContent ?? "")) throw new Error("not stale"); });
+  check("moving a slot out of a package marks the valuation stale", /Inputs changed since packages were valued/.test(document.body.textContent ?? ""));
+
+  console.log(failures ? `\n${failures} check(s) FAILED` : "\nAcreage trade: all checks passed");
+  process.exit(failures ? 1 : 0);
+}
+main().catch((e) => { console.error(e); process.exit(1); });

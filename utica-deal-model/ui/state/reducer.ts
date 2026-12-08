@@ -1,6 +1,6 @@
 import type { DealInputs, SlotInput, NglProfile } from "../../engine/index";
-import type { AppState, ModelInputs, UiState, GridResult, ScenarioResult, ResultsState } from "./types";
-import { defaultSlot, defaultUi, defaultInputs, stripMonthsOf, flatStartFromStrip } from "./defaults";
+import type { AppState, ModelInputs, UiState, GridResult, ScenarioResult, ResultsState, TradeSetup, TradeValuation } from "./types";
+import { defaultSlot, defaultUi, defaultInputs, defaultTrade, stripMonthsOf, flatStartFromStrip } from "./defaults";
 import type { PriceDeck, DealResult } from "../../engine/index";
 
 export type Action =
@@ -19,10 +19,13 @@ export type Action =
   | { type: "RUN_FAILED"; error: string; validation: string[] }
   | { type: "SET_GRID"; key: string; result: GridResult; baseSignature: string }
   | { type: "SET_SCENARIO"; result: ScenarioResult; baseSignature: string }
+  | { type: "SET_TRADE"; patch: Partial<TradeSetup> }
+  | { type: "REMOVE_TRADE_PACKAGE"; id: string }
+  | { type: "SET_TRADE_RESULT"; result: TradeValuation }
   | { type: "LOAD_INPUTS"; inputs: ModelInputs; ui?: Partial<UiState> }
   | { type: "RESET_MODEL"; deck: PriceDeck | null };
 
-const emptyResults = (): ResultsState => ({ signature: null, base: null, standalone: null, fullCycle: null, ranAt: null, runInputs: null, grids: {}, scenario: null, error: null, validation: [] });
+const emptyResults = (): ResultsState => ({ signature: null, base: null, standalone: null, fullCycle: null, ranAt: null, runInputs: null, grids: {}, scenario: null, error: null, validation: [], trade: null });
 
 function renumber(slots: SlotInput[]): SlotInput[] {
   return slots.map((s, i) => {
@@ -96,8 +99,17 @@ export function reducer(state: AppState, action: Action): AppState {
     case "SET_SCENARIO":
       if (action.baseSignature !== state.results.signature) return state;
       return { ...state, results: { ...state.results, scenario: action.result } };
+    case "SET_TRADE":
+      return { ...state, ui: { ...state.ui, trade: { ...state.ui.trade, ...action.patch } } };
+    case "REMOVE_TRADE_PACKAGE":
+      // Slots in the removed package become unassigned.
+      return { ...state,
+        inputs: { ...state.inputs, slots: state.inputs.slots.map((s) => (s.tradePackageId === action.id ? { ...s, tradePackageId: undefined } : s)) },
+        ui: { ...state.ui, trade: { ...state.ui.trade, packages: state.ui.trade.packages.filter((p) => p.id !== action.id) } } };
+    case "SET_TRADE_RESULT":
+      return { ...state, results: { ...state.results, trade: action.result } };
     case "LOAD_INPUTS":
-      return { ...state, inputs: action.inputs, ui: { ...state.ui, ...(action.ui ?? {}) }, results: emptyResults() };
+      return { ...state, inputs: action.inputs, ui: { ...state.ui, trade: defaultTrade(), ...(action.ui ?? {}) }, results: emptyResults() };
     case "RESET_MODEL":
       return { ...state, inputs: defaultInputs(action.deck), ui: { ...defaultUi(), tab: state.ui.tab }, results: emptyResults() };
     default:
