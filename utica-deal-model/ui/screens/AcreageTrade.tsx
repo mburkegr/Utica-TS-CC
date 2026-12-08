@@ -263,7 +263,7 @@ function RatioTable({ setup, set, theirPer, ourPer, per }: { setup: TradeSetup; 
   const near = (axis: number[], v: number | null) => (v === null ? -1 : axis.reduce((bi, x, i) => (Math.abs(x - v) < Math.abs(axis[bi] - v) ? i : bi), 0));
   const ti = near(g.their, theirPer), oi = near(g.our, ourPer);
   return (
-    <Section title="Ratio vs. price" note={`Their acres per one of ours at each pair of $/${per}. The highlighted cell is nearest the current values.`}>
+    <Section title="Ratio vs. price" note={`Each cell is how many of their ${per}s we get for 1 of our ${per}s, at equal value: our $/${per} (across the top) over theirs (down the side). The highlighted cell is nearest the current values.`}>
       <Row>
         <NumberField label={`Their $/${per} from`} value={g.their[0]} onChange={(v) => set({ gridTheirStart: v })} min={1} step={100} prefix="$" width={140} />
         <NumberField label="Step" value={setup.gridTheirStep} onChange={(v) => set({ gridTheirStep: v })} min={1} step={100} prefix="$" width={110} />
@@ -272,7 +272,10 @@ function RatioTable({ setup, set, theirPer, ourPer, per }: { setup: TradeSetup; 
         <button className="link" onClick={() => set({ gridTheirStart: null, gridOurStart: null })}>Centre on current</button>
       </Row>
       <div className="table-wrap"><table className="mini trade-grid" data-testid="trade-grid">
-        <thead><tr><th>Their $ \ Our $</th>{g.our.map((o) => <th key={o} className="num">{fmtNumber(o, 0, "$")}</th>)}</tr></thead>
+        <thead>
+          <tr><th colSpan={g.our.length + 1} className="trade-grid-title" data-testid="trade-grid-title">Their {per}s for 1 of our {per}s</th></tr>
+          <tr><th>Their $/{per} &darr; &nbsp; Our $/{per} &rarr;</th>{g.our.map((o) => <th key={o} className="num">{fmtNumber(o, 0, "$")}</th>)}</tr>
+        </thead>
         <tbody>
           {g.their.map((th, i) => (
             <tr key={th}><td className="sticky c1">{fmtNumber(th, 0, "$")}</td>

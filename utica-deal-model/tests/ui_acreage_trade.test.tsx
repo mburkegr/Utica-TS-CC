@@ -146,6 +146,7 @@ async function main() {
   check("the slot table shows each slot's individual full-cycle IRR and MOIC from the run", irrCell(1) === fmtPct(runSlots[1]!.irr, 1) && document.querySelector("[data-slot-moic='2']")?.textContent === fmtMultiple(runSlots[2]!.moic), `${irrCell(1)} vs ${fmtPct(runSlots[1]!.irr, 1)}`);
   check("the table has a row per package and an All packages total", !!document.querySelector("[data-trade-row='pkg-2']") && !!document.querySelector("[data-trade-row='all']"));
   check("package returns show the solved bid for the target IRR", /^\$[\d,]+$/.test(document.querySelector("[data-solved-bid='pkg-1']")?.textContent ?? ""), document.querySelector("[data-solved-bid='pkg-1']")?.textContent ?? "");
+  check("the ratio vs. price table is titled with what a cell means", screen.getByTestId("trade-grid-title").textContent === "Their net acres for 1 of our net acres", screen.getByTestId("trade-grid-title").textContent ?? "");
   check("the ratio vs. price table is drawn, with the current cell marked", document.querySelectorAll("[data-testid='trade-grid'] tbody tr").length === 7 && document.querySelectorAll(".trade-current").length === 1);
   fireEvent.click(screen.getByTestId("trade-mode-target"));
   await waitFor(() => { if (!document.querySelector("[data-testid='trade-mode-target'][aria-pressed='true']")) throw new Error("mode"); });
