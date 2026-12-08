@@ -6,7 +6,7 @@ import { axisLabel } from "../charts/Heatmap";
 import type { UnitAnalysisRow } from "../../gis/index";
 import { unitIdOnly, type SlotNames } from "./slotName";
 import type { TradeSetup, TradeValuation } from "../state/types";
-import { rowPct, modeledPct, effectivePct, type TradeRows } from "../adapters/acreageTrade";
+import { rowPct, modeledPct, effectivePct, gridCurrent, ratioGrid, fullTradeGrid, type TradeRows } from "../adapters/acreageTrade";
 
 const cell = (v: unknown): string => {
   if (v === null || v === undefined) return "";
@@ -256,5 +256,10 @@ export function tradeCsv(setup: TradeSetup, tr: TradeRows, valuation: TradeValua
       `Balancing on (${setup.valueMode === "bid" ? "bid" : target})`, "Cash to balance", "Gap after cash", "Our acres to balance", "Their acres at parity", "Effective ratio"],
     ...[...rowsIn, ...(total ? [total] : [])].map((r) => [r.name, r.acres, r.bidValue, r.bidPerAcre, r.bidRatio, r.targetValue, r.targetPerAcre, r.targetRatio, r.value, r.cashToBalance, r.gap, r.ourAcresToBalance, r.theirAcresAtParity, r.effectiveRatio]),
   ];
+  const cur = gridCurrent(setup, tr);
+  const grid = (title: string, g: { their: number[]; our: number[]; cells: number[][] }) =>
+    [[], [title], ["Their $ per acre (down) / our $ per acre (across)", ...g.our], ...g.their.map((th, i) => [th, ...g.cells[i].map((c) => Math.round(c * 100) / 100)])];
+  out.push(...grid("Ratio vs. price: their acres for 1 of ours", ratioGrid(setup, cur.theirPer, cur.ourPer)),
+    ...grid(`Full trade, no cash: their acres for all ${Math.round((ours?.tradedAcres ?? 0) * 100) / 100} of ours`, fullTradeGrid(setup, cur.theirPer, cur.ourPer, ours?.tradedAcres ?? 0)));
   return rows(out);
 }

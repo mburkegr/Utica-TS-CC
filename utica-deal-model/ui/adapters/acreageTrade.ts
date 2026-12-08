@@ -290,7 +290,14 @@ export const signedMoney = (x: number | null) => (x === null || !Number.isFinite
 /** ", with $X cash we pay" / ", with $X cash they pay", or nothing with no boot. */
 export const bootPhrase = (boot: number) => (boot ? `, with ${fmtNumber(Math.abs(boot), 0, "$")} cash ${boot > 0 ? "we pay" : "they pay"}` : "");
 
-export interface TradeReportTables { note: string; ours: TextTable; ratios: TextTable; balance: TextTable; returns: TextTable }
+export interface TradeGridReport { title: string; note: string; table: TextTable }
+export interface TradeReportTables { note: string; ours: TextTable; ratios: TextTable; balance: TextTable; returns: TextTable; ratioGrid: TradeGridReport; fullTrade: TradeGridReport }
+
+/** Their $/acre and ours at the current values, as the Ratio vs. price and Full trade tables centre on them. */
+export function gridCurrent(setup: TradeSetup, tr: TradeRows): { theirPer: number | null; ourPer: number | null } {
+  const head = tr.total ?? tr.rows[0];
+  return { theirPer: head ? head[setup.valueMode === "bid" ? "bidPerAcre" : "targetPerAcre"] ?? null : null, ourPer: tr.ours?.tradedPricePerAcre ?? null };
+}
 
 /** The trade tables for the export, or null when packages were never valued or were valued from different inputs. */
 export function buildTradeReport(state: AppState): TradeReportTables | null {
@@ -302,6 +309,10 @@ export function buildTradeReport(state: AppState): TradeReportTables | null {
   const tgt = fmtPct(v.targetIrr, 0), unit = t.basis === "net" ? "net acre" : "NRI acre", all = [...rows, ...(total ? [total] : [])];
   const money = (x: number | null | undefined) => (x === null || x === undefined ? "n/a" : fmtNumber(x, 0, "$"));
   const name = (id: string) => packageName(t.packages, id);
+  const cur = gridCurrent(t, { ours, oursBid, oursTarget, modeled, rows, total });
+  const rg = ratioGrid(t, cur.theirPer, cur.ourPer);
+  const gridTable = (g: { their: number[]; our: number[]; cells: number[][] }, cell: (c: number) => string): TextTable =>
+    ({ head: [`Their $/${unit} \u2193  Our $/${unit} \u2192`, ...g.our.map((o) => money(o))], rows: g.their.map((th, i) => [money(th), ...g.cells[i].map(cell)]) });
   return {
     note: `Acres on the ${basisLabel(t.basis, t.refNri)} basis. Ratio = their acres per one of ours at equal value. Their acreage is valued at the bids on its slots and at the flat $/net acre that earns a ${tgt} IRR, each package run as its own deal. Balancing uses the ${t.valueMode === "bid" ? "at-bid" : `${tgt} IRR`} value; ${fmtPct(effectivePct(ours), 0)} of our acreage offered is traded${bootPhrase(t.cashBoot)}.`,
     ours: { head: ["Our acreage", "Net acres", "NRI", `$ / ${unit}`, "Value", "% to trade"],
@@ -320,5 +331,9 @@ export function buildTradeReport(state: AppState): TradeReportTables | null {
       rows: all.map((r) => [r.name, money(r.value), money(ours.tradedValue), signedMoney(r.cashToBalance), signedMoney(r.gap), fmtNumber(r.ourAcresToBalance, 2), fmtNumber(r.theirAcresAtParity, 2), fmtRatio(r.effectiveRatio)]) },
     returns: { head: ["Package", "IRR at bid", "MOIC at bid", `Bid at ${tgt} IRR`, `MOIC at ${tgt} IRR`],
       rows: v.packages.filter((p) => p.slotIds.length > 0).map((p) => [name(p.id), fmtPct(p.atBid?.irr, 1), fmtMultiple(p.atBid?.moic), p.atTarget ? money(p.atTarget.bid) : "not reached", fmtMultiple(p.atTarget?.moic)]) },
+    ratioGrid: { title: `Ratio vs. price: their ${unit}s for 1 of our ${unit}s`, note: `Our $/${unit} across the top, theirs down the side. At current values: ${fmtRatio(cur.theirPer && cur.ourPer !== null ? cur.ourPer / cur.theirPer : null)} (ours ${money(cur.ourPer)}, theirs ${money(cur.theirPer)}).`,
+      table: gridTable(rg, (c) => ratio2(c)) },
+    fullTrade: { title: `Full trade: their ${unit}s for all ${fmtNumber(ours.tradedAcres, 2)} of our ${unit}s`, note: `No cash: we trade all the acreage we offer and take theirs until our value runs out. At current values, all ${fmtNumber(ours.tradedAcres, 2)} of our ${unit}s (worth ${money(ours.tradedValue)}) get ${cur.theirPer ? fmtNumber(ours.tradedValue / cur.theirPer, 2) : "n/a"} of theirs at ${money(cur.theirPer)} per ${unit}.`,
+      table: gridTable(fullTradeGrid(t, cur.theirPer, cur.ourPer, ours.tradedAcres), (c) => fmtNumber(c, 2)) },
   };
 }
