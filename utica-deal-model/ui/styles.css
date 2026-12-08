@@ -252,4 +252,5 @@ svg.tchart{width:100%;height:auto;max-height:340px;background:var(--chart-bg);bo
 .trade-kv{padding-bottom:7px}.trade-kv b{color:var(--text);font-weight:600}
 .trade-headline{margin:10px 0 0;font-size:14px;color:var(--text)}
 .mini th.split,.mini td.split{border-left:2px solid var(--head-accent)}
+.trade-grid th.trade-grid-title{position:static;text-align:center;font-size:13.5px;font-weight:700;letter-spacing:.01em;box-shadow:inset 0 -1px 0 rgba(255,255,255,.12)}
 .trade-grid td.trade-current{background:var(--accent-fill)!important;font-weight:700;box-shadow:inset 0 0 0 2px var(--hm-base-ring)}
