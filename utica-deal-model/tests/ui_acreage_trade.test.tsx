@@ -167,6 +167,13 @@ async function main() {
   const csv = tradeCsv(withVal.ui.trade, tradeRows(withVal.ui.trade, v, withVal.inputs.slots), v, withVal.inputs.slots);
   check("the export carries the trade summary, its traded value matching the ours table's Traded row", rep!.summary.trading.rows.find((r) => r[0] === "Total traded")![4] === rep!.ours.rows.find((r) => r[0] === "Traded")![4] && rep!.summary.receiving.rows.some((r) => r[0] === "Total acquired"));
   check("the email shows the trade summary", html.includes("Trade summary") && html.includes("Receiving: Package A + Package B"));
+  check("the email numbers their packages in fill order and states it", html.includes(">1. Package A<") && html.includes(">2. Package B<") && html.includes("Fill order: 1. Package A, 2. Package B."));
+  {
+    const flipped: AppState = { ...withVal, ui: { ...withVal.ui, trade: { ...withVal.ui.trade, packages: movePackage(withVal.ui.trade.packages, 0, 1) } } };
+    const repF = buildTradeReport(flipped);
+    check("after moving A later the export's fill order follows (and the valuation still counts as current)", repF !== null && repF.summary.receiving.rows[0][0] === "1. Package B" && repF.summary.receiving.rows[1][0] === "2. Package A" && repF.summary.note.includes("Fill order: 1. Package B, 2. Package A."), repF?.summary.note ?? "null");
+  }
+  check("the CSV numbers their packages in fill order", /Trade summary: receiving \(in fill order\)/.test(csv) && /\n"?1\. Package A"?,/.test(csv), csv.split("\n").filter((l) => /Package A/.test(l)).join(" / "));
   check("the CSV carries the trade summary", /Trade summary: trading/.test(csv) && /Trade summary: receiving/.test(csv));
   check("the CSV carries both grids", /Ratio vs\. price: their acres for 1 of ours/.test(csv) && /Full trade, no cash: their acres for all 100 of ours/.test(csv), csv.split("\n").slice(-3).join(" / "));
   const moved = { ...withVal, inputs: { ...assigned, slots: assigned.slots.map((x, i) => (i === 0 ? { ...x, netAcres: x.netAcres + 5 } : x)) } };

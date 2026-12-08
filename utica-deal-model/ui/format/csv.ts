@@ -260,7 +260,7 @@ export function tradeCsv(setup: TradeSetup, tr: TradeRows, valuation: TradeValua
   const sl = (l: SummaryLine) => [l.name, Math.round(l.net * 100) / 100, Math.round(l.nri * 100) / 100, l.perAcre ?? "", l.value ?? ""];
   out.push([], ["Trade summary: trading", "Net acres", "NRI acres", "$ per acre", "Total value"], ...sm.trading.rows.map(sl), sl(sm.trading.available), ["% traded", "", "", "", sm.trading.pct], sl(sm.trading.traded),
     ["Trade ratio (their acres per one of ours)", sm.ratio ?? ""], sl(sm.trading.remaining),
-    [], ["Trade summary: receiving", "Net acres", "NRI acres", "$ per acre", "Total value"], ...sm.receiving.rows.map(sl), sl(sm.receiving.acquired),
+    [], ["Trade summary: receiving (in fill order)", "Net acres", "NRI acres", "$ per acre", "Total value"], ...sm.receiving.rows.map((r, i) => sl({ ...r, name: `${i + 1}. ${r.name}` })), sl(sm.receiving.acquired),
     ...(sm.receiving.cash ? [["Cash (+ we pay, - they pay)", "", "", "", sm.receiving.cash]] : []), ...(sm.receiving.unspent > 0.5 ? [["Not covered by their packages", "", "", "", sm.receiving.unspent]] : []));
   const cur = gridCurrent(setup, tr);
   const grid = (title: string, g: { their: number[]; our: number[]; cells: number[][] }) =>
