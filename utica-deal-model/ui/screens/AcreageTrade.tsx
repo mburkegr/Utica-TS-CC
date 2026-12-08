@@ -4,7 +4,7 @@ import { Section, Row, NumberField, Banner, ConfirmButton } from "../components/
 import { ExportButtons } from "../components/ExportButtons";
 import type { TradeSetup, TradeBasis, TradeValueMode, TradeOurRow, TradeValuation } from "../state/types";
 import type { FullCycleSummary } from "../../engine/index";
-import { valuePackages, tradeSignature, tradeRows, ratioGrid, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, TRADE_PV_RATE, OUR_PACKAGE_ID, OUR_PACKAGE_NAME, packageName } from "../adapters/acreageTrade";
+import { valuePackages, tradeSignature, tradeRows, ratioGrid, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, TRADE_PV_RATE, OUR_PACKAGE_ID, OUR_PACKAGE_NAME, packageName, rowPct, modeledPct, effectivePct } from "../adapters/acreageTrade";
 import { slotLabel } from "../format/slotName";
 import { fmtNumber, fmtPct, fmtMultiple, fmtThousands } from "../format/format";
 import { tradeCsv, safeFileStem } from "../format/csv";
@@ -131,10 +131,10 @@ export function AcreageTrade() {
         </p>
       </Section>
 
-      <Section title="Our acreage offered" note={`What we would trade and what it is worth, in $ per ${per}. Type acreage in below with a $/acre, or put our own slots in the "${OUR_PACKAGE_NAME}" package on the table above to value them with the model at bid and at the target IRR; both count. Typed acreage keeps its $/acre under either valuation. The % traded applies to the total, as in the Towe trade workbook.`}
-        right={<button className="btn secondary" data-testid="trade-add-ours" onClick={() => set({ ours: [...t.ours, { id: nextId("our", t.ours), name: `Our acreage ${t.ours.length + 1}`, netAcres: 0, nri: t.refNri, pricePerAcre: t.ours[t.ours.length - 1]?.pricePerAcre ?? 12000 }] })}>Add acreage</button>}>
+      <Section title="Our acreage offered" note={`What we would trade and what it is worth, in $ per ${per}. Type acreage in below with a $/acre, or put our own slots in the "${OUR_PACKAGE_NAME}" package on the table above to value them with the model at bid and at the target IRR; both count. Typed acreage keeps its $/acre under either valuation. % to trade is the share of each row we would put in the trade (the workbook's "% of acreage traded", row by row); the ratios and balancing use the acreage traded, at its blended $/acre.`}
+        right={<button className="btn secondary" data-testid="trade-add-ours" onClick={() => set({ ours: [...t.ours, { id: nextId("our", t.ours), name: `Our acreage ${t.ours.length + 1}`, netAcres: 0, nri: t.refNri, pricePerAcre: t.ours[t.ours.length - 1]?.pricePerAcre ?? 12000, pctTraded: 1 }] })}>Add acreage</button>}>
         <div className="table-wrap"><table className="mini trade-ours" data-testid="trade-ours">
-          <thead><tr><th>Asset</th><th className="num">Net acres</th><th className="num">NRI</th>{t.basis === "nri" && <th className="num">NRI acres</th>}<th className="num">$ / {per}</th><th className="num">Value</th><th></th></tr></thead>
+          <thead><tr><th>Asset</th><th className="num">Net acres</th><th className="num">NRI</th>{t.basis === "nri" && <th className="num">NRI acres</th>}<th className="num">$ / {per}</th><th className="num">Value</th><th className="num">% to trade</th><th></th></tr></thead>
           <tbody>
             {t.ours.map((r) => {
               const a = basisAcres(r.netAcres, r.nri, t.basis, t.refNri);
@@ -146,6 +146,7 @@ export function AcreageTrade() {
                   {t.basis === "nri" && <td className="num">{fmtNumber(a, 2)}</td>}
                   <td className="num"><NumberField value={r.pricePerAcre} onChange={(v) => setOur(r.id, { pricePerAcre: v })} min={0} step={100} prefix="$" width={130} /></td>
                   <td className="num">{fmtNumber(a * r.pricePerAcre, 0, "$")}</td>
+                  <td className="num" data-our-pct={r.id}><NumberField value={round(rowPct(r, t.pctTraded) * 100, 4)} onChange={(v) => setOur(r.id, { pctTraded: v / 100 })} min={0} max={100} step={5} suffix="%" width={100} /></td>
                   <td>{t.ours.length > 1 && <button className="link" onClick={() => set({ ours: t.ours.filter((x) => x.id !== r.id) })} aria-label={`Remove ${r.name}`}>Remove</button>}</td>
                 </tr>
               );
@@ -153,22 +154,22 @@ export function AcreageTrade() {
             {ourSlots.length > 0 && (modeled && !stale ? <>
               <tr className="trade-modeled" data-our="modeled-bid"><td>{OUR_PACKAGE_NAME} (modeled, {modeled.slotIds.length} slot{modeled.slotIds.length === 1 ? "" : "s"}) at bid</td>
                 <td className="num">{fmtNumber(modeled.netAcres, 2)}</td><td className="num">{fmtPct(modeled.nri, 2)}</td>{t.basis === "nri" && <td className="num">{fmtNumber(modeled.acres, 2)}</td>}
-                <td className="num" data-modeled-per="bid">{fmtNumber(modeled.bidValue === null || modeled.acres <= 0 ? null : modeled.bidValue / modeled.acres, 0, "$")}</td><td className="num">{fmtNumber(modeled.bidValue, 0, "$")}</td><td></td></tr>
+                <td className="num" data-modeled-per="bid">{fmtNumber(modeled.bidValue === null || modeled.acres <= 0 ? null : modeled.bidValue / modeled.acres, 0, "$")}</td><td className="num">{fmtNumber(modeled.bidValue, 0, "$")}</td>
+                <td className="num" data-our-pct="modeled"><NumberField value={round(modeledPct(t) * 100, 4)} onChange={(v) => set({ modeledPctTraded: v / 100 })} min={0} max={100} step={5} suffix="%" width={100} /></td><td></td></tr>
               <tr className="trade-modeled" data-our="modeled-target"><td>{OUR_PACKAGE_NAME} (modeled) at {tgtLabel}</td><td></td><td></td>{t.basis === "nri" && <td></td>}
-                <td className="num" data-modeled-per="target" title={modeled.note}>{modeled.targetValue === null ? "not reached" : fmtNumber(modeled.acres > 0 ? modeled.targetValue / modeled.acres : null, 0, "$")}</td><td className="num">{fmtNumber(modeled.targetValue, 0, "$")}</td><td></td></tr>
-            </> : <tr className="trade-modeled" data-our="modeled-pending"><td colSpan={t.basis === "nri" ? 7 : 6} className="muted">{OUR_PACKAGE_NAME} (modeled): {ourSlots.length} slot{ourSlots.length === 1 ? "" : "s"}. Press Value packages to value {ourSlots.length === 1 ? "it" : "them"} at bid and at the {tgtLabel}.</td></tr>)}
+                <td className="num" data-modeled-per="target" title={modeled.note}>{modeled.targetValue === null ? "not reached" : fmtNumber(modeled.acres > 0 ? modeled.targetValue / modeled.acres : null, 0, "$")}</td><td className="num">{fmtNumber(modeled.targetValue, 0, "$")}</td><td className="num muted">{fmtPct(modeledPct(t), 0)}</td><td></td></tr>
+            </> : <tr className="trade-modeled" data-our="modeled-pending"><td colSpan={t.basis === "nri" ? 8 : 7} className="muted">{OUR_PACKAGE_NAME} (modeled): {ourSlots.length} slot{ourSlots.length === 1 ? "" : "s"}. Press Value packages to value {ourSlots.length === 1 ? "it" : "them"} at bid and at the {tgtLabel}.</td></tr>)}
             {modeled && !stale ? <>
               <tr className="total"><td>Total offered at bid</td><td className="num">{fmtNumber(t.ours.reduce((a, r) => a + r.netAcres, 0) + modeled.netAcres, 2)}</td><td></td>{t.basis === "nri" && <td className="num">{fmtNumber(oursBid?.acres ?? null, 2)}</td>}
-                <td className="num">{fmtNumber(oursBid?.pricePerAcre ?? null, 0, "$")}</td><td className="num" data-testid="trade-ours-value">{fmtNumber(oursBid?.value ?? null, 0, "$")}</td><td></td></tr>
+                <td className="num">{fmtNumber(oursBid?.pricePerAcre ?? null, 0, "$")}</td><td className="num" data-testid="trade-ours-value">{fmtNumber(oursBid?.value ?? null, 0, "$")}</td><td className="num">{oursBid ? fmtPct(effectivePct(oursBid), 0) : "n/a"}</td><td></td></tr>
               <tr className="total"><td>Total offered at {tgtLabel}</td><td></td><td></td>{t.basis === "nri" && <td></td>}
-                <td className="num">{fmtNumber(oursTarget?.pricePerAcre ?? null, 0, "$")}</td><td className="num" data-testid="trade-ours-value-target">{oursTarget ? fmtNumber(oursTarget.value, 0, "$") : "n/a"}</td><td></td></tr>
+                <td className="num">{fmtNumber(oursTarget?.pricePerAcre ?? null, 0, "$")}</td><td className="num" data-testid="trade-ours-value-target">{oursTarget ? fmtNumber(oursTarget.value, 0, "$") : "n/a"}</td><td className="num">{oursTarget ? fmtPct(effectivePct(oursTarget), 0) : "n/a"}</td><td></td></tr>
             </> : <tr className="total"><td>Total offered{ourSlots.length > 0 ? " (typed rows)" : ""}</td><td className="num">{fmtNumber(t.ours.reduce((a, r) => a + r.netAcres, 0), 2)}</td><td></td>{t.basis === "nri" && <td className="num">{fmtNumber(ours.acres, 2)}</td>}
-              <td className="num">{fmtNumber(ours.pricePerAcre, 0, "$")}</td><td className="num" data-testid="trade-ours-value">{fmtNumber(ours.value, 0, "$")}</td><td></td></tr>}
+              <td className="num">{fmtNumber(ours.pricePerAcre, 0, "$")}</td><td className="num" data-testid="trade-ours-value">{fmtNumber(ours.value, 0, "$")}</td><td className="num" data-testid="trade-ours-pct">{fmtPct(effectivePct(ours), 0)}</td><td></td></tr>}
           </tbody>
         </table></div>
         <Row>
-          <NumberField label="% of our acreage traded" value={round(t.pctTraded * 100, 4)} onChange={(v) => set({ pctTraded: v / 100 })} min={0} max={100} step={5} suffix="%" width={170} />
-          <span className="muted trade-kv">{modeled && !stale ? (t.valueMode === "bid" ? "At bid: traded " : `At ${tgtLabel}: traded `) : "Traded "}<b>{fmtNumber(ours.tradedAcres, 2)}</b> {basisLabel(t.basis, t.refNri).split(" (")[0]} worth <b data-testid="trade-ours-traded">{fmtNumber(ours.tradedValue, 0, "$")}</b>; remaining <b>{fmtNumber(ours.remainingAcres, 2)}</b> worth <b>{fmtNumber(ours.remainingValue, 0, "$")}</b></span>
+          <span className="muted trade-kv">{modeled && !stale ? (t.valueMode === "bid" ? "At bid: traded " : `At ${tgtLabel}: traded `) : "Traded "}<b>{fmtNumber(ours.tradedAcres, 2)}</b> {basisLabel(t.basis, t.refNri).split(" (")[0]} worth <b data-testid="trade-ours-traded">{fmtNumber(ours.tradedValue, 0, "$")}</b> (<b>{fmtNumber(ours.tradedPricePerAcre, 0, "$")}</b> per {per} blended); remaining <b>{fmtNumber(ours.remainingAcres, 2)}</b> worth <b>{fmtNumber(ours.remainingValue, 0, "$")}</b></span>
         </Row>
       </Section>
 
@@ -197,7 +198,7 @@ export function AcreageTrade() {
               </tbody>
             </table></div>
             {valuation.packages.filter((p) => p.targetNote || p.error).map((p) => <p key={p.id} className="note">{packageName(t.packages, p.id)}: {p.error ?? p.targetNote}</p>)}
-            {rows[0] && ours.pricePerAcre !== null && <p className="trade-headline" data-testid="trade-headline">
+            {rows[0] && ours.tradedPricePerAcre !== null && <p className="trade-headline" data-testid="trade-headline">
               {fmtNumber((total ?? rows[0]).theirAcresAtParity, 2)} of their {basisLabel(t.basis, t.refNri).split(" (")[0]} for our {fmtNumber(ours.tradedAcres, 2)} traded{bootPhrase(t.cashBoot ?? 0)}: <b>{fmtRatio(t.valueMode === "bid" ? (total ?? rows[0]).bidRatio : (total ?? rows[0]).targetRatio)}</b> (valuing theirs {t.valueMode === "bid" ? "at bid" : `at ${fmtPct(valuation.targetIrr, 0)} IRR`}){t.cashBoot ? <>; effective <b data-testid="trade-effective">{fmtRatio((total ?? rows[0]).effectiveRatio)}</b> counting the cash</> : null}.
             </p>}
           </Section>
@@ -230,7 +231,7 @@ export function AcreageTrade() {
           </Section>
 
           <PackageReturns valuation={valuation} />
-          <RatioTable setup={t} set={set} theirPer={(total ?? rows[0])?.[t.valueMode === "bid" ? "bidPerAcre" : "targetPerAcre"] ?? null} ourPer={ours.pricePerAcre} per={per} />
+          <RatioTable setup={t} set={set} theirPer={(total ?? rows[0])?.[t.valueMode === "bid" ? "bidPerAcre" : "targetPerAcre"] ?? null} ourPer={ours.tradedPricePerAcre} per={per} />
         </>
       )}
     </div>

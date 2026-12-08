@@ -136,7 +136,19 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 // ---------------------------------------------------------------------------
 // Trade arithmetic (pure)
 // ---------------------------------------------------------------------------
-export interface OurSide { acres: number; value: number; pricePerAcre: number | null; tradedAcres: number; tradedValue: number; remainingAcres: number; remainingValue: number }
+/**
+ * Our side. `pricePerAcre` blends everything offered; `tradedPricePerAcre` blends what is traded, which is what the
+ * ratios and balancing use (the two agree when every row trades the same share).
+ */
+export interface OurSide { acres: number; value: number; pricePerAcre: number | null; tradedAcres: number; tradedValue: number; tradedPricePerAcre: number | null; remainingAcres: number; remainingValue: number }
+
+const clampPct = (p: number | undefined, fallback: number) => Math.max(0, Math.min(1, Number.isFinite(p) ? (p as number) : fallback));
+/** A typed row's share traded: its own, else the setup's default. */
+export const rowPct = (r: TradeOurRow, setupPct: number) => clampPct(r.pctTraded, clampPct(setupPct, 1));
+/** The modeled acreage's share traded: its own, else the setup's default. */
+export const modeledPct = (setup: Pick<TradeSetup, "pctTraded" | "modeledPctTraded">) => clampPct(setup.modeledPctTraded, clampPct(setup.pctTraded, 1));
+/** Traded acres as a share of all acres offered (acres on the basis). */
+export const effectivePct = (s: OurSide) => (s.acres > 0 ? s.tradedAcres / s.acres : 0);
 
 /** Our modeled slots (the "Our acreage" package) as valued: acres on the basis and the engine's values. */
 export interface ModeledOurs { slotIds: number[]; netAcres: number; acres: number; nri: number | null; bidValue: number | null; targetValue: number | null; targetBid: number | null; note?: string }
@@ -151,12 +163,19 @@ export function modeledOurs(setup: TradeSetup, valuation: TradeValuation | null,
 }
 
 /** Our side from the typed rows plus, when given, modeled acreage at one valuation (`value` null: not available, so no side). */
-export function ourSide(rows: readonly TradeOurRow[], pctTraded: number, basis: TradeBasis, refNri: number, modeled?: { acres: number; value: number | null }): OurSide | null {
-  let acres = 0, value = 0;
-  for (const r of rows) { const a = basisAcres(r.netAcres, r.nri, basis, refNri); acres += a; value += a * r.pricePerAcre; }
-  if (modeled) { if (modeled.value === null) return null; acres += modeled.acres; value += modeled.value; }
-  const p = Math.max(0, Math.min(1, pctTraded));
-  return { acres, value, pricePerAcre: acres > 0 ? value / acres : null, tradedAcres: acres * p, tradedValue: value * p, remainingAcres: acres * (1 - p), remainingValue: value * (1 - p) };
+export function ourSide(rows: readonly TradeOurRow[], pctTraded: number, basis: TradeBasis, refNri: number, modeled?: { acres: number; value: number | null; pct?: number }): OurSide | null {
+  let acres = 0, value = 0, tAcres = 0, tValue = 0;
+  for (const r of rows) {
+    const a = basisAcres(r.netAcres, r.nri, basis, refNri), p = rowPct(r, pctTraded);
+    acres += a; value += a * r.pricePerAcre; tAcres += a * p; tValue += a * r.pricePerAcre * p;
+  }
+  if (modeled) {
+    if (modeled.value === null) return null;
+    const p = clampPct(modeled.pct, clampPct(pctTraded, 1));
+    acres += modeled.acres; value += modeled.value; tAcres += modeled.acres * p; tValue += modeled.value * p;
+  }
+  const pricePerAcre = acres > 0 ? value / acres : null;
+  return { acres, value, pricePerAcre, tradedAcres: tAcres, tradedValue: tValue, tradedPricePerAcre: tAcres > 0 ? tValue / tAcres : pricePerAcre, remainingAcres: acres - tAcres, remainingValue: value - tValue };
 }
 
 export interface TradeRow {
@@ -184,10 +203,10 @@ function tradeRow(id: string, name: string, acres: number, bidValue: number | nu
   const parity = theirPer && ours ? (ours.tradedValue + boot) / theirPer : null;
   return {
     id, name, acres,
-    bidValue, bidPerAcre, bidRatio: ratio(oursBid?.pricePerAcre ?? null, bidPerAcre),
-    targetValue, targetPerAcre, targetRatio: ratio(oursTarget?.pricePerAcre ?? null, targetPerAcre),
+    bidValue, bidPerAcre, bidRatio: ratio(oursBid?.tradedPricePerAcre ?? null, bidPerAcre),
+    targetValue, targetPerAcre, targetRatio: ratio(oursTarget?.tradedPricePerAcre ?? null, targetPerAcre),
     value, cashToBalance: value === null || !ours ? null : value - ours.tradedValue, gap: value === null || !ours ? null : value - ours.tradedValue - boot,
-    ourAcresToBalance: value !== null && ours?.pricePerAcre ? (value - boot) / ours.pricePerAcre : null,
+    ourAcresToBalance: value !== null && ours?.tradedPricePerAcre ? (value - boot) / ours.tradedPricePerAcre : null,
     theirAcresAtParity: parity, effectiveRatio: parity !== null && ours && ours.tradedAcres > 0 ? parity / ours.tradedAcres : null,
   };
 }
@@ -200,7 +219,7 @@ export interface TradeRows {
 }
 export function tradeRows(setup: TradeSetup, valuation: TradeValuation | null, slots: readonly SlotInput[]): TradeRows {
   const modeled = modeledOurs(setup, valuation, slots);
-  const side = (value: number | null | undefined) => ourSide(setup.ours, setup.pctTraded, setup.basis, setup.refNri, modeled ? { acres: modeled.acres, value: value ?? null } : undefined);
+  const side = (value: number | null | undefined) => ourSide(setup.ours, setup.pctTraded, setup.basis, setup.refNri, modeled ? { acres: modeled.acres, value: value ?? null, pct: setup.modeledPctTraded } : undefined);
   const oursBid = side(modeled?.bidValue), oursTarget = side(modeled?.targetValue);
   const ours = (setup.valueMode === "bid" ? oursBid : oursTarget) ?? ourSide(setup.ours, setup.pctTraded, setup.basis, setup.refNri)!;
   const boot = Number.isFinite(setup.cashBoot) ? setup.cashBoot : 0;
@@ -273,17 +292,17 @@ export function buildTradeReport(state: AppState): TradeReportTables | null {
   const money = (x: number | null | undefined) => (x === null || x === undefined ? "n/a" : fmtNumber(x, 0, "$"));
   const name = (id: string) => packageName(t.packages, id);
   return {
-    note: `Acres on the ${basisLabel(t.basis, t.refNri)} basis. Ratio = their acres per one of ours at equal value. Their acreage is valued at the bids on its slots and at the flat $/net acre that earns a ${tgt} IRR, each package run as its own deal. Balancing uses the ${t.valueMode === "bid" ? "at-bid" : `${tgt} IRR`} value; ${fmtPct(t.pctTraded, 0)} of our acreage offered is traded${bootPhrase(t.cashBoot)}.`,
-    ours: { head: ["Our acreage", "Net acres", "NRI", `$ / ${unit}`, "Value"],
-      rows: [...t.ours.map((r) => [r.name, fmtNumber(r.netAcres, 2), fmtPct(r.nri, 2), money(r.pricePerAcre), money(basisAcres(r.netAcres, r.nri, t.basis, t.refNri) * r.pricePerAcre)]),
-        ...(modeled ? [[`${OUR_PACKAGE_NAME} (modeled) at bid`, fmtNumber(modeled.netAcres, 2), fmtPct(modeled.nri, 2), money(per(modeled.bidValue, modeled.acres)), money(modeled.bidValue)],
-          [`${OUR_PACKAGE_NAME} (modeled) at ${tgt} IRR`, "", "", money(per(modeled.targetValue, modeled.acres)), money(modeled.targetValue)]] : []),
+    note: `Acres on the ${basisLabel(t.basis, t.refNri)} basis. Ratio = their acres per one of ours at equal value. Their acreage is valued at the bids on its slots and at the flat $/net acre that earns a ${tgt} IRR, each package run as its own deal. Balancing uses the ${t.valueMode === "bid" ? "at-bid" : `${tgt} IRR`} value; ${fmtPct(effectivePct(ours), 0)} of our acreage offered is traded${bootPhrase(t.cashBoot)}.`,
+    ours: { head: ["Our acreage", "Net acres", "NRI", `$ / ${unit}`, "Value", "% to trade"],
+      rows: [...t.ours.map((r) => [r.name, fmtNumber(r.netAcres, 2), fmtPct(r.nri, 2), money(r.pricePerAcre), money(basisAcres(r.netAcres, r.nri, t.basis, t.refNri) * r.pricePerAcre), fmtPct(rowPct(r, t.pctTraded), 0)]),
+        ...(modeled ? [[`${OUR_PACKAGE_NAME} (modeled) at bid`, fmtNumber(modeled.netAcres, 2), fmtPct(modeled.nri, 2), money(per(modeled.bidValue, modeled.acres)), money(modeled.bidValue), fmtPct(modeledPct(t), 0)],
+          [`${OUR_PACKAGE_NAME} (modeled) at ${tgt} IRR`, "", "", money(per(modeled.targetValue, modeled.acres)), money(modeled.targetValue), fmtPct(modeledPct(t), 0)]] : []),
         ...(modeled
-          ? [["Total offered at bid", fmtNumber(t.ours.reduce((a, r) => a + r.netAcres, 0) + modeled.netAcres, 2), "", money(oursBid?.pricePerAcre ?? null), money(oursBid?.value ?? null)],
-             [`Total offered at ${tgt} IRR`, "", "", money(oursTarget?.pricePerAcre ?? null), money(oursTarget?.value ?? null)]]
-          : [["Total offered", fmtNumber(t.ours.reduce((a, r) => a + r.netAcres, 0), 2), "", money(ours.pricePerAcre), money(ours.value)]]),
-        [`Traded (${fmtPct(t.pctTraded, 0)})`, "", "", "", money(ours.tradedValue)],
-        ...(t.cashBoot ? [[t.cashBoot > 0 ? "Cash we pay" : "Cash they pay", "", "", "", money(Math.abs(t.cashBoot))]] : [])] },
+          ? [["Total offered at bid", fmtNumber(t.ours.reduce((a, r) => a + r.netAcres, 0) + modeled.netAcres, 2), "", money(oursBid?.pricePerAcre ?? null), money(oursBid?.value ?? null), oursBid ? fmtPct(effectivePct(oursBid), 0) : "n/a"],
+             [`Total offered at ${tgt} IRR`, "", "", money(oursTarget?.pricePerAcre ?? null), money(oursTarget?.value ?? null), oursTarget ? fmtPct(effectivePct(oursTarget), 0) : "n/a"]]
+          : [["Total offered", fmtNumber(t.ours.reduce((a, r) => a + r.netAcres, 0), 2), "", money(ours.pricePerAcre), money(ours.value), fmtPct(effectivePct(ours), 0)]]),
+        ["Traded", fmtNumber(ours.tradedAcres, 2), "", money(ours.tradedPricePerAcre), money(ours.tradedValue), ""],
+        ...(t.cashBoot ? [[t.cashBoot > 0 ? "Cash we pay" : "Cash they pay", "", "", "", money(Math.abs(t.cashBoot)), ""]] : [])] },
     ratios: { head: ["Package", "Their acres", "Value at bid", `$ / ${unit}`, "Ratio at bid", `Value at ${tgt} IRR`, `$ / ${unit}`, `Ratio at ${tgt} IRR`],
       rows: all.map((r) => [r.name, fmtNumber(r.acres, 2), money(r.bidValue), money(r.bidPerAcre), fmtRatio(r.bidRatio), money(r.targetValue), money(r.targetPerAcre), fmtRatio(r.targetRatio)]) },
     balance: { head: ["Package", "Their value", "Our traded value", "Cash to balance", "Gap after cash", "Our acres to balance", "Their acres at parity", "Effective ratio"],

@@ -8,13 +8,15 @@ export type TabKey = "development" | "pricing" | "costs" | "carry" | "results" |
 export type TradeBasis = "net" | "nri";
 export type TradeValueMode = "bid" | "target";
 export interface TradePackage { id: string; name: string }
-/** One block of our acreage offered in the trade. `pricePerAcre` is $ per acre on the trade's acre basis. */
-export interface TradeOurRow { id: string; name: string; netAcres: number; nri: number; pricePerAcre: number }
+/** One block of our acreage offered in the trade. `pricePerAcre` is $ per acre on the trade's acre basis; `pctTraded` the share of it we would trade (decimal; missing: the setup's `pctTraded`). */
+export interface TradeOurRow { id: string; name: string; netAcres: number; nri: number; pricePerAcre: number; pctTraded?: number }
 export interface TradeSetup {
   packages: TradePackage[];
   ours: TradeOurRow[];
-  /** Share of our acreage offered that is traded, decimal (the workbook's "% of acreage traded"). */
+  /** Default share traded for a row without its own `pctTraded`, decimal (the workbook's "% of acreage traded"). Setups saved before per-row shares carry their single % here. */
   pctTraded: number;
+  /** Share of our modeled acreage (the Our acreage package) that is traded, decimal; missing: `pctTraded`. */
+  modeledPctTraded?: number;
   /** Cash added to balance the trade, $: positive when we pay them, negative when they pay us. */
   cashBoot: number;
   basis: TradeBasis;

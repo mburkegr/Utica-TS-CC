@@ -18,7 +18,7 @@ import { reducer } from "../ui/state/reducer";
 import { inputSignature } from "../ui/state/signature";
 import { makeArchivedDeal, tradeFromArchive } from "../ui/adapters/archive";
 import { prepareRun } from "../ui/adapters/prepareRun";
-import { ourSide, tradeRows, ratioGrid, fmtRatio, ratio2, solveBidForIrr, valuePackages, tradeSignature, buildTradeReport, basisAcres, signedMoney, OUR_PACKAGE_ID, packageName } from "../ui/adapters/acreageTrade";
+import { ourSide, tradeRows, ratioGrid, fmtRatio, ratio2, solveBidForIrr, valuePackages, tradeSignature, buildTradeReport, basisAcres, signedMoney, OUR_PACKAGE_ID, packageName, rowPct } from "../ui/adapters/acreageTrade";
 import { runDeal, runDealMetrics, fullCycleSummary, runStandaloneSlots } from "../engine/index";
 import { fmtPct, fmtMultiple, fmtNumber } from "../ui/format/format";
 import type { TradeSetup, TradeValuation, AppState } from "../ui/state/types";
@@ -46,6 +46,16 @@ async function main() {
   check("their acres at parity equal the workbook's Total Acreage Acquired (477.10495945945934)", near(wb.rows[0].theirAcresAtParity, 477.10495945945934, 1e-9), String(wb.rows[0].theirAcresAtParity));
   check("so the Storm plug is the workbook's 139.1039971594594 acres", near(wb.rows[0].theirAcresAtParity! - rubelAcres, 139.1039971594594, 1e-9));
   check("the balancing gap is what the Rubel units fall short of our traded value", near(wb.rows[0].gap, rubelAcres * 7400 - 280.2045 * 12600));
+  // ---- % to trade, row by row ----
+  const perRow = tradeRows({ ...towe, pctTraded: 1, ours: towe.ours.map((r) => ({ ...r, pctTraded: 0.75 })) }, wbVal, wbSlots);
+  check("75% on each row gives the workbook's single 75%: same traded acres, ratio and parity", near(perRow.ours.tradedAcres, 280.2045) && near(perRow.rows[0].theirAcresAtParity, 477.10495945945934, 1e-9) && fmtRatio(perRow.rows[0].bidRatio) === "1.70 : 1.00");
+  const mix = ourSide([{ id: "a", name: "a", netAcres: 100, nri: 0.8, pricePerAcre: 12000, pctTraded: 1 }, { id: "b", name: "b", netAcres: 100, nri: 0.8, pricePerAcre: 8000, pctTraded: 0.5 }], 1, "net", 0.8)!;
+  check("rows trade their own shares: 100 + 50 acres, $1.6M", near(mix.tradedAcres, 150) && near(mix.tradedValue, 1_600_000) && near(mix.remainingAcres, 50) && near(mix.remainingValue, 400_000));
+  check("the traded acreage has its own blended $/acre ($10,667), apart from all offered ($10,000)", near(mix.tradedPricePerAcre, 1_600_000 / 150) && near(mix.pricePerAcre, 10_000));
+  const mixRows = tradeRows({ ...defaultTrade(), ours: [{ id: "a", name: "a", netAcres: 100, nri: 0.8, pricePerAcre: 12000, pctTraded: 1 }, { id: "b", name: "b", netAcres: 100, nri: 0.8, pricePerAcre: 8000, pctTraded: 0.5 }] }, wbVal, wbSlots);
+  check("ratios use the traded blend: $10,667 over their $7,400", near(mixRows.rows[0].bidRatio, (1_600_000 / 150) / 7400));
+  check("a row with no % of its own takes the setup's single % (setups saved before per-row %)", near(rowPct({ id: "x", name: "x", netAcres: 1, nri: 0.8, pricePerAcre: 1 }, 0.6), 0.6) && near(rowPct({ id: "x", name: "x", netAcres: 1, nri: 0.8, pricePerAcre: 1, pctTraded: 0.2 }, 0.6), 0.2));
+
   // ---- cash boot ----
   const wbCash = rubelAcres * 7400 - 280.2045 * 12600;
   check("with no cash, cash to balance is the gap and the effective ratio is the price ratio", near(wb.rows[0].cashToBalance, wbCash) && near(wb.rows[0].gap, wbCash) && near(wb.rows[0].effectiveRatio, wb.rows[0].bidRatio!));
@@ -114,6 +124,8 @@ async function main() {
   check("and the target-IRR ratio is our target-IRR $/acre over theirs, the same hurdle on both sides", ourV.atTarget && theirsA.atTarget ? near(mr.rows[0].targetRatio, (ourV.atTarget.value / ourV.netAcres) / (theirsA.atTarget.value / theirsA.netAcres)) : mr.rows[0].targetRatio === null);
   const typedSome = { ...ui.trade, ours: [{ id: "our-1", name: "x", netAcres: 100, nri: 0.8, pricePerAcre: 12000 }] };
   const both = tradeRows(typedSome, vm, mixed.slots);
+  const halfModeled = tradeRows({ ...typedNone, ours: [{ id: "our-1", name: "x", netAcres: 100, nri: 0.8, pricePerAcre: 12000, pctTraded: 1 }], modeledPctTraded: 0.5 }, vm, mixed.slots);
+  check("modeled acreage has its own % to trade", near(halfModeled.oursBid!.tradedAcres, 100 + ourV.netAcres * 0.5) && near(halfModeled.oursBid!.tradedValue, 1_200_000 + ourV.atBid!.value * 0.5));
   check("typed and modeled acreage add together on our side", near(both.oursBid!.acres, 100 + ourV.netAcres) && near(both.oursBid!.value, 1_200_000 + ourV.atBid!.value));
   check("typed acreage keeps its $/acre under the target-IRR valuation", !ourV.atTarget || near(both.oursTarget!.value, 1_200_000 + ourV.atTarget.value));
   const noTarget: TradeValuation = { ...vm, packages: vm.packages.map((p) => (p.id === OUR_PACKAGE_ID ? { ...p, atTarget: null, targetNote: "Below the target IRR even at $1/acre." } : p)) };
@@ -158,6 +170,13 @@ async function main() {
   fireEvent.focus(acresBox); fireEvent.change(acresBox, { target: { value: "200" } }); fireEvent.blur(acresBox);
   await waitFor(() => { if (!/2,400,000/.test(screen.getByTestId("trade-ours-value").textContent ?? "")) throw new Error("value not updated"); });
   check("our acreage value is acres x $/acre as you type (200 x $12,000)", /\$2,400,000/.test(screen.getByTestId("trade-ours-value").textContent ?? ""), screen.getByTestId("trade-ours-value").textContent ?? "");
+  const pctBox = document.querySelector("[data-our-pct='our-1'] input") as HTMLInputElement;
+  check("each typed row has a % to trade, 100% by default", !!pctBox && pctBox.value === "100", pctBox?.value);
+  fireEvent.focus(pctBox); fireEvent.change(pctBox, { target: { value: "50" } }); fireEvent.blur(pctBox);
+  await waitFor(() => { if (!/\$1,200,000/.test(screen.getByTestId("trade-ours-traded").textContent ?? "")) throw new Error("pct not applied"); });
+  check("trading 50% of the row trades half its value ($1,200,000) and the total shows 50%", screen.getByTestId("trade-ours-pct").textContent === "50%", screen.getByTestId("trade-ours-pct").textContent ?? "");
+  fireEvent.focus(pctBox); fireEvent.change(pctBox, { target: { value: "100" } }); fireEvent.blur(pctBox);
+  await waitFor(() => { if (!/\$2,400,000/.test(screen.getByTestId("trade-ours-traded").textContent ?? "")) throw new Error("pct not restored"); });
   fireEvent.click(screen.getByTestId("trade-value"));
   await waitFor(() => screen.getByTestId("trade-ratios"), { timeout: 20000 });
   const ratioCell = document.querySelector("[data-trade-row='pkg-1'] [data-ratio='bid']")?.textContent ?? "";
