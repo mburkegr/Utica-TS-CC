@@ -2,9 +2,9 @@ import React from "react";
 import { useApp } from "../state/context";
 import { Section, Row, NumberField, Banner, ConfirmButton } from "../components/fields";
 import { ExportButtons } from "../components/ExportButtons";
-import type { TradeSetup, TradeBasis, TradeValueMode, TradeOurRow, TradeValuation } from "../state/types";
+import type { TradeSetup, TradeBasis, TradeValueMode, TradeOurRow, TradeValuation, AppState } from "../state/types";
 import type { FullCycleSummary } from "../../engine/index";
-import { valuePackages, tradeSignature, tradeRows, ratioGrid, fullTradeGrid, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, OUR_PACKAGE_ID, OUR_PACKAGE_NAME, packageName, rowPct, modeledPct, effectivePct } from "../adapters/acreageTrade";
+import { valuePackages, tradeSignature, tradeRows, ratioGrid, fullTradeGrid, tradeSummary, type SummaryLine, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, OUR_PACKAGE_ID, OUR_PACKAGE_NAME, packageName, rowPct, modeledPct, effectivePct } from "../adapters/acreageTrade";
 import { slotLabel } from "../format/slotName";
 import { fmtNumber, fmtPct, fmtMultiple, fmtThousands } from "../format/format";
 import { tradeCsv, safeFileStem } from "../format/csv";
@@ -178,8 +178,9 @@ export function AcreageTrade() {
       ) : (
         <>
           {stale && <Banner kind="warn">Slots, packages or the target IRR changed since the packages were valued. These figures are from the previous valuation; press Value packages to refresh them.</Banner>}
+          <TradeSummaryView setup={t} tr={tr} valuation={valuation} slots={state.inputs.slots} per={per} />
           <Section title="Trade ratios" note={`Their ${basisLabel(t.basis, t.refNri)} per one of ours at equal value: our $/acre over theirs. "At bid" values their acreage at the bids on its slots (the acquisition cost); "at ${fmtPct(valuation.targetIrr, 0)} IRR" at the flat $/net acre bid that earns that IRR.`}
-            right={<ExportButtons filename={`${stem}_Acreage_Trade.csv`} csv={() => tradeCsv(t, tr, valuation)} />}>
+            right={<ExportButtons filename={`${stem}_Acreage_Trade.csv`} csv={() => tradeCsv(t, tr, valuation, state.inputs.slots)} />}>
             <div className="table-wrap"><table className="mini" data-testid="trade-ratios">
               <thead><tr><th>Package</th><th className="num">Their acres</th><th className="num">Value at bid</th><th className="num">$ / {per}</th><th className="num">Ratio at bid</th>
                 <th className="num split">Value at {fmtPct(valuation.targetIrr, 0)} IRR</th><th className="num">$ / {per}</th><th className="num">Ratio at {fmtPct(valuation.targetIrr, 0)} IRR</th></tr></thead>
@@ -303,6 +304,43 @@ function RatioTable({ setup, set, theirPer, ourPer, per }: { setup: TradeSetup; 
           ))}
         </tbody>
       </table></div>
+    </Section>
+  );
+}
+
+/** The workbook's two-sided trade summary: what we trade (and keep), and what that buys of theirs. */
+function TradeSummaryView({ setup, tr, valuation, slots, per }: { setup: TradeSetup; tr: ReturnType<typeof tradeRows>; valuation: TradeValuation; slots: AppState["inputs"]["slots"]; per: string }) {
+  const sm = tradeSummary(setup, tr, valuation, slots);
+  const head = (first: string) => <tr><th>{first}</th><th className="num">Net acres</th><th className="num">NRI acres</th><th className="num">$ / {per}</th><th className="num">Total value</th></tr>;
+  const cells = (l: SummaryLine) => <><td className="num">{fmtNumber(l.net, 1)}</td><td className="num">{fmtNumber(l.nri, 1)}</td><td className="num">{l.perAcre === null ? "n/a" : fmtNumber(l.perAcre, 0, "$")}</td><td className="num">{l.value === null ? "n/a" : fmtNumber(l.value, 0, "$")}</td></>;
+  const theirs = sm.receiving.rows.map((r) => r.name).join(" + ") || "Their packages";
+  const ratio = sm.ratio === null ? "n/a" : ratio2(sm.ratio);
+  const mode = setup.valueMode === "bid" ? "at bid" : `at ${fmtPct(valuation.targetIrr, 0)} IRR`;
+  return (
+    <Section title="Trade summary" note={`Values ${mode}, the balancing valuation. NRI acres are net acres x NRI; $/acre is per ${per} on the selected basis. Our traded value${setup.cashBoot ? " with the cash" : ""} buys their packages in the order listed, each at its own $/acre, filling one before the next.`}>
+      <div className="trade-summary" data-testid="trade-summary">
+        <div className="table-wrap"><table className="mini trade-sum" data-testid="trade-sum-trading">
+          <thead><tr><th colSpan={5} className="trade-grid-title">Trading: our acreage</th></tr>{head("Asset")}</thead>
+          <tbody>
+            {sm.trading.rows.map((r, i) => <tr key={i}><td>{r.name}</td>{cells(r)}</tr>)}
+            <tr className="trade-sum-sub"><td>{sm.trading.available.name}</td>{cells(sm.trading.available)}</tr>
+            <tr><td>% of our acreage traded</td><td colSpan={3} /><td className="num" data-testid="trade-sum-pct">{fmtPct(sm.trading.pct, 0)}</td></tr>
+            <tr className="trade-sum-total" data-sum="traded"><td>{sm.trading.traded.name}</td>{cells(sm.trading.traded)}</tr>
+            <tr className="trade-sum-ratio"><td>Trade ratio</td><td className="num" colSpan={2} data-testid="trade-sum-ratio">{ratio} : 1.00</td><td colSpan={2} className="num">{ratio} of their {per}s for 1.0 of ours</td></tr>
+            <tr className="trade-sum-gap"><td colSpan={5} /></tr>
+            <tr data-sum="remaining"><td>Remaining acreage</td>{cells(sm.trading.remaining)}</tr>
+          </tbody>
+        </table></div>
+        <div className="table-wrap"><table className="mini trade-sum" data-testid="trade-sum-receiving">
+          <thead><tr><th colSpan={5} className="trade-grid-title">Receiving: {theirs}</th></tr>{head("Asset")}</thead>
+          <tbody>
+            {sm.receiving.rows.map((r, i) => <tr key={i} data-sum-pkg={i}><td>{r.name}</td>{cells(r)}</tr>)}
+            <tr className="trade-sum-total" data-sum="acquired"><td>{sm.receiving.acquired.name}</td>{cells(sm.receiving.acquired)}</tr>
+            {sm.receiving.cash !== 0 && <tr><td>{sm.receiving.cash > 0 ? "Includes cash we pay" : "Less cash they pay"}</td><td colSpan={3} /><td className="num">{fmtNumber(Math.abs(sm.receiving.cash), 0, "$")}</td></tr>}
+            {sm.receiving.unspent > 0.5 && <tr data-sum="unspent"><td>Not covered by their packages</td><td colSpan={3} /><td className="num">{fmtNumber(sm.receiving.unspent, 0, "$")}</td></tr>}
+          </tbody>
+        </table></div>
+      </div>
     </Section>
   );
 }
