@@ -149,6 +149,7 @@ async function main() {
   const withVal: AppState = { ...st0, inputs: assigned, ui: { ...ui, trade: { ...ui.trade, ours: [{ id: "our-1", name: "Ours", netAcres: 100, nri: 0.8, pricePerAcre: 12000 }] } }, results: { ...st0.results, trade: v } };
   const rep = buildTradeReport(withVal);
   check("the export carries the trade tables when the valuation is current", rep !== null && rep.ratios.rows.length === 3 && rep.ratios.rows[2][0] === "All packages", String(rep?.ratios.rows.length));
+  check("the export's package returns have no PV-10 either", rep !== null && !rep.returns.head.some((h) => /PV/.test(h)) && rep.returns.rows.every((r) => r.length === rep.returns.head.length));
   const moved = { ...withVal, inputs: { ...assigned, slots: assigned.slots.map((x, i) => (i === 0 ? { ...x, netAcres: x.netAcres + 5 } : x)) } };
   check("and leaves them out once the inputs change (the check above can fail)", buildTradeReport(moved) === null);
 
@@ -187,6 +188,7 @@ async function main() {
   const runSlots = runStandaloneSlots(prepareRun(inputs, st0.ui).slots, prepareRun(inputs, st0.ui).deal, data);
   check("the slot table shows each slot's individual full-cycle IRR and MOIC from the run", irrCell(1) === fmtPct(runSlots[1]!.irr, 1) && document.querySelector("[data-slot-moic='2']")?.textContent === fmtMultiple(runSlots[2]!.moic), `${irrCell(1)} vs ${fmtPct(runSlots[1]!.irr, 1)}`);
   check("the table has a row per package and an All packages total", !!document.querySelector("[data-trade-row='pkg-2']") && !!document.querySelector("[data-trade-row='all']"));
+  check("package returns show IRR and MOIC, with no PV-10 columns", ![...document.querySelectorAll("[data-testid='trade-returns'] th")].some((h) => /PV/.test(h.textContent ?? "")) && [...document.querySelectorAll("[data-testid='trade-returns'] th")].filter((h) => h.textContent === "MOIC").length === 2);
   check("package returns show the solved bid for the target IRR", /^\$[\d,]+$/.test(document.querySelector("[data-solved-bid='pkg-1']")?.textContent ?? ""), document.querySelector("[data-solved-bid='pkg-1']")?.textContent ?? "");
   check("the ratio vs. price table is titled with what a cell means", screen.getByTestId("trade-grid-title").textContent === "Their net acres for 1 of our net acres", screen.getByTestId("trade-grid-title").textContent ?? "");
   check("the ratio vs. price table is drawn, with the current cell marked", document.querySelectorAll("[data-testid='trade-grid'] tbody tr").length === 7 && document.querySelectorAll(".trade-current").length === 1);

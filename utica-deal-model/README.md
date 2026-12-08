@@ -110,7 +110,7 @@ Towe trade workbook (`Towe_trade_02.18.26.xlsx`, Trade Table).
 - **Valuation** (*Value packages*). Each package runs through the engine as
   its own deal, as the standalone slot runs do. *At bid*: the value is the
   run's acquisition cost at the slots' bids (or the deal's bid override), with
-  that run's IRR, MOIC and PV-10. *At target IRR*: the flat $/net acre bid at
+  that run's IRR and MOIC. *At target IRR*: the flat $/net acre bid at
   which the package earns the target IRR, found by bisecting the bid override
   to $1/acre. No economics are computed outside the engine; the rest is
   arithmetic on those values (`ui/adapters/acreageTrade.ts`).
