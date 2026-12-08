@@ -245,10 +245,11 @@ export function tradeCsv(setup: TradeSetup, ours: OurSide, rowsIn: TradeRow[], t
     ...setup.ours.map((r) => { const a = setup.basis === "net" ? r.netAcres : (r.netAcres * r.nri) / setup.refNri; return [r.name, r.netAcres, r.nri, a, r.pricePerAcre, a * r.pricePerAcre]; }),
     ["Total offered", "", "", ours.acres, ours.pricePerAcre, ours.value],
     ["Traded", setup.pctTraded, "", ours.tradedAcres, "", ours.tradedValue],
+    ["Cash boot (+ we pay, - they pay)", "", "", "", "", setup.cashBoot ?? 0],
     [],
     ["Package", "Their acres", "Value at bid", "$ per acre at bid", "Ratio at bid", `Value at ${target}`, `$ per acre at ${target}`, `Ratio at ${target}`,
-      `Balancing on (${setup.valueMode === "bid" ? "bid" : target})`, "Gap (theirs less ours)", "Our acres to balance", "Their acres at parity"],
-    ...[...rowsIn, ...(total ? [total] : [])].map((r) => [r.name, r.acres, r.bidValue, r.bidPerAcre, r.bidRatio, r.targetValue, r.targetPerAcre, r.targetRatio, r.value, r.gap, r.ourAcresToBalance, r.theirAcresAtParity]),
+      `Balancing on (${setup.valueMode === "bid" ? "bid" : target})`, "Cash to balance", "Gap after cash", "Our acres to balance", "Their acres at parity", "Effective ratio"],
+    ...[...rowsIn, ...(total ? [total] : [])].map((r) => [r.name, r.acres, r.bidValue, r.bidPerAcre, r.bidRatio, r.targetValue, r.targetPerAcre, r.targetRatio, r.value, r.cashToBalance, r.gap, r.ourAcresToBalance, r.theirAcresAtParity, r.effectiveRatio]),
   ];
   return rows(out);
 }

@@ -3,7 +3,7 @@ import { useApp } from "../state/context";
 import { Section, Row, NumberField, Banner, ConfirmButton } from "../components/fields";
 import { ExportButtons } from "../components/ExportButtons";
 import type { TradeSetup, TradeBasis, TradeValueMode, TradeOurRow, TradeValuation } from "../state/types";
-import { valuePackages, tradeSignature, tradeRows, ratioGrid, basisLabel, basisAcres, fmtRatio, ratio2, nextId, nextPackageName, TRADE_PV_RATE } from "../adapters/acreageTrade";
+import { valuePackages, tradeSignature, tradeRows, ratioGrid, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, TRADE_PV_RATE } from "../adapters/acreageTrade";
 import { slotLabel } from "../format/slotName";
 import { fmtNumber, fmtPct, fmtMultiple, fmtThousands } from "../format/format";
 import { tradeCsv, safeFileStem } from "../format/csv";
@@ -153,11 +153,11 @@ export function AcreageTrade() {
             </table></div>
             {valuation.packages.filter((p) => p.targetNote || p.error).map((p) => <p key={p.id} className="note">{t.packages.find((x) => x.id === p.id)?.name}: {p.error ?? p.targetNote}</p>)}
             {rows[0] && ours.pricePerAcre !== null && <p className="trade-headline" data-testid="trade-headline">
-              {fmtNumber((total ?? rows[0]).theirAcresAtParity, 2)} of their {basisLabel(t.basis, t.refNri).split(" (")[0]} for our {fmtNumber(ours.tradedAcres, 2)} traded: <b>{fmtRatio(t.valueMode === "bid" ? (total ?? rows[0]).bidRatio : (total ?? rows[0]).targetRatio)}</b> (valuing theirs {t.valueMode === "bid" ? "at bid" : `at ${fmtPct(valuation.targetIrr, 0)} IRR`}).
+              {fmtNumber((total ?? rows[0]).theirAcresAtParity, 2)} of their {basisLabel(t.basis, t.refNri).split(" (")[0]} for our {fmtNumber(ours.tradedAcres, 2)} traded{bootPhrase(t.cashBoot ?? 0)}: <b>{fmtRatio(t.valueMode === "bid" ? (total ?? rows[0]).bidRatio : (total ?? rows[0]).targetRatio)}</b> (valuing theirs {t.valueMode === "bid" ? "at bid" : `at ${fmtPct(valuation.targetIrr, 0)} IRR`}){t.cashBoot ? <>; effective <b data-testid="trade-effective">{fmtRatio((total ?? rows[0]).effectiveRatio)}</b> counting the cash</> : null}.
             </p>}
           </Section>
 
-          <Section title="Balancing" note="Their package value against what we trade. A positive gap means their package is worth more than our traded acreage, so we would add acreage or cash to even it.">
+          <Section title="Balancing" note="Their package value against what we trade, with any cash boot on our side. Cash to balance is the boot that would even the trade on its own: positive means we would pay them, negative that they would pay us.">
             <Row>
               <div className="ethane-switch">
                 <span className="switch-label">Value their acreage</span>
@@ -167,20 +167,21 @@ export function AcreageTrade() {
                   ))}
                 </div>
               </div>
+              <CashBoot setup={t} set={set} balance={(total ?? rows[0])?.cashToBalance ?? null} />
             </Row>
             <div className="table-wrap"><table className="mini" data-testid="trade-balance">
-              <thead><tr><th>Package</th><th className="num">Their value</th><th className="num">Our traded value</th><th className="num">Gap (theirs less ours)</th><th className="num">Our acres to balance</th><th className="num">Their acres at parity</th></tr></thead>
+              <thead><tr><th>Package</th><th className="num">Their value</th><th className="num">Our traded value</th><th className="num">Cash to balance</th><th className="num">Gap after cash</th><th className="num">Our acres to balance</th><th className="num">Their acres at parity</th><th className="num">Effective ratio</th></tr></thead>
               <tbody>
                 {[...rows, ...(total ? [total] : [])].map((r) => (
                   <tr key={r.id} data-balance-row={r.id} className={r.id === "all" ? "total" : undefined}>
                     <td>{r.name}</td><td className="num">{fmtNumber(r.value, 0, "$")}</td><td className="num">{fmtNumber(ours.tradedValue, 0, "$")}</td>
-                    <td className="num" data-gap={r.id}>{r.gap === null ? "n/a" : fmtSigned(r.gap)}</td>
-                    <td className="num">{fmtNumber(r.ourAcresToBalance, 2)}</td><td className="num" data-parity={r.id}>{fmtNumber(r.theirAcresAtParity, 2)}</td>
+                    <td className="num" data-cash={r.id}>{signedMoney(r.cashToBalance)}</td><td className="num" data-gap={r.id}>{signedMoney(r.gap)}</td>
+                    <td className="num">{fmtNumber(r.ourAcresToBalance, 2)}</td><td className="num" data-parity={r.id}>{fmtNumber(r.theirAcresAtParity, 2)}</td><td className="num" data-effective={r.id}>{fmtRatio(r.effectiveRatio)}</td>
                   </tr>
                 ))}
               </tbody>
             </table></div>
-            <p className="note">Our acres to balance: how many of our {basisLabel(t.basis, t.refNri).split(" (")[0]} at our blended $/acre equal their package. Their acres at parity: how many of theirs our traded acreage buys at their $/acre (the workbook's "Total Acreage Acquired").</p>
+            <p className="note">Our acres to balance: how many of our {basisLabel(t.basis, t.refNri).split(" (")[0]} at our blended $/acre, with the cash, equal their package. Their acres at parity: how many of theirs our traded acreage plus the cash buys at their $/acre (the workbook's "Total Acreage Acquired"). Effective ratio: their acres at parity per our acre traded; it equals the price ratio when there is no cash.</p>
           </Section>
 
           <PackageReturns valuation={valuation} />
@@ -243,4 +244,28 @@ function RatioTable({ setup, set, theirPer, ourPer, per }: { setup: TradeSetup; 
 }
 
 const round = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
-const fmtSigned = (x: number) => (x < 0 ? `-${fmtNumber(-x, 0, "$")}` : fmtNumber(x, 0, "$"));
+/** Cash boot: who pays, how much, and a button that sets it to the amount that evens the headline row. */
+function CashBoot({ setup, set, balance }: { setup: TradeSetup; set: (p: Partial<TradeSetup>) => void; balance: number | null }) {
+  const boot = setup.cashBoot ?? 0, theyPay = boot < 0;
+  const [dir, setDir] = React.useState<"we" | "they">(theyPay ? "they" : "we");
+  React.useEffect(() => { if (boot !== 0) setDir(boot < 0 ? "they" : "we"); }, [boot]);
+  const sign = dir === "they" ? -1 : 1;
+  return (
+    <>
+      <div className="ethane-switch">
+        <span className="switch-label">Cash boot</span>
+        <div className="segmented" role="group" aria-label="Who pays the cash boot">
+          {(["we", "they"] as const).map((d) => (
+            <button key={d} type="button" className={`seg${dir === d ? " active" : ""}`} aria-pressed={dir === d} data-testid={`trade-boot-${d}`}
+              onClick={() => { setDir(d); if (boot !== 0) set({ cashBoot: (d === "they" ? -1 : 1) * Math.abs(boot) }); }}>{d === "we" ? "We pay" : "They pay"}</button>
+          ))}
+        </div>
+      </div>
+      <span data-testid="trade-boot"><NumberField label="Amount" value={Math.abs(boot)} onChange={(v) => set({ cashBoot: sign * Math.abs(v) })} min={0} step={10000} prefix="$" width={160} /></span>
+      <button type="button" className="btn secondary" data-testid="trade-boot-balance" disabled={balance === null || !Number.isFinite(balance)}
+        title="Set the cash to the amount that evens the trade with our traded acreage as entered"
+        onClick={() => balance !== null && set({ cashBoot: Math.round(balance) })}>Balance with cash</button>
+      {boot !== 0 && <button type="button" className="link" data-testid="trade-boot-clear" onClick={() => set({ cashBoot: 0 })}>Clear</button>}
+    </>
+  );
+}

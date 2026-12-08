@@ -15,6 +15,8 @@ export interface TradeSetup {
   ours: TradeOurRow[];
   /** Share of our acreage offered that is traded, decimal (the workbook's "% of acreage traded"). */
   pctTraded: number;
+  /** Cash added to balance the trade, $: positive when we pay them, negative when they pay us. */
+  cashBoot: number;
   basis: TradeBasis;
   /** NRI the NRI basis normalizes to, decimal: NRI acres = net acres x NRI / this. */
   refNri: number;
