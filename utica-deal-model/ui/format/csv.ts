@@ -6,7 +6,7 @@ import { axisLabel } from "../charts/Heatmap";
 import type { UnitAnalysisRow } from "../../gis/index";
 import { unitIdOnly, type SlotNames } from "./slotName";
 import type { TradeSetup, TradeValuation } from "../state/types";
-import type { OurSide, TradeRow } from "../adapters/acreageTrade";
+import type { TradeRows } from "../adapters/acreageTrade";
 
 const cell = (v: unknown): string => {
   if (v === null || v === undefined) return "";
@@ -235,7 +235,8 @@ export function dealLogCsv(x: DealLogInput): string {
  * Acreage trade: our acreage, then one row per package (and the total) with
  * both valuations, the ratios and the balancing figures on the trade's basis.
  */
-export function tradeCsv(setup: TradeSetup, ours: OurSide, rowsIn: TradeRow[], total: TradeRow | null, valuation: TradeValuation): string {
+export function tradeCsv(setup: TradeSetup, tr: TradeRows, valuation: TradeValuation): string {
+  const { ours, oursBid, oursTarget, modeled, rows: rowsIn, total } = tr;
   const basis = setup.basis === "net" ? "net acres" : `NRI acres normalized to ${setup.refNri * 100}% NRI`;
   const target = `${Math.round(valuation.targetIrr * 1000) / 10}% IRR`;
   const out: unknown[][] = [
@@ -243,7 +244,11 @@ export function tradeCsv(setup: TradeSetup, ours: OurSide, rowsIn: TradeRow[], t
     [],
     ["Our acreage", "Net acres", "NRI", "Acres on basis", "$ per acre", "Value"],
     ...setup.ours.map((r) => { const a = setup.basis === "net" ? r.netAcres : (r.netAcres * r.nri) / setup.refNri; return [r.name, r.netAcres, r.nri, a, r.pricePerAcre, a * r.pricePerAcre]; }),
-    ["Total offered", "", "", ours.acres, ours.pricePerAcre, ours.value],
+    ...(modeled ? [["Our acreage (modeled) at bid", modeled.netAcres, modeled.nri, modeled.acres, modeled.acres > 0 && modeled.bidValue !== null ? modeled.bidValue / modeled.acres : "", modeled.bidValue ?? ""],
+      [`Our acreage (modeled) at ${target}`, "", "", modeled.acres, modeled.acres > 0 && modeled.targetValue !== null ? modeled.targetValue / modeled.acres : "", modeled.targetValue ?? ""],
+      ["Total offered at bid", "", "", oursBid?.acres ?? "", oursBid?.pricePerAcre ?? "", oursBid?.value ?? ""],
+      [`Total offered at ${target}`, "", "", oursTarget?.acres ?? "", oursTarget?.pricePerAcre ?? "", oursTarget?.value ?? ""]]
+      : [["Total offered", "", "", ours.acres, ours.pricePerAcre, ours.value]]),
     ["Traded", setup.pctTraded, "", ours.tradedAcres, "", ours.tradedValue],
     ["Cash boot (+ we pay, - they pay)", "", "", "", "", setup.cashBoot ?? 0],
     [],

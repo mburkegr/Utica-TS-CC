@@ -4,7 +4,7 @@ import { Section, Row, NumberField, Banner, ConfirmButton } from "../components/
 import { ExportButtons } from "../components/ExportButtons";
 import type { TradeSetup, TradeBasis, TradeValueMode, TradeOurRow, TradeValuation } from "../state/types";
 import type { FullCycleSummary } from "../../engine/index";
-import { valuePackages, tradeSignature, tradeRows, ratioGrid, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, TRADE_PV_RATE } from "../adapters/acreageTrade";
+import { valuePackages, tradeSignature, tradeRows, ratioGrid, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, TRADE_PV_RATE, OUR_PACKAGE_ID, OUR_PACKAGE_NAME, packageName } from "../adapters/acreageTrade";
 import { slotLabel } from "../format/slotName";
 import { fmtNumber, fmtPct, fmtMultiple, fmtThousands } from "../format/format";
 import { tradeCsv, safeFileStem } from "../format/csv";
@@ -26,9 +26,13 @@ export function AcreageTrade() {
   const stale = valuation !== null && valuation.signature !== sig;
   const [error, setError] = React.useState<string | null>(null);
   const per = basisLabel(t.basis, t.refNri).split(" (")[0].replace("acres", "acre");
-  const { ours, rows, total } = tradeRows(t, valuation, state.inputs.slots);
+  const tr = tradeRows(t, valuation, state.inputs.slots);
+  const { ours, oursBid, oursTarget, modeled, rows, total } = tr;
   const stem = safeFileStem(state.ui.opportunityName);
-  const assigned = state.inputs.slots.filter((s) => s.tradePackageId && t.packages.some((p) => p.id === s.tradePackageId));
+  const inTrade = (id: string | undefined) => !!id && (id === OUR_PACKAGE_ID || t.packages.some((p) => p.id === id));
+  const assigned = state.inputs.slots.filter((s) => inTrade(s.tradePackageId));
+  const ourSlots = assigned.filter((s) => s.tradePackageId === OUR_PACKAGE_ID && state.ui.includeSlot[s.slotId] !== false);
+  const tgtLabel = `${fmtPct(valuation?.targetIrr ?? t.targetIrr, 0)} IRR`;
   const effectiveBid = (bid: number) => (state.inputs.deal.useBidOverride ? state.inputs.deal.bidOverride : bid);
   // Slot returns come from the model run (one standalone run per slot). Editing a bid here changes the inputs,
   // so the returns shown are the last run's until the model runs again.
@@ -82,7 +86,7 @@ export function AcreageTrade() {
       </div>
       {error && <Banner kind="error">{error}</Banner>}
 
-      <Section title="Trade packages" note="Put each slot you are analyzing into a package; a package is valued as its own deal, like the standalone slot runs. Slots left out of every package, and slots not included in the model, are not part of the trade."
+      <Section title="Trade packages" note={`Put each slot you are analyzing into a package; a package is valued as its own deal, like the standalone slot runs. Choose "${OUR_PACKAGE_NAME}" for slots that are ours: they are valued the same way and counted on our side. Slots left out of every package, and slots not included in the model, are not part of the trade.`}
         right={<button className="btn secondary" data-testid="trade-add-package" onClick={() => set({ packages: [...t.packages, { id: nextId("pkg", t.packages), name: nextPackageName(t.packages) }] })}>Add package</button>}>
         <Row>
           {t.packages.map((p) => (
@@ -92,6 +96,7 @@ export function AcreageTrade() {
               {t.packages.length > 1 && <ConfirmButton label="Remove" confirmLabel="Remove package" className="link" onConfirm={() => dispatch({ type: "REMOVE_TRADE_PACKAGE", id: p.id })} testId={`trade-remove-${p.id}`} />}
             </span>
           ))}
+          {assigned.some((s) => s.tradePackageId === OUR_PACKAGE_ID) && <span className="trade-pkg trade-pkg-ours" data-package={OUR_PACKAGE_ID}><b>{OUR_PACKAGE_NAME}</b><span className="muted">{assigned.filter((s) => s.tradePackageId === OUR_PACKAGE_ID).length} slots, valued under Our acreage offered</span></span>}
         </Row>
         <div className="table-wrap"><table className="mini trade-slots" data-testid="trade-slots">
           <thead><tr><th>Slot</th><th>Unit</th><th>Type curve</th><th className="num">Net acres</th><th className="num">NRI</th>{t.basis === "nri" && <th className="num">NRI acres</th>}<th className="num">Bid ($/net acre)</th><th className="num split">Full-cycle IRR</th><th className="num">MOIC</th><th className="num">Net cash flow</th><th className="num">Payback</th><th>Package</th></tr></thead>
@@ -107,10 +112,11 @@ export function AcreageTrade() {
                     ? <span title="The deal's bid override applies to every slot; turn it off on Development to bid by slot">{fmtNumber(effectiveBid(s.bidPerAcre), 0, "$")}</span>
                     : <NumberField value={s.bidPerAcre} onChange={(v) => dispatch({ type: "SET_SLOT", slotId: s.slotId, patch: { bidPerAcre: v } })} min={1} step={250} decimals={0} prefix="$" width={120} />}</td>
                   <SlotReturns f={excluded ? undefined : fullCycle?.[s.slotId]} current={modelCurrent} slotId={s.slotId} />
-                  <td><select aria-label={`Package for slot ${s.slotId}`} data-trade-slot={s.slotId} value={t.packages.some((p) => p.id === s.tradePackageId) ? s.tradePackageId : ""}
+                  <td><select aria-label={`Package for slot ${s.slotId}`} data-trade-slot={s.slotId} value={inTrade(s.tradePackageId) ? s.tradePackageId : ""}
                     onChange={(e) => dispatch({ type: "SET_SLOT", slotId: s.slotId, patch: { tradePackageId: e.target.value || undefined } })}>
                     <option value="">Not in the trade</option>
                     {t.packages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    <option value={OUR_PACKAGE_ID}>{OUR_PACKAGE_NAME}</option>
                   </select></td>
                 </tr>
               );
@@ -125,7 +131,7 @@ export function AcreageTrade() {
         </p>
       </Section>
 
-      <Section title="Our acreage offered" note={`What we would trade and what it is worth, in $ per ${per}. The % traded applies to the total, as in the Towe trade workbook.`}
+      <Section title="Our acreage offered" note={`What we would trade and what it is worth, in $ per ${per}. Type acreage in below with a $/acre, or put our own slots in the "${OUR_PACKAGE_NAME}" package on the table above to value them with the model at bid and at the target IRR; both count. Typed acreage keeps its $/acre under either valuation. The % traded applies to the total, as in the Towe trade workbook.`}
         right={<button className="btn secondary" data-testid="trade-add-ours" onClick={() => set({ ours: [...t.ours, { id: nextId("our", t.ours), name: `Our acreage ${t.ours.length + 1}`, netAcres: 0, nri: t.refNri, pricePerAcre: t.ours[t.ours.length - 1]?.pricePerAcre ?? 12000 }] })}>Add acreage</button>}>
         <div className="table-wrap"><table className="mini trade-ours" data-testid="trade-ours">
           <thead><tr><th>Asset</th><th className="num">Net acres</th><th className="num">NRI</th>{t.basis === "nri" && <th className="num">NRI acres</th>}<th className="num">$ / {per}</th><th className="num">Value</th><th></th></tr></thead>
@@ -144,13 +150,25 @@ export function AcreageTrade() {
                 </tr>
               );
             })}
-            <tr className="total"><td>Total offered</td><td className="num">{fmtNumber(t.ours.reduce((a, r) => a + r.netAcres, 0), 2)}</td><td></td>{t.basis === "nri" && <td className="num">{fmtNumber(ours.acres, 2)}</td>}
-              <td className="num">{fmtNumber(ours.pricePerAcre, 0, "$")}</td><td className="num" data-testid="trade-ours-value">{fmtNumber(ours.value, 0, "$")}</td><td></td></tr>
+            {ourSlots.length > 0 && (modeled && !stale ? <>
+              <tr className="trade-modeled" data-our="modeled-bid"><td>{OUR_PACKAGE_NAME} (modeled, {modeled.slotIds.length} slot{modeled.slotIds.length === 1 ? "" : "s"}) at bid</td>
+                <td className="num">{fmtNumber(modeled.netAcres, 2)}</td><td className="num">{fmtPct(modeled.nri, 2)}</td>{t.basis === "nri" && <td className="num">{fmtNumber(modeled.acres, 2)}</td>}
+                <td className="num" data-modeled-per="bid">{fmtNumber(modeled.bidValue === null || modeled.acres <= 0 ? null : modeled.bidValue / modeled.acres, 0, "$")}</td><td className="num">{fmtNumber(modeled.bidValue, 0, "$")}</td><td></td></tr>
+              <tr className="trade-modeled" data-our="modeled-target"><td>{OUR_PACKAGE_NAME} (modeled) at {tgtLabel}</td><td></td><td></td>{t.basis === "nri" && <td></td>}
+                <td className="num" data-modeled-per="target" title={modeled.note}>{modeled.targetValue === null ? "not reached" : fmtNumber(modeled.acres > 0 ? modeled.targetValue / modeled.acres : null, 0, "$")}</td><td className="num">{fmtNumber(modeled.targetValue, 0, "$")}</td><td></td></tr>
+            </> : <tr className="trade-modeled" data-our="modeled-pending"><td colSpan={t.basis === "nri" ? 7 : 6} className="muted">{OUR_PACKAGE_NAME} (modeled): {ourSlots.length} slot{ourSlots.length === 1 ? "" : "s"}. Press Value packages to value {ourSlots.length === 1 ? "it" : "them"} at bid and at the {tgtLabel}.</td></tr>)}
+            {modeled && !stale ? <>
+              <tr className="total"><td>Total offered at bid</td><td className="num">{fmtNumber(t.ours.reduce((a, r) => a + r.netAcres, 0) + modeled.netAcres, 2)}</td><td></td>{t.basis === "nri" && <td className="num">{fmtNumber(oursBid?.acres ?? null, 2)}</td>}
+                <td className="num">{fmtNumber(oursBid?.pricePerAcre ?? null, 0, "$")}</td><td className="num" data-testid="trade-ours-value">{fmtNumber(oursBid?.value ?? null, 0, "$")}</td><td></td></tr>
+              <tr className="total"><td>Total offered at {tgtLabel}</td><td></td><td></td>{t.basis === "nri" && <td></td>}
+                <td className="num">{fmtNumber(oursTarget?.pricePerAcre ?? null, 0, "$")}</td><td className="num" data-testid="trade-ours-value-target">{oursTarget ? fmtNumber(oursTarget.value, 0, "$") : "n/a"}</td><td></td></tr>
+            </> : <tr className="total"><td>Total offered{ourSlots.length > 0 ? " (typed rows)" : ""}</td><td className="num">{fmtNumber(t.ours.reduce((a, r) => a + r.netAcres, 0), 2)}</td><td></td>{t.basis === "nri" && <td className="num">{fmtNumber(ours.acres, 2)}</td>}
+              <td className="num">{fmtNumber(ours.pricePerAcre, 0, "$")}</td><td className="num" data-testid="trade-ours-value">{fmtNumber(ours.value, 0, "$")}</td><td></td></tr>}
           </tbody>
         </table></div>
         <Row>
           <NumberField label="% of our acreage traded" value={round(t.pctTraded * 100, 4)} onChange={(v) => set({ pctTraded: v / 100 })} min={0} max={100} step={5} suffix="%" width={170} />
-          <span className="muted trade-kv">Traded <b>{fmtNumber(ours.tradedAcres, 2)}</b> {basisLabel(t.basis, t.refNri).split(" (")[0]} worth <b data-testid="trade-ours-traded">{fmtNumber(ours.tradedValue, 0, "$")}</b>; remaining <b>{fmtNumber(ours.remainingAcres, 2)}</b> worth <b>{fmtNumber(ours.remainingValue, 0, "$")}</b></span>
+          <span className="muted trade-kv">{modeled && !stale ? (t.valueMode === "bid" ? "At bid: traded " : `At ${tgtLabel}: traded `) : "Traded "}<b>{fmtNumber(ours.tradedAcres, 2)}</b> {basisLabel(t.basis, t.refNri).split(" (")[0]} worth <b data-testid="trade-ours-traded">{fmtNumber(ours.tradedValue, 0, "$")}</b>; remaining <b>{fmtNumber(ours.remainingAcres, 2)}</b> worth <b>{fmtNumber(ours.remainingValue, 0, "$")}</b></span>
         </Row>
       </Section>
 
@@ -160,7 +178,7 @@ export function AcreageTrade() {
         <>
           {stale && <Banner kind="warn">Slots, packages or the target IRR changed since the packages were valued. These figures are from the previous valuation; press Value packages to refresh them.</Banner>}
           <Section title="Trade ratios" note={`Their ${basisLabel(t.basis, t.refNri)} per one of ours at equal value: our $/acre over theirs. "At bid" values their acreage at the bids on its slots (the acquisition cost); "at ${fmtPct(valuation.targetIrr, 0)} IRR" at the flat $/net acre bid that earns that IRR.`}
-            right={<ExportButtons filename={`${stem}_Acreage_Trade.csv`} csv={() => tradeCsv(t, ours, rows, total, valuation)} />}>
+            right={<ExportButtons filename={`${stem}_Acreage_Trade.csv`} csv={() => tradeCsv(t, tr, valuation)} />}>
             <div className="table-wrap"><table className="mini" data-testid="trade-ratios">
               <thead><tr><th>Package</th><th className="num">Their acres</th><th className="num">Value at bid</th><th className="num">$ / {per}</th><th className="num">Ratio at bid</th>
                 <th className="num split">Value at {fmtPct(valuation.targetIrr, 0)} IRR</th><th className="num">$ / {per}</th><th className="num">Ratio at {fmtPct(valuation.targetIrr, 0)} IRR</th></tr></thead>
@@ -178,7 +196,7 @@ export function AcreageTrade() {
                 })}
               </tbody>
             </table></div>
-            {valuation.packages.filter((p) => p.targetNote || p.error).map((p) => <p key={p.id} className="note">{t.packages.find((x) => x.id === p.id)?.name}: {p.error ?? p.targetNote}</p>)}
+            {valuation.packages.filter((p) => p.targetNote || p.error).map((p) => <p key={p.id} className="note">{packageName(t.packages, p.id)}: {p.error ?? p.targetNote}</p>)}
             {rows[0] && ours.pricePerAcre !== null && <p className="trade-headline" data-testid="trade-headline">
               {fmtNumber((total ?? rows[0]).theirAcresAtParity, 2)} of their {basisLabel(t.basis, t.refNri).split(" (")[0]} for our {fmtNumber(ours.tradedAcres, 2)} traded{bootPhrase(t.cashBoot ?? 0)}: <b>{fmtRatio(t.valueMode === "bid" ? (total ?? rows[0]).bidRatio : (total ?? rows[0]).targetRatio)}</b> (valuing theirs {t.valueMode === "bid" ? "at bid" : `at ${fmtPct(valuation.targetIrr, 0)} IRR`}){t.cashBoot ? <>; effective <b data-testid="trade-effective">{fmtRatio((total ?? rows[0]).effectiveRatio)}</b> counting the cash</> : null}.
             </p>}
@@ -236,7 +254,7 @@ function SlotReturns({ f, current, slotId }: { f: FullCycleSummary | null | unde
 
 function PackageReturns({ valuation }: { valuation: TradeValuation }) {
   const { state } = useApp();
-  const name = (id: string) => state.ui.trade.packages.find((p) => p.id === id)?.name ?? id;
+  const name = (id: string) => packageName(state.ui.trade.packages, id);
   const valued = valuation.packages.filter((p) => p.slotIds.length > 0);
   const pv = `PV-${TRADE_PV_RATE * 100}`;
   return (
