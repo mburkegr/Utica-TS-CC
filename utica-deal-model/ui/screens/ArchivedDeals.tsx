@@ -6,7 +6,7 @@
 import React from "react";
 import { useApp } from "../state/context";
 import { useArchive } from "../state/archiveContext";
-import { archiveId, makeArchivedDeal, inputsFromArchive, type ArchivedDeal } from "../adapters/archive";
+import { archiveId, makeArchivedDeal, inputsFromArchive, tradeFromArchive, type ArchivedDeal } from "../adapters/archive";
 import { Section, Row, Banner, ConfirmButton } from "../components/fields";
 import { fmtTimestamp, fmtMonth } from "../format/format";
 
@@ -46,7 +46,7 @@ export function ArchivedDeals() {
   const sel = archive.deals.find((d) => d.id === selected) ?? null;
 
   const load = (d: ArchivedDeal) => {
-    dispatch({ type: "LOAD_INPUTS", inputs: inputsFromArchive(d, data.priceDeck), ui: { opportunityName: d.name, includeSlot: d.ui.includeSlot, chartWindow: d.ui.chartWindow } });
+    dispatch({ type: "LOAD_INPUTS", inputs: inputsFromArchive(d, data.priceDeck), ui: { opportunityName: d.name, includeSlot: d.ui.includeSlot, chartWindow: d.ui.chartWindow, trade: tradeFromArchive(d) } });
     setNotice({ text: `Loaded "${d.name}". Press Run Model to see its results.`, ok: true });
   };
   const remove = async (d: ArchivedDeal) => {

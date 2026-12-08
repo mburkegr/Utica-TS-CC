@@ -2,7 +2,29 @@ import type { DealInputs, SlotInput, DealResult, FullCycleSummary, SensitivityGr
 
 export const STATE_SCHEMA_VERSION = "utica-ui-v1";
 
-export type TabKey = "development" | "pricing" | "costs" | "carry" | "results" | "sensitivities" | "units" | "archive";
+export type TabKey = "development" | "pricing" | "costs" | "carry" | "results" | "sensitivities" | "trade" | "units" | "archive";
+
+/** Acreage trade setup (UI only; nothing here is an engine input). */
+export type TradeBasis = "net" | "nri";
+export type TradeValueMode = "bid" | "target";
+export interface TradePackage { id: string; name: string }
+/** One block of our acreage offered in the trade. `pricePerAcre` is $ per acre on the trade's acre basis. */
+export interface TradeOurRow { id: string; name: string; netAcres: number; nri: number; pricePerAcre: number }
+export interface TradeSetup {
+  packages: TradePackage[];
+  ours: TradeOurRow[];
+  /** Share of our acreage offered that is traded, decimal (the workbook's "% of acreage traded"). */
+  pctTraded: number;
+  basis: TradeBasis;
+  /** NRI the NRI basis normalizes to, decimal: NRI acres = net acres x NRI / this. */
+  refNri: number;
+  /** IRR the "at target IRR" valuation solves for, decimal. */
+  targetIrr: number;
+  /** Which valuation of their acreage the balancing figures use. */
+  valueMode: TradeValueMode;
+  /** Ratio vs. price table: their and our $/acre axes (null start = centred on the current values). */
+  gridTheirStart: number | null; gridTheirStep: number; gridOurStart: number | null; gridOurStep: number;
+}
 export type ChartWindowKey = "5Y" | "10Y" | "20Y" | "FULL";
 
 export interface UiState {
@@ -18,6 +40,7 @@ export interface UiState {
   /** Carry value tables: first discount rate and step (whole %), and the $/acre to match (null = the deal's bid). */
   carryPvStartPct: number; carryPvStepPct: number; carryPvMatchBid: number | null;
   productionView: "stacked" | "split";
+  trade: TradeSetup;
 }
 
 /** Everything the engine consumes lives in `inputs` and maps 1:1 to the engine schema. */
@@ -25,6 +48,22 @@ export interface ModelInputs { deal: DealInputs; slots: SlotInput[] }
 
 export interface GridResult { grid: SensitivityGrid; signature: string }
 export interface ScenarioResult { points: ScenarioPoint[]; dcLabels: Record<string, string>; pricingLabels: Record<string, string>; signature: string }
+
+/** One package's valuation, from engine runs of that package's slots as their own deal. */
+export interface TradePackageValue {
+  id: string;
+  slotIds: number[];
+  netAcres: number;
+  /** Sum of net acres x lease NRI (absolute NRI acres, before normalizing). */
+  nriNetAcres: number;
+  /** At the bids on the slots (or the deal's bid override): value is the acquisition cost. */
+  atBid: { value: number; irr: number | null; moic: number | null; pv10: number } | null;
+  /** At the flat $/net acre that gives the target IRR; null with `targetNote` when it cannot be reached. */
+  atTarget: { bid: number; value: number; irr: number | null; moic: number | null; pv10: number } | null;
+  targetNote?: string;
+  error?: string;
+}
+export interface TradeValuation { signature: string; targetIrr: number; packages: TradePackageValue[]; ranAt: string }
 
 export interface ResultsState {
   signature: string | null;
@@ -39,6 +78,8 @@ export interface ResultsState {
   scenario: ScenarioResult | null;
   error: string | null;
   validation: string[];
+  /** Acreage trade valuation (independent of the base run; stale when its signature no longer matches). */
+  trade?: TradeValuation | null;
 }
 
 export interface AppState {

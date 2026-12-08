@@ -14,7 +14,7 @@ reference geography with a registry-driven Layer Library). See
 | `ui/` | React interface. Imports the engine only through `engine/index`. `ui/shell/` is the master `Deal Model | GIS` navigation; `ui/gis/` the GIS module. |
 | `gis/` | Framework-free GIS library: layer registry, loaders, geometry, map adapter. No engine or React imports. |
 | `gis-data/` | Browser-ready GeoJSON (`base/` reference layers, `layers/` optional datasets), `manifest.json` with published asset ids, maintenance script. |
-| `tests/` | 43 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized and NRI sensitivities, standalone carry sensitivity, carry value per acre, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, archived deals, slot names, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI, Type Curve Areas from the workbook. |
+| `tests/` | 44 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized and NRI sensitivities, standalone carry sensitivity, carry value per acre, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, archived deals, slot names, acreage trade, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI, Type Curve Areas from the workbook. |
 | `data/` | Type-curve libraries and price decks as JSON. `price_file_library.json` and `type_curve_library.json` are the live deck and curves the app bundles, generated from the tracked rows in `source/price_deck.csv` and `source/type_curves.csv` by `scripts/build_price_deck.py` and `scripts/build_type_curves.py`; `validation_price_deck.json` and `validation_type_curve_library.json` are the frozen copies the reconciliation suite reads (ENGINE_VALIDATION_SUMMARY.md section 9). |
 | `diagnostics/` | `compare_inputs.ts`: runs a deal in full-life and 360-month parity mode and diffs the monthly cash flows against a Python audit export. |
 | `harness/` | Python harness that generated the golden fixtures from the pinned reference model. |
@@ -90,6 +90,43 @@ save or delete. The artifact must keep `db` in its declared capabilities:
 a republish that omits `capabilities` carries it forward, but one that passes
 a new set must include `db: {}`. Outside the published page (tests, a local
 file) the tab says the archive is not available.
+
+## Acreage trade
+
+The **Acreage Trade** tab sets the acreage being analyzed (the other
+company's slots) against acreage of ours offered in exchange. Modeled on the
+Towe trade workbook (`Towe_trade_02.18.26.xlsx`, Trade Table).
+
+- **Packages.** Each slot is put in a package from a dropdown on the tab (or
+  left out of the trade). The package is a label on the slot
+  (`tradePackageId`), like the slot name: the engine never reads it and the run
+  signature leaves it out, so packaging never marks results stale. It travels
+  with the slot through duplicate, archive and load.
+- **Valuation** (*Value packages*). Each package runs through the engine as
+  its own deal, as the standalone slot runs do. *At bid*: the value is the
+  run's acquisition cost at the slots' bids (or the deal's bid override), with
+  that run's IRR, MOIC and PV-10. *At target IRR*: the flat $/net acre bid at
+  which the package earns the target IRR, found by bisecting the bid override
+  to $1/acre. No economics are computed outside the engine; the rest is
+  arithmetic on those values (`ui/adapters/acreageTrade.ts`).
+- **Our acreage.** Rows of net acres, NRI and $/acre, plus the % traded (the
+  workbook's "% of Towe Acreage Traded").
+- **Acre basis.** Net acres by default. The NRI basis normalizes to a
+  reference NRI (80% by default): NRI acres = net acres x NRI / 80%. At 80% the
+  two bases agree exactly; a different NRI moves that block's acres, and so the
+  ratio. The $/acre entered for our acreage is kept when switching.
+- **Outputs.** Trade ratio = their acres per one of ours at equal value = our
+  $/acre / their $/acre, at bid and at the target IRR. Balancing: the value gap,
+  our acres that equal their package, and their acres our traded acreage buys
+  (the workbook's "Total Acreage Acquired"). Package returns. A ratio vs. price
+  table (the workbook's $5,000-11,000 strip, in two directions). Ratios round
+  halves up as Excel's `FIXED` does.
+- Saved with the working draft and with archived deals; the email export and
+  a CSV carry the tables while the valuation is current.
+
+`tests/ui_acreage_trade.test.tsx` reproduces the workbook's 1.70 : 1.00 ratio,
+its 477.10 acres acquired and its ratio strip, and checks the target-IRR bid
+against the engine on both sides of it.
 
 ## Provenance and validation
 

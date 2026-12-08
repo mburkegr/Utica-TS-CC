@@ -1,6 +1,6 @@
 import type { DealInputs, SlotInput, PriceDeck } from "../../engine/index";
 import { monthToIso, parseMonth } from "../../engine/index";
-import type { AppState, ModelInputs, UiState } from "./types";
+import type { AppState, ModelInputs, UiState, TradeSetup } from "./types";
 import { STATE_SCHEMA_VERSION } from "./types";
 
 /** UI-only date helpers (the engine never reads the clock). */
@@ -66,8 +66,17 @@ export function defaultInputs(deck: PriceDeck | null, slotCount = 2): ModelInput
   return { deal: defaultDeal(deck), slots: Array.from({ length: slotCount }, (_, i) => defaultSlot(i + 1, spud)) };
 }
 
+export function defaultTrade(): TradeSetup {
+  return {
+    packages: [{ id: "pkg-1", name: "Package A" }],
+    ours: [{ id: "our-1", name: "Our acreage", netAcres: 0, nri: 0.80, pricePerAcre: 12000 }],
+    pctTraded: 1.0, basis: "net", refNri: 0.80, targetIrr: 0.20, valueMode: "bid",
+    gridTheirStart: null, gridTheirStep: 1000, gridOurStart: null, gridOurStep: 1000,
+  };
+}
+
 export function defaultUi(): UiState {
-  return { tab: "development", includeSlot: {}, opportunityName: "", chartWindow: "10Y", useTcRiskAsMain: false, useDcPctSteps: false,
+  return { tab: "development", trade: defaultTrade(), includeSlot: {}, opportunityName: "", chartWindow: "10Y", useTcRiskAsMain: false, useDcPctSteps: false,
     carryStartPct: 10.0, carryStepPct: 5.0, bidStart: null, bidStep: 500.0, productionView: "stacked",
     carrySensType: "cost", carrySensSellerMultiple: 1.0, carryPvStartPct: 5.0, carryPvStepPct: 2.5, carryPvMatchBid: null };
 }

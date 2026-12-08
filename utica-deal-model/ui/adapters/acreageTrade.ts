@@ -1,0 +1,234 @@
+/**
+ * Acreage trade. Packages of the slots being analyzed (the other company's
+ * acreage) are valued two ways by running each package through the engine as
+ * its own deal, exactly as the standalone slot runs do:
+ *  - at the bids on its slots (or the deal's bid override): the value is the
+ *    run's acquisition cost, and the returns are that run's IRR, MOIC, PV-10;
+ *  - at a target IRR: the flat $/net acre bid at which the package's IRR
+ *    equals the target, found by bisection on the bid override.
+ * Our acreage is entered here with a $/acre. Everything else is arithmetic on
+ * those values: no economics are computed outside the engine.
+ *
+ * Acre basis. "net": acres are net acres. "nri": acres are normalized to a
+ * reference NRI (80% by default), acres = net x NRI / refNri, so acreage at
+ * the reference NRI counts the same either way and only differing NRIs move
+ * the ratio. A $/acre is per acre on the chosen basis, and switching basis
+ * keeps the $/acre entered for our acreage, so on the NRI basis a block above
+ * the reference NRI is worth proportionally more. Their dollar values come
+ * from the engine and do not depend on the basis; ours are acres x $/acre.
+ *
+ * Trade ratio = their acres per one of our acres at equal value
+ *             = our $/acre / their $/acre (both on the same basis).
+ */
+import type { DealInputs, SlotInput, EngineData, DealResult } from "../../engine/index";
+import { runDeal, runDealMetrics, fullCycleSummary, xnpv } from "../../engine/index";
+import type { TextTable } from "./carryValueTables";
+import { fmtNumber, fmtPct, fmtMultiple, fmtThousands } from "../format/format";
+import type { AppState, ModelInputs, UiState, TradeSetup, TradeOurRow, TradePackageValue, TradeValuation, TradeBasis, TradeValueMode } from "../state/types";
+import { prepareRun } from "./prepareRun";
+import { inputSignature, hashString } from "../state/signature";
+
+/** Discount rate of the PV shown in package returns. */
+export const TRADE_PV_RATE = 0.10;
+/** Bisection stops when the bid bracket is narrower than this ($/net acre). */
+const BID_TOLERANCE = 1;
+/** Highest bid the target-IRR search tries before giving up ($/net acre). */
+const MAX_BID = 1_000_000;
+
+// ---------------------------------------------------------------------------
+// Acres on a basis
+// ---------------------------------------------------------------------------
+export function basisAcres(netAcres: number, nri: number, basis: TradeBasis, refNri: number): number {
+  return basis === "net" ? netAcres : refNri > 0 ? (netAcres * nri) / refNri : 0;
+}
+export const basisLabel = (basis: TradeBasis, refNri: number) => (basis === "net" ? "net acres" : `NRI acres (at ${round2(refNri * 100)}% NRI)`);
+const round2 = (x: number) => Math.round(x * 100) / 100;
+
+// ---------------------------------------------------------------------------
+// Valuation (engine runs)
+// ---------------------------------------------------------------------------
+/** Signature of everything a valuation depends on: engine inputs, include flags, package assignment, target. */
+export function tradeSignature(inputs: ModelInputs, ui: Pick<UiState, "includeSlot" | "trade">): string {
+  const assign = inputs.slots.map((s) => [s.slotId, s.tradePackageId ?? null]);
+  return inputSignature(inputs, ui.includeSlot) + ":" + hashString(JSON.stringify({ assign, pk: ui.trade.packages.map((p) => p.id), t: ui.trade.targetIrr }));
+}
+
+function pv10(r: DealResult): number {
+  const rows = r.deal.allRows;
+  return xnpv(TRADE_PV_RATE, rows.map((x) => x.month), rows.map((x) => x.slotTotalCashFlow), r.settings.effectiveDate);
+}
+
+/** IRR at a flat bid on every slot of the package; null when the run has no IRR. */
+function irrAt(slots: SlotInput[], deal: DealInputs, data: EngineData, bid: number): number | null {
+  return runDealMetrics(slots, { ...deal, useBidOverride: true, bidOverride: bid }, data).irr;
+}
+const meets = (irr: number | null, target: number) => irr !== null && irr >= target;
+
+/**
+ * The flat $/net acre at which the package's IRR equals `target`. IRR falls as
+ * the bid rises, so this brackets and bisects. Returns the highest bid found
+ * that still meets the target, or a reason when there is none.
+ */
+export function solveBidForIrr(slots: SlotInput[], deal: DealInputs, data: EngineData, target: number): { bid: number } | { note: string } {
+  let lo = 1;
+  if (!meets(irrAt(slots, deal, data, lo), target)) return { note: "Below the target IRR even at $1/acre." };
+  let hi = 10_000;
+  while (meets(irrAt(slots, deal, data, hi), target)) {
+    lo = hi; hi *= 2;
+    if (hi > MAX_BID) return { note: `Still above the target IRR at $${MAX_BID.toLocaleString("en-US")}/acre.` };
+  }
+  while (hi - lo > BID_TOLERANCE) {
+    const mid = (lo + hi) / 2;
+    if (meets(irrAt(slots, deal, data, mid), target)) lo = mid; else hi = mid;
+  }
+  return { bid: lo };
+}
+
+/** Values every package that has at least one included slot. */
+export function valuePackages(inputs: ModelInputs, ui: Pick<UiState, "includeSlot" | "trade">, data: EngineData, now = new Date()): TradeValuation | { error: string } {
+  const prep = prepareRun(inputs, ui);
+  if (prep.errors.length) return { error: prep.errors.join(" ") };
+  const target = ui.trade.targetIrr;
+  const packages: TradePackageValue[] = [];
+  for (const p of ui.trade.packages) {
+    const slots = prep.slots.filter((s) => s.tradePackageId === p.id);
+    const base = { id: p.id, slotIds: slots.map((s) => s.slotId), netAcres: sum(slots.map((s) => s.netAcres)), nriNetAcres: sum(slots.map((s) => s.netAcres * s.netRevenueInterest)) };
+    if (slots.length === 0) { packages.push({ ...base, atBid: null, atTarget: null }); continue; }
+    try {
+      const r = runDeal(slots, prep.deal, data);
+      const fc = fullCycleSummary(r);
+      const atBid = { value: fc.acquisition, irr: r.irr, moic: r.moic, pv10: pv10(r) };
+      const solved = solveBidForIrr(slots, prep.deal, data, target);
+      let atTarget: TradePackageValue["atTarget"] = null, targetNote: string | undefined;
+      if ("bid" in solved) {
+        const rt = runDeal(slots, { ...prep.deal, useBidOverride: true, bidOverride: solved.bid }, data);
+        atTarget = { bid: solved.bid, value: fullCycleSummary(rt).acquisition, irr: rt.irr, moic: rt.moic, pv10: pv10(rt) };
+      } else targetNote = solved.note;
+      packages.push({ ...base, atBid, atTarget, ...(targetNote ? { targetNote } : {}) });
+    } catch (e) {
+      packages.push({ ...base, atBid: null, atTarget: null, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { signature: tradeSignature(inputs, ui), targetIrr: target, packages, ranAt: now.toISOString() };
+}
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+// ---------------------------------------------------------------------------
+// Trade arithmetic (pure)
+// ---------------------------------------------------------------------------
+export interface OurSide { acres: number; value: number; pricePerAcre: number | null; tradedAcres: number; tradedValue: number; remainingAcres: number; remainingValue: number }
+
+export function ourSide(rows: readonly TradeOurRow[], pctTraded: number, basis: TradeBasis, refNri: number): OurSide {
+  let acres = 0, value = 0;
+  for (const r of rows) { const a = basisAcres(r.netAcres, r.nri, basis, refNri); acres += a; value += a * r.pricePerAcre; }
+  const p = Math.max(0, Math.min(1, pctTraded));
+  return { acres, value, pricePerAcre: acres > 0 ? value / acres : null, tradedAcres: acres * p, tradedValue: value * p, remainingAcres: acres * (1 - p), remainingValue: value * (1 - p) };
+}
+
+export interface TradeRow {
+  id: string; name: string;
+  /** Their acres on the basis. */
+  acres: number;
+  bidValue: number | null; bidPerAcre: number | null; bidRatio: number | null;
+  targetValue: number | null; targetPerAcre: number | null; targetRatio: number | null;
+  /** Balancing, on the selected valuation: their value less what we trade, our acres whose value equals theirs, their acres worth what we trade. */
+  value: number | null; gap: number | null; ourAcresToBalance: number | null; theirAcresAtParity: number | null;
+}
+
+const per = (v: number | null | undefined, a: number) => (v !== null && v !== undefined && a > 0 ? v / a : null);
+const ratio = (ours: number | null, theirs: number | null) => (ours !== null && theirs !== null && theirs > 0 ? ours / theirs : null);
+
+function tradeRow(id: string, name: string, acres: number, bidValue: number | null, targetValue: number | null, ours: OurSide, mode: TradeValueMode): TradeRow {
+  const bidPerAcre = per(bidValue, acres), targetPerAcre = per(targetValue, acres);
+  const value = mode === "bid" ? bidValue : targetValue, theirPer = mode === "bid" ? bidPerAcre : targetPerAcre;
+  return {
+    id, name, acres,
+    bidValue, bidPerAcre, bidRatio: ratio(ours.pricePerAcre, bidPerAcre),
+    targetValue, targetPerAcre, targetRatio: ratio(ours.pricePerAcre, targetPerAcre),
+    value, gap: value === null ? null : value - ours.tradedValue,
+    ourAcresToBalance: value !== null && ours.pricePerAcre ? value / ours.pricePerAcre : null,
+    theirAcresAtParity: theirPer ? ours.tradedValue / theirPer : null,
+  };
+}
+
+/** One row per valued package, plus an "All packages" total when there is more than one. */
+export function tradeRows(setup: TradeSetup, valuation: TradeValuation | null, slots: readonly SlotInput[]): { ours: OurSide; rows: TradeRow[]; total: TradeRow | null } {
+  const ours = ourSide(setup.ours, setup.pctTraded, setup.basis, setup.refNri);
+  const rows: TradeRow[] = [];
+  let tAcres = 0, tBid: number | null = 0, tTarget: number | null = 0, n = 0;
+  for (const p of setup.packages) {
+    const v = valuation?.packages.find((x) => x.id === p.id);
+    if (!v || v.slotIds.length === 0) continue;
+    // Acres on the basis from each slot's own NRI.
+    const acres = setup.basis === "net" ? v.netAcres : slots.filter((s) => v.slotIds.includes(s.slotId)).reduce((a, s) => a + basisAcres(s.netAcres, s.netRevenueInterest, "nri", setup.refNri), 0);
+    const bidValue = v.atBid?.value ?? null, targetValue = v.atTarget?.value ?? null;
+    rows.push(tradeRow(p.id, p.name, acres, bidValue, targetValue, ours, setup.valueMode));
+    tAcres += acres; n++;
+    tBid = tBid === null || bidValue === null ? null : tBid + bidValue;
+    tTarget = tTarget === null || targetValue === null ? null : tTarget + targetValue;
+  }
+  return { ours, rows, total: n > 1 ? tradeRow("all", "All packages", tAcres, tBid, tTarget, ours, setup.valueMode) : null };
+}
+
+/** Ratio vs. price: their $/acre down the side, ours across the top, seven of each, centred on the current values unless a start is set. */
+export function ratioGrid(setup: TradeSetup, theirPer: number | null, ourPer: number | null): { their: number[]; our: number[]; cells: number[][] } {
+  const axis = (start: number | null, step: number, centre: number | null) => {
+    const st = Math.max(1, step || 1000);
+    const first = start ?? Math.max(st, Math.round((centre ?? st * 4) / st) * st - 3 * st);
+    return Array.from({ length: 7 }, (_, i) => first + i * st);
+  };
+  const their = axis(setup.gridTheirStart, setup.gridTheirStep, theirPer), our = axis(setup.gridOurStart, setup.gridOurStep, ourPer);
+  return { their, our, cells: their.map((t) => our.map((o) => o / t)) };
+}
+
+/** Two decimals, halves rounded away from zero as Excel's FIXED does (12,600 / 8,000 = 1.575 shows 1.58, where toFixed gives 1.57). */
+export function ratio2(r: number): string {
+  const c = Math.round(Number((Math.abs(r) * 100).toPrecision(12)));
+  return `${r < 0 ? "-" : ""}${(c / 100).toFixed(2)}`;
+}
+export const fmtRatio = (r: number | null) => (r === null || !Number.isFinite(r) ? "n/a" : `${ratio2(r)} : 1.00`);
+
+// ---------------------------------------------------------------------------
+// Editing helpers
+// ---------------------------------------------------------------------------
+export function nextId(prefix: string, taken: readonly { id: string }[]): string {
+  let n = taken.length + 1;
+  while (taken.some((x) => x.id === `${prefix}-${n}`)) n++;
+  return `${prefix}-${n}`;
+}
+/** "Package A", "Package B", ... then "Package 27" and on. */
+export function nextPackageName(taken: readonly { name: string }[]): string {
+  for (let i = 0; i < 26; i++) { const n = `Package ${String.fromCharCode(65 + i)}`; if (!taken.some((p) => p.name === n)) return n; }
+  return `Package ${taken.length + 1}`;
+}
+
+// ---------------------------------------------------------------------------
+// Email report tables (text, formatted as on the page)
+// ---------------------------------------------------------------------------
+export interface TradeReportTables { note: string; ours: TextTable; ratios: TextTable; balance: TextTable; returns: TextTable }
+
+/** The trade tables for the export, or null when packages were never valued or were valued from different inputs. */
+export function buildTradeReport(state: AppState): TradeReportTables | null {
+  const v = state.results.trade;
+  if (!v || v.signature !== tradeSignature(state.inputs, state.ui)) return null;
+  const t = state.ui.trade;
+  const { ours, rows, total } = tradeRows(t, v, state.inputs.slots);
+  if (rows.length === 0) return null;
+  const tgt = fmtPct(v.targetIrr, 0), unit = t.basis === "net" ? "net acre" : "NRI acre", all = [...rows, ...(total ? [total] : [])];
+  const money = (x: number | null) => (x === null ? "n/a" : fmtNumber(x, 0, "$"));
+  const name = (id: string) => t.packages.find((p) => p.id === id)?.name ?? id;
+  return {
+    note: `Acres on the ${basisLabel(t.basis, t.refNri)} basis. Ratio = their acres per one of ours at equal value. Their acreage is valued at the bids on its slots and at the flat $/net acre that earns a ${tgt} IRR, each package run as its own deal. Balancing uses the ${t.valueMode === "bid" ? "at-bid" : `${tgt} IRR`} value; ${fmtPct(t.pctTraded, 0)} of our acreage offered is traded.`,
+    ours: { head: ["Our acreage", "Net acres", "NRI", `$ / ${unit}`, "Value"],
+      rows: [...t.ours.map((r) => [r.name, fmtNumber(r.netAcres, 2), fmtPct(r.nri, 2), money(r.pricePerAcre), money(basisAcres(r.netAcres, r.nri, t.basis, t.refNri) * r.pricePerAcre)]),
+        ["Total offered", fmtNumber(t.ours.reduce((a, r) => a + r.netAcres, 0), 2), "", money(ours.pricePerAcre), money(ours.value)],
+        [`Traded (${fmtPct(t.pctTraded, 0)})`, "", "", "", money(ours.tradedValue)]] },
+    ratios: { head: ["Package", "Their acres", "Value at bid", `$ / ${unit}`, "Ratio at bid", `Value at ${tgt} IRR`, `$ / ${unit}`, `Ratio at ${tgt} IRR`],
+      rows: all.map((r) => [r.name, fmtNumber(r.acres, 2), money(r.bidValue), money(r.bidPerAcre), fmtRatio(r.bidRatio), money(r.targetValue), money(r.targetPerAcre), fmtRatio(r.targetRatio)]) },
+    balance: { head: ["Package", "Their value", "Our traded value", "Gap (theirs less ours)", "Our acres to balance", "Their acres at parity"],
+      rows: all.map((r) => [r.name, money(r.value), money(ours.tradedValue), r.gap === null ? "n/a" : r.gap < 0 ? `-${money(-r.gap)}` : money(r.gap), fmtNumber(r.ourAcresToBalance, 2), fmtNumber(r.theirAcresAtParity, 2)]) },
+    returns: { head: ["Package", "IRR at bid", "MOIC at bid", `PV-${TRADE_PV_RATE * 100} at bid`, `Bid at ${tgt} IRR`, `MOIC at ${tgt} IRR`],
+      rows: v.packages.filter((p) => p.slotIds.length > 0).map((p) => [name(p.id), fmtPct(p.atBid?.irr, 1), fmtMultiple(p.atBid?.moic), p.atBid ? fmtThousands(p.atBid.pv10, 0) : "n/a", p.atTarget ? money(p.atTarget.bid) : "not reached", fmtMultiple(p.atTarget?.moic)]) },
+  };
+}

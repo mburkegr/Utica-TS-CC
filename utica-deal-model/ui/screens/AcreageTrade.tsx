@@ -1,0 +1,246 @@
+import React from "react";
+import { useApp } from "../state/context";
+import { Section, Row, NumberField, Banner, ConfirmButton } from "../components/fields";
+import { ExportButtons } from "../components/ExportButtons";
+import type { TradeSetup, TradeBasis, TradeValueMode, TradeOurRow, TradeValuation } from "../state/types";
+import { valuePackages, tradeSignature, tradeRows, ratioGrid, basisLabel, basisAcres, fmtRatio, ratio2, nextId, nextPackageName, TRADE_PV_RATE } from "../adapters/acreageTrade";
+import { slotLabel } from "../format/slotName";
+import { fmtNumber, fmtPct, fmtMultiple, fmtThousands } from "../format/format";
+import { tradeCsv, safeFileStem } from "../format/csv";
+
+/**
+ * Acreage trade: group the slots being analyzed (the other company's acreage)
+ * into packages, enter the acreage we would trade and what it is worth per
+ * acre, and read the trade ratio, the balancing figures and each package's
+ * returns. Packages are valued by engine runs (Value packages); everything else
+ * updates as you type.
+ */
+export function AcreageTrade() {
+  const { state, dispatch, data, busy, setBusy } = useApp();
+  const t = state.ui.trade;
+  const set = (patch: Partial<TradeSetup>) => dispatch({ type: "SET_TRADE", patch });
+  const valuation = state.results.trade ?? null;
+  const sig = tradeSignature(state.inputs, state.ui);
+  const stale = valuation !== null && valuation.signature !== sig;
+  const [error, setError] = React.useState<string | null>(null);
+  const per = basisLabel(t.basis, t.refNri).split(" (")[0].replace("acres", "acre");
+  const { ours, rows, total } = tradeRows(t, valuation, state.inputs.slots);
+  const stem = safeFileStem(state.ui.opportunityName);
+  const assigned = state.inputs.slots.filter((s) => s.tradePackageId && t.packages.some((p) => p.id === s.tradePackageId));
+  const effectiveBid = (bid: number) => (state.inputs.deal.useBidOverride ? state.inputs.deal.bidOverride : bid);
+
+  const runValuation = () => {
+    if (busy) return;
+    setError(null);
+    setBusy("Valuing packages");
+    setTimeout(() => {
+      try {
+        const v = valuePackages(state.inputs, state.ui, data);
+        if ("error" in v) setError(v.error); else dispatch({ type: "SET_TRADE_RESULT", result: v });
+      } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+      finally { setBusy(null); }
+    }, 10);
+  };
+
+  const setOur = (id: string, patch: Partial<TradeOurRow>) => set({ ours: t.ours.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
+
+  return (
+    <div data-testid="acreage-trade">
+      <div className="ngl-toolbar">
+        <div className="ethane-switch">
+          <span className="switch-label">Acre basis</span>
+          <div className="segmented" role="group" aria-label="Acre basis">
+            {(["net", "nri"] as TradeBasis[]).map((b) => (
+              <button key={b} type="button" className={`seg${t.basis === b ? " active" : ""}`} aria-pressed={t.basis === b} data-testid={`trade-basis-${b}`} onClick={() => set({ basis: b })}>{b === "net" ? "Net acres" : "NRI acres"}</button>
+            ))}
+          </div>
+        </div>
+        {t.basis === "nri" && <NumberField label="Normalize to NRI" value={round(t.refNri * 100, 4)} onChange={(v) => set({ refNri: v / 100 })} min={1} max={100} step={0.5} suffix="%" width={130} help="NRI acres = net acres x NRI / this NRI. At this NRI an acre counts the same on either basis." />}
+        <NumberField label="Target IRR" value={round(t.targetIrr * 100, 4)} onChange={(v) => set({ targetIrr: v / 100 })} min={0} max={500} step={1} suffix="%" width={110} help="The 'at target IRR' value is the flat $/net acre bid at which each package earns this IRR." />
+        <span className="grow" />
+        <span className="status">{busy === "Valuing packages" ? "Valuing..." : valuation ? (stale ? <span className="warn-text">Inputs changed since packages were valued</span> : `Valued ${new Date(valuation.ranAt).toLocaleTimeString()}`) : "Not valued yet"}</span>
+        <button className="btn primary" data-testid="trade-value" onClick={runValuation} disabled={busy !== null || assigned.length === 0}>Value packages</button>
+      </div>
+      {error && <Banner kind="error">{error}</Banner>}
+
+      <Section title="Trade packages" note="Put each slot you are analyzing into a package; a package is valued as its own deal, like the standalone slot runs. Slots left out of every package, and slots not included in the model, are not part of the trade."
+        right={<button className="btn secondary" data-testid="trade-add-package" onClick={() => set({ packages: [...t.packages, { id: nextId("pkg", t.packages), name: nextPackageName(t.packages) }] })}>Add package</button>}>
+        <Row>
+          {t.packages.map((p) => (
+            <span key={p.id} className="trade-pkg" data-package={p.id}>
+              <input className="trade-pkg-name" aria-label="Package name" value={p.name} onChange={(e) => set({ packages: t.packages.map((x) => (x.id === p.id ? { ...x, name: e.target.value } : x)) })} />
+              <span className="muted">{assigned.filter((s) => s.tradePackageId === p.id).length} slots</span>
+              {t.packages.length > 1 && <ConfirmButton label="Remove" confirmLabel="Remove package" className="link" onConfirm={() => dispatch({ type: "REMOVE_TRADE_PACKAGE", id: p.id })} testId={`trade-remove-${p.id}`} />}
+            </span>
+          ))}
+        </Row>
+        <div className="table-wrap"><table className="mini" data-testid="trade-slots">
+          <thead><tr><th>Slot</th><th>Unit</th><th>Type curve</th><th className="num">Net acres</th><th className="num">NRI</th>{t.basis === "nri" && <th className="num">NRI acres</th>}<th className="num">Bid ($/net acre)</th><th>Package</th></tr></thead>
+          <tbody>
+            {state.inputs.slots.map((s) => {
+              const excluded = state.ui.includeSlot[s.slotId] === false;
+              return (
+                <tr key={s.slotId} className={excluded ? "excluded" : undefined}>
+                  <td>{s.slotId}</td><td>{slotLabel(s)}{excluded ? <span className="muted"> (not included)</span> : null}</td><td>{s.tcName || "-"}</td>
+                  <td className="num">{fmtNumber(s.netAcres, 2)}</td><td className="num">{fmtPct(s.netRevenueInterest, 2)}</td>
+                  {t.basis === "nri" && <td className="num">{fmtNumber(basisAcres(s.netAcres, s.netRevenueInterest, t.basis, t.refNri), 2)}</td>}
+                  <td className="num">{fmtNumber(effectiveBid(s.bidPerAcre), 0, "$")}</td>
+                  <td><select aria-label={`Package for slot ${s.slotId}`} data-trade-slot={s.slotId} value={t.packages.some((p) => p.id === s.tradePackageId) ? s.tradePackageId : ""}
+                    onChange={(e) => dispatch({ type: "SET_SLOT", slotId: s.slotId, patch: { tradePackageId: e.target.value || undefined } })}>
+                    <option value="">Not in the trade</option>
+                    {t.packages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table></div>
+        {state.inputs.deal.useBidOverride && <p className="note">The deal's bid override ({fmtNumber(state.inputs.deal.bidOverride, 0, "$")}/acre) applies to every slot, so the "at bid" values use it.</p>}
+      </Section>
+
+      <Section title="Our acreage offered" note={`What we would trade and what it is worth, in $ per ${per}. The % traded applies to the total, as in the Towe trade workbook.`}
+        right={<button className="btn secondary" data-testid="trade-add-ours" onClick={() => set({ ours: [...t.ours, { id: nextId("our", t.ours), name: `Our acreage ${t.ours.length + 1}`, netAcres: 0, nri: t.refNri, pricePerAcre: t.ours[t.ours.length - 1]?.pricePerAcre ?? 12000 }] })}>Add acreage</button>}>
+        <div className="table-wrap"><table className="mini trade-ours" data-testid="trade-ours">
+          <thead><tr><th>Asset</th><th className="num">Net acres</th><th className="num">NRI</th>{t.basis === "nri" && <th className="num">NRI acres</th>}<th className="num">$ / {per}</th><th className="num">Value</th><th></th></tr></thead>
+          <tbody>
+            {t.ours.map((r) => {
+              const a = basisAcres(r.netAcres, r.nri, t.basis, t.refNri);
+              return (
+                <tr key={r.id} data-our={r.id}>
+                  <td><input type="text" className="trade-text" aria-label="Asset name" value={r.name} onChange={(e) => setOur(r.id, { name: e.target.value })} /></td>
+                  <td className="num"><NumberField value={r.netAcres} onChange={(v) => setOur(r.id, { netAcres: v })} min={0} step={1} width={110} /></td>
+                  <td className="num"><NumberField value={round(r.nri * 100, 4)} onChange={(v) => setOur(r.id, { nri: v / 100 })} min={0} max={100} step={0.5} suffix="%" width={100} /></td>
+                  {t.basis === "nri" && <td className="num">{fmtNumber(a, 2)}</td>}
+                  <td className="num"><NumberField value={r.pricePerAcre} onChange={(v) => setOur(r.id, { pricePerAcre: v })} min={0} step={100} prefix="$" width={130} /></td>
+                  <td className="num">{fmtNumber(a * r.pricePerAcre, 0, "$")}</td>
+                  <td>{t.ours.length > 1 && <button className="link" onClick={() => set({ ours: t.ours.filter((x) => x.id !== r.id) })} aria-label={`Remove ${r.name}`}>Remove</button>}</td>
+                </tr>
+              );
+            })}
+            <tr className="total"><td>Total offered</td><td className="num">{fmtNumber(t.ours.reduce((a, r) => a + r.netAcres, 0), 2)}</td><td></td>{t.basis === "nri" && <td className="num">{fmtNumber(ours.acres, 2)}</td>}
+              <td className="num">{fmtNumber(ours.pricePerAcre, 0, "$")}</td><td className="num" data-testid="trade-ours-value">{fmtNumber(ours.value, 0, "$")}</td><td></td></tr>
+          </tbody>
+        </table></div>
+        <Row>
+          <NumberField label="% of our acreage traded" value={round(t.pctTraded * 100, 4)} onChange={(v) => set({ pctTraded: v / 100 })} min={0} max={100} step={5} suffix="%" width={170} />
+          <span className="muted trade-kv">Traded <b>{fmtNumber(ours.tradedAcres, 2)}</b> {basisLabel(t.basis, t.refNri).split(" (")[0]} worth <b data-testid="trade-ours-traded">{fmtNumber(ours.tradedValue, 0, "$")}</b>; remaining <b>{fmtNumber(ours.remainingAcres, 2)}</b> worth <b>{fmtNumber(ours.remainingValue, 0, "$")}</b></span>
+        </Row>
+      </Section>
+
+      {!valuation ? (
+        <Banner kind="info">{assigned.length === 0 ? "Put at least one slot in a package, then press Value packages." : "Press Value packages to value each package and see the trade ratios."}</Banner>
+      ) : (
+        <>
+          {stale && <Banner kind="warn">Slots, packages or the target IRR changed since the packages were valued. These figures are from the previous valuation; press Value packages to refresh them.</Banner>}
+          <Section title="Trade ratios" note={`Their ${basisLabel(t.basis, t.refNri)} per one of ours at equal value: our $/acre over theirs. "At bid" values their acreage at the bids on its slots (the acquisition cost); "at ${fmtPct(valuation.targetIrr, 0)} IRR" at the flat $/net acre bid that earns that IRR.`}
+            right={<ExportButtons filename={`${stem}_Acreage_Trade.csv`} csv={() => tradeCsv(t, ours, rows, total, valuation)} />}>
+            <div className="table-wrap"><table className="mini" data-testid="trade-ratios">
+              <thead><tr><th>Package</th><th className="num">Their acres</th><th className="num">Value at bid</th><th className="num">$ / {per}</th><th className="num">Ratio at bid</th>
+                <th className="num split">Value at {fmtPct(valuation.targetIrr, 0)} IRR</th><th className="num">$ / {per}</th><th className="num">Ratio at {fmtPct(valuation.targetIrr, 0)} IRR</th></tr></thead>
+              <tbody>
+                {[...rows, ...(total ? [total] : [])].map((r) => {
+                  const v = valuation.packages.find((p) => p.id === r.id);
+                  return (
+                    <tr key={r.id} data-trade-row={r.id} className={r.id === "all" ? "total" : undefined}>
+                      <td>{r.name}</td><td className="num">{fmtNumber(r.acres, 2)}</td>
+                      <td className="num">{fmtNumber(r.bidValue, 0, "$")}</td><td className="num">{fmtNumber(r.bidPerAcre, 0, "$")}</td><td className="num" data-ratio="bid">{fmtRatio(r.bidRatio)}</td>
+                      <td className="num split" title={v?.targetNote}>{r.targetValue === null ? (v?.targetNote ? "not reached" : "n/a") : fmtNumber(r.targetValue, 0, "$")}</td>
+                      <td className="num">{fmtNumber(r.targetPerAcre, 0, "$")}</td><td className="num" data-ratio="target">{fmtRatio(r.targetRatio)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table></div>
+            {valuation.packages.filter((p) => p.targetNote || p.error).map((p) => <p key={p.id} className="note">{t.packages.find((x) => x.id === p.id)?.name}: {p.error ?? p.targetNote}</p>)}
+            {rows[0] && ours.pricePerAcre !== null && <p className="trade-headline" data-testid="trade-headline">
+              {fmtNumber((total ?? rows[0]).theirAcresAtParity, 2)} of their {basisLabel(t.basis, t.refNri).split(" (")[0]} for our {fmtNumber(ours.tradedAcres, 2)} traded: <b>{fmtRatio(t.valueMode === "bid" ? (total ?? rows[0]).bidRatio : (total ?? rows[0]).targetRatio)}</b> (valuing theirs {t.valueMode === "bid" ? "at bid" : `at ${fmtPct(valuation.targetIrr, 0)} IRR`}).
+            </p>}
+          </Section>
+
+          <Section title="Balancing" note="Their package value against what we trade. A positive gap means their package is worth more than our traded acreage, so we would add acreage or cash to even it.">
+            <Row>
+              <div className="ethane-switch">
+                <span className="switch-label">Value their acreage</span>
+                <div className="segmented" role="group" aria-label="Value their acreage">
+                  {(["bid", "target"] as TradeValueMode[]).map((m) => (
+                    <button key={m} type="button" className={`seg${t.valueMode === m ? " active" : ""}`} aria-pressed={t.valueMode === m} data-testid={`trade-mode-${m}`} onClick={() => set({ valueMode: m })}>{m === "bid" ? "At bid" : `At ${fmtPct(valuation.targetIrr, 0)} IRR`}</button>
+                  ))}
+                </div>
+              </div>
+            </Row>
+            <div className="table-wrap"><table className="mini" data-testid="trade-balance">
+              <thead><tr><th>Package</th><th className="num">Their value</th><th className="num">Our traded value</th><th className="num">Gap (theirs less ours)</th><th className="num">Our acres to balance</th><th className="num">Their acres at parity</th></tr></thead>
+              <tbody>
+                {[...rows, ...(total ? [total] : [])].map((r) => (
+                  <tr key={r.id} data-balance-row={r.id} className={r.id === "all" ? "total" : undefined}>
+                    <td>{r.name}</td><td className="num">{fmtNumber(r.value, 0, "$")}</td><td className="num">{fmtNumber(ours.tradedValue, 0, "$")}</td>
+                    <td className="num" data-gap={r.id}>{r.gap === null ? "n/a" : fmtSigned(r.gap)}</td>
+                    <td className="num">{fmtNumber(r.ourAcresToBalance, 2)}</td><td className="num" data-parity={r.id}>{fmtNumber(r.theirAcresAtParity, 2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+            <p className="note">Our acres to balance: how many of our {basisLabel(t.basis, t.refNri).split(" (")[0]} at our blended $/acre equal their package. Their acres at parity: how many of theirs our traded acreage buys at their $/acre (the workbook's "Total Acreage Acquired").</p>
+          </Section>
+
+          <PackageReturns valuation={valuation} />
+          <RatioTable setup={t} set={set} theirPer={(total ?? rows[0])?.[t.valueMode === "bid" ? "bidPerAcre" : "targetPerAcre"] ?? null} ourPer={ours.pricePerAcre} per={per} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function PackageReturns({ valuation }: { valuation: TradeValuation }) {
+  const { state } = useApp();
+  const name = (id: string) => state.ui.trade.packages.find((p) => p.id === id)?.name ?? id;
+  const valued = valuation.packages.filter((p) => p.slotIds.length > 0);
+  const pv = `PV-${TRADE_PV_RATE * 100}`;
+  return (
+    <Section title="Package returns" note={`Each package run as its own deal. ${pv} is the full-cycle cash flow, acquisition included, discounted at ${TRADE_PV_RATE * 100}% to the effective date. At the target IRR the bid is solved, so its IRR is the target by construction.`}>
+      <div className="table-wrap"><table className="mini" data-testid="trade-returns">
+        <thead><tr><th>Package</th><th className="num">Net acres</th><th className="num">Bid ($/net acre)</th><th className="num">IRR</th><th className="num">MOIC</th><th className="num">{pv}</th>
+          <th className="num split">Bid at {fmtPct(valuation.targetIrr, 0)} IRR</th><th className="num">IRR</th><th className="num">MOIC</th><th className="num">{pv}</th></tr></thead>
+        <tbody>
+          {valued.map((p) => (
+            <tr key={p.id} data-returns-row={p.id}>
+              <td>{name(p.id)}</td><td className="num">{fmtNumber(p.netAcres, 2)}</td>
+              <td className="num">{p.atBid ? fmtNumber(p.atBid.value / p.netAcres, 0, "$") : "n/a"}</td><td className="num">{fmtPct(p.atBid?.irr, 1)}</td><td className="num">{fmtMultiple(p.atBid?.moic)}</td><td className="num">{p.atBid ? fmtThousands(p.atBid.pv10, 0) : "n/a"}</td>
+              <td className="num split" data-solved-bid={p.id}>{p.atTarget ? fmtNumber(p.atTarget.bid, 0, "$") : "not reached"}</td><td className="num">{fmtPct(p.atTarget?.irr, 1)}</td><td className="num">{fmtMultiple(p.atTarget?.moic)}</td><td className="num">{p.atTarget ? fmtThousands(p.atTarget.pv10, 0) : "n/a"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+    </Section>
+  );
+}
+
+function RatioTable({ setup, set, theirPer, ourPer, per }: { setup: TradeSetup; set: (p: Partial<TradeSetup>) => void; theirPer: number | null; ourPer: number | null; per: string }) {
+  const g = ratioGrid(setup, theirPer, ourPer);
+  const near = (axis: number[], v: number | null) => (v === null ? -1 : axis.reduce((bi, x, i) => (Math.abs(x - v) < Math.abs(axis[bi] - v) ? i : bi), 0));
+  const ti = near(g.their, theirPer), oi = near(g.our, ourPer);
+  return (
+    <Section title="Ratio vs. price" note={`Their acres per one of ours at each pair of $/${per}. The highlighted cell is nearest the current values.`}>
+      <Row>
+        <NumberField label={`Their $/${per} from`} value={g.their[0]} onChange={(v) => set({ gridTheirStart: v })} min={1} step={100} prefix="$" width={140} />
+        <NumberField label="Step" value={setup.gridTheirStep} onChange={(v) => set({ gridTheirStep: v })} min={1} step={100} prefix="$" width={110} />
+        <NumberField label={`Our $/${per} from`} value={g.our[0]} onChange={(v) => set({ gridOurStart: v })} min={1} step={100} prefix="$" width={140} />
+        <NumberField label="Step" value={setup.gridOurStep} onChange={(v) => set({ gridOurStep: v })} min={1} step={100} prefix="$" width={110} />
+        <button className="link" onClick={() => set({ gridTheirStart: null, gridOurStart: null })}>Centre on current</button>
+      </Row>
+      <div className="table-wrap"><table className="mini trade-grid" data-testid="trade-grid">
+        <thead><tr><th>Their $ \ Our $</th>{g.our.map((o) => <th key={o} className="num">{fmtNumber(o, 0, "$")}</th>)}</tr></thead>
+        <tbody>
+          {g.their.map((th, i) => (
+            <tr key={th}><td className="sticky c1">{fmtNumber(th, 0, "$")}</td>
+              {g.cells[i].map((c, j) => <td key={j} className={`num${i === ti && j === oi ? " trade-current" : ""}`}>{ratio2(c)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+    </Section>
+  );
+}
+
+const round = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
+const fmtSigned = (x: number) => (x < 0 ? `-${fmtNumber(-x, 0, "$")}` : fmtNumber(x, 0, "$"));

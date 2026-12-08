@@ -238,3 +238,15 @@ svg.tchart{width:100%;height:auto;max-height:340px;background:var(--chart-bg);bo
 .footnotes ol{margin:0;padding-left:22px;color:var(--muted);font-size:12px;line-height:1.55}
 .footnotes li{margin-bottom:5px}.footnotes li:target{color:var(--text)}
 @media(max-width:900px){.band-returns{gap:24px}.kpi .kpi-value{font-size:44px}.app{grid-template-columns:1fr}.rail{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}.rail nav{flex-direction:row;flex-wrap:wrap}.rail .rail-foot{display:none}}
+
+/* Acreage trade */
+.trade-pkg{display:inline-flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.trade-pkg-name,.trade-text{border:1px solid transparent;background:transparent;color:var(--input-text);font:inherit;font-weight:600;padding:3px 5px;border-radius:6px;width:150px}
+.trade-pkg-name:hover,.trade-text:hover{border-color:var(--input-line)}
+.trade-pkg-name:focus,.trade-text:focus{outline:none;border-color:var(--focus);box-shadow:0 0 0 3px var(--focus-glow);background:var(--input-bg)}
+.trade-text{font-weight:400;width:200px}
+.trade-ours .field{min-width:0}.trade-ours td{vertical-align:middle}
+.trade-kv{padding-bottom:7px}.trade-kv b{color:var(--text);font-weight:600}
+.trade-headline{margin:10px 0 0;font-size:14px;color:var(--text)}
+.mini th.split,.mini td.split{border-left:2px solid var(--head-accent)}
+.trade-grid td.trade-current{background:var(--accent-fill)!important;font-weight:700;box-shadow:inset 0 0 0 2px var(--hm-base-ring)}

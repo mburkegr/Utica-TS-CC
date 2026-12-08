@@ -11,6 +11,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import type { DealResult, PeriodTable, FullCycleSummary, EngineData } from "../../engine/index";
 import { buildCarryTables, type CarryTables, type TextTable } from "../adapters/carryValueTables";
+import { buildTradeReport, type TradeReportTables } from "../adapters/acreageTrade";
 import { calcSlotEur, dealSummary, monthToIso, SCENARIO_DC_STEP } from "../../engine/index";
 import type { AppState } from "../state/types";
 import { Heatmap } from "../charts/Heatmap";
@@ -42,6 +43,8 @@ export interface EmailReportModel {
   sensitivities: ReportSection[];
   /** Carry value per net acre and, when generated, the bid each carry is worth (text tables). */
   carry?: CarryTables | null;
+  /** Acreage trade tables, when packages were valued for the current inputs. */
+  trade?: TradeReportTables | null;
   notGenerated: string[];
 }
 
@@ -112,6 +115,16 @@ export function emailReportHtml(m: EmailReportModel): string {
       parts.push(textTable(m.carry.equivalent));
     }
   }
+  if (m.trade) {
+    const textTable = (t: TextTable) => table(`<tr>${t.head.map((h, i) => th(h, i === 0)).join("")}</tr>` +
+      t.rows.map((row, ri) => `<tr>${row.map((cell, ci) => td(cell, { left: ci === 0, bg: ri % 2 ? C.zebra : undefined })).join("")}</tr>`).join(""));
+    parts.push(h2("Acreage trade"));
+    parts.push(note(m.trade.note));
+    parts.push(textTable(m.trade.ours));
+    parts.push(textTable(m.trade.ratios));
+    parts.push(textTable(m.trade.balance));
+    parts.push(textTable(m.trade.returns));
+  }
   if (m.notGenerated.length) parts.push(note(`Not included because they were not generated for this run: ${m.notGenerated.join("; ")}. Generate them on the Sensitivities tab, then export again.`));
 
   const body = `<div style="max-width:1100px;padding:16px;background:#FFFFFF;color:${C.ink};font-family:${FONT}">${parts.join("\n")}</div>`;
@@ -169,7 +182,7 @@ export async function buildEmailReport(state: AppState, render: ChartRenderer = 
   return emailReportHtml({
     dealName: state.ui.opportunityName, effectiveDate: monthToIso(r.settings.effectiveDate), ranAt: state.results.ranAt, exportedAt: now,
     summary, tc: buildTcAssumptions(r, calcSlotEur(r), perSlot, slotNames(state.inputs.slots)), quarterly: qa.table, quarterlySplitAt: qa.splitAt, charts, sensitivities: sections,
-    carry: data ? buildCarryTables(state, data) : null, notGenerated,
+    carry: data ? buildCarryTables(state, data) : null, trade: buildTradeReport(state), notGenerated,
   });
 }
 

@@ -10,7 +10,7 @@
  */
 import type { ModelInputs, UiState } from "../state/types";
 import { STATE_SCHEMA_VERSION } from "../state/types";
-import { defaultInputs, defaultSlot, nextMonthStartIso } from "../state/defaults";
+import { defaultInputs, defaultSlot, defaultTrade, nextMonthStartIso } from "../state/defaults";
 import type { PriceDeck } from "../../engine/index";
 
 export const ARCHIVE_COLLECTION = "archived_deals";
@@ -21,7 +21,8 @@ export interface ArchivedDeal {
   savedAt: string;
   schemaVersion: string;
   inputs: ModelInputs;
-  ui: Pick<UiState, "includeSlot" | "chartWindow">;
+  /** `trade` is absent on deals archived before the Acreage Trade tab. */
+  ui: Pick<UiState, "includeSlot" | "chartWindow"> & { trade?: UiState["trade"] };
 }
 
 export interface ArchiveStore {
@@ -36,9 +37,14 @@ export function archiveId(name: string): string {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
 }
 
-export function makeArchivedDeal(name: string, inputs: ModelInputs, ui: Pick<UiState, "includeSlot" | "chartWindow">, now = new Date()): ArchivedDeal {
+export function makeArchivedDeal(name: string, inputs: ModelInputs, ui: Pick<UiState, "includeSlot" | "chartWindow"> & { trade?: UiState["trade"] }, now = new Date()): ArchivedDeal {
   return { id: archiveId(name), name: name.trim(), savedAt: now.toISOString(), schemaVersion: STATE_SCHEMA_VERSION,
-    inputs: JSON.parse(JSON.stringify(inputs)), ui: { includeSlot: { ...ui.includeSlot }, chartWindow: ui.chartWindow } };
+    inputs: JSON.parse(JSON.stringify(inputs)), ui: { includeSlot: { ...ui.includeSlot }, chartWindow: ui.chartWindow, ...(ui.trade ? { trade: JSON.parse(JSON.stringify(ui.trade)) } : {}) } };
+}
+
+/** The trade setup to load from an archived deal: today's defaults for anything it did not save. */
+export function tradeFromArchive(d: ArchivedDeal): UiState["trade"] {
+  return { ...defaultTrade(), ...(d.ui.trade ?? {}) };
 }
 
 /**
@@ -60,7 +66,7 @@ function asDeal(id: string, body: Record<string, unknown> | undefined): Archived
   if (typeof body.name !== "string" || !inputs?.deal || !Array.isArray(inputs.slots)) return null;
   const ui = (body.ui ?? {}) as Partial<ArchivedDeal["ui"]>;
   return { id, name: body.name, savedAt: String(body.savedAt ?? ""), schemaVersion: String(body.schemaVersion ?? ""), inputs,
-    ui: { includeSlot: ui.includeSlot ?? {}, chartWindow: (ui.chartWindow ?? "10Y") as UiState["chartWindow"] } };
+    ui: { includeSlot: ui.includeSlot ?? {}, chartWindow: (ui.chartWindow ?? "10Y") as UiState["chartWindow"], ...(ui.trade ? { trade: ui.trade } : {}) } };
 }
 
 type DbNs = { collection(path: string): any; doc(path: string): any };
