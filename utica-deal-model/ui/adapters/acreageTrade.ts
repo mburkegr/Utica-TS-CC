@@ -360,7 +360,7 @@ export const signedMoney = (x: number | null) => (x === null || !Number.isFinite
 export const bootPhrase = (boot: number) => (boot ? `, with ${fmtNumber(Math.abs(boot), 0, "$")} cash ${boot > 0 ? "we pay" : "they pay"}` : "");
 
 export interface TradeGridReport { title: string; note: string; table: TextTable }
-export interface TradeReportTables { note: string; summary: { trading: TextTable; receiving: TextTable }; ours: TextTable; ratios: TextTable; balance: TextTable; returns: TextTable; ratioGrid: TradeGridReport; fullTrade: TradeGridReport }
+export interface TradeReportTables { note: string; summary: { note: string; trading: TextTable; receiving: TextTable }; ours: TextTable; ratios: TextTable; balance: TextTable; returns: TextTable; ratioGrid: TradeGridReport; fullTrade: TradeGridReport }
 
 /** Their $/acre and ours at the current values, as the Ratio vs. price and Full trade tables centre on them. */
 export function gridCurrent(setup: TradeSetup, tr: TradeRows): { theirPer: number | null; ourPer: number | null } {
@@ -388,9 +388,10 @@ export function buildTradeReport(state: AppState): TradeReportTables | null {
   const sr = sm.ratio === null ? "n/a" : ratio2(sm.ratio);
   return {
     summary: {
+      note: `NRI acres are net acres x NRI. Fill order: ${sm.receiving.rows.map((r, i) => `${i + 1}. ${r.name}`).join(", ")}. Our traded value${t.cashBoot ? " with the cash" : ""} buys package 1 until it is used up, then the next, each at its own $/acre.`,
       trading: { head: sh("Trading: our acreage"), rows: [...sm.trading.rows.map(sl), sl(sm.trading.available), ["% of our acreage traded", "", "", "", fmtPct(sm.trading.pct, 0)], sl(sm.trading.traded),
         ["Trade ratio", `${sr} : 1.00`, "", `${sr} of their ${unit}s for 1.0 of ours`, ""], sl({ ...sm.trading.remaining, name: "Remaining acreage" })] },
-      receiving: { head: sh(`Receiving: ${sm.receiving.rows.map((r) => r.name).join(" + ")}`), rows: [...sm.receiving.rows.map(sl), sl(sm.receiving.acquired),
+      receiving: { head: sh(`Receiving: ${sm.receiving.rows.map((r) => r.name).join(" + ")}`), rows: [...sm.receiving.rows.map((r, i) => sl({ ...r, name: `${i + 1}. ${r.name}` })), sl(sm.receiving.acquired),
         ...(sm.receiving.cash ? [[sm.receiving.cash > 0 ? "Includes cash we pay" : "Less cash they pay", "", "", "", money(Math.abs(sm.receiving.cash))]] : []),
         ...(sm.receiving.unspent > 0.5 ? [["Not covered by their packages", "", "", "", money(sm.receiving.unspent)]] : [])] },
     },
