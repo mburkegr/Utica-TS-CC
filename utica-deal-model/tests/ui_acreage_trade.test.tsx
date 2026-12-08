@@ -18,7 +18,7 @@ import { reducer } from "../ui/state/reducer";
 import { inputSignature } from "../ui/state/signature";
 import { makeArchivedDeal, tradeFromArchive } from "../ui/adapters/archive";
 import { prepareRun } from "../ui/adapters/prepareRun";
-import { ourSide, tradeRows, ratioGrid, fmtRatio, ratio2, solveBidForIrr, valuePackages, tradeSignature, buildTradeReport, basisAcres, signedMoney, OUR_PACKAGE_ID, packageName, rowPct, tradeSummary } from "../ui/adapters/acreageTrade";
+import { ourSide, tradeRows, ratioGrid, fmtRatio, ratio2, solveBidForIrr, valuePackages, tradeSignature, buildTradeReport, basisAcres, signedMoney, OUR_PACKAGE_ID, packageName, rowPct, tradeSummary, movePackage } from "../ui/adapters/acreageTrade";
 import { runDeal, runDealMetrics, fullCycleSummary, runStandaloneSlots } from "../engine/index";
 import { fmtPct, fmtMultiple, fmtNumber } from "../ui/format/format";
 import { buildEmailReport } from "../ui/export/emailReport";
@@ -194,6 +194,13 @@ async function main() {
     check("summary receiving: Larrick gets nothing once the value runs out", rc.rows[3].net === 0 && rc.rows[3].value === 0);
     check("summary receiving: total acquired 420.3 net, 336.2 NRI acres, our traded $2,824,461, nothing unspent", f1(rc.acquired.net) === "420.3" && f1(rc.acquired.nri) === "336.2" && f0(rc.acquired.value) === "$2,824,461" && rc.unspent < 0.5, `${f1(rc.acquired.net)} ${f1(rc.acquired.nri)} ${f0(rc.acquired.value)}`);
     check("summary trade ratio 1.50 : 1.00", sm.ratio !== null && ratio2(sm.ratio) === "1.50", String(sm.ratio));
+    // Fill order: Storm first means Storm is bought whole and Rubel SE becomes the partial one.
+    const reord = { ...ws, packages: movePackage(movePackage(ws.packages, 2, -1), 1, -1) };
+    const smR = tradeSummary(reord, tradeRows(reord, wv, []), wv, []);
+    check("moving Storm to fill first buys Storm whole, then Rubel SW, and Rubel SE takes the rest", reord.packages.map((p) => p.name).join(",") === "Storm,Rubel SW (3 wells),Rubel SE (2 wells),Larrick" && f1(smR.receiving.rows[0].net) === "139.1" && f1(smR.receiving.rows[1].net) === "198.7" && f1(smR.receiving.rows[2].net) === "82.5" && smR.receiving.rows[3].net === 0, smR.receiving.rows.map((r) => `${r.name} ${f1(r.net)}`).join(" | "));
+    check("same prices, so the fill order moves acres between packages but not the total acquired", f1(smR.receiving.acquired.net) === f1(sm.receiving.acquired.net) && Math.abs(smR.receiving.acquired.value! - sm.receiving.acquired.value!) < 1e-6);
+    check("movePackage leaves the order alone past either end", movePackage(ws.packages, 0, -1).map((p) => p.id).join("") === "abcd" && movePackage(ws.packages, 3, 1).map((p) => p.id).join("") === "abcd");
+    check("reordering packages keeps the valuation current; adding one does not", tradeSignature(assigned, { includeSlot: {}, trade: reord }) === tradeSignature(assigned, { includeSlot: {}, trade: ws }) && tradeSignature(assigned, { includeSlot: {}, trade: { ...ws, packages: [...ws.packages, { id: "e", name: "E" }] } }) !== tradeSignature(assigned, { includeSlot: {}, trade: ws }));
     // Counterfactuals: cash we pay buys more of Storm; enough value to buy everything leaves the rest unspent.
     const withCash = tradeSummary({ ...ws, cashBoot: 100000 }, tradeRows({ ...ws, cashBoot: 100000 }, wv, []), wv, []);
     check("cash we pay is spent on their acreage too", Math.abs(withCash.receiving.acquired.value! - 2924461) < 1 && withCash.receiving.rows[2].net > sm.receiving.rows[2].net);
@@ -245,6 +252,15 @@ async function main() {
   const cellNum = (sel: string) => Number((document.querySelector(sel)?.textContent ?? "NaN").replace(/[$,]/g, "") || "0");
   const acqV = cellNum("[data-sum='acquired'] td:last-child"), tradedV = cellNum("[data-sum='traded'] td:last-child"), unspentV = document.querySelector("[data-sum='unspent']") ? cellNum("[data-sum='unspent'] td:last-child") : 0;
   check("on the page, total acquired plus anything their packages do not cover equals our traded value", Number.isFinite(acqV) && tradedV > 0 && Math.abs(acqV + unspentV - tradedV) <= 1, `${acqV} + ${unspentV} vs ${tradedV}`);
+  {
+    const before = [...document.querySelectorAll("[data-testid='trade-sum-receiving'] [data-sum-pkg] td:first-child")].map((c) => c.textContent).join(",");
+    fireEvent.click(screen.getByTestId("trade-later-pkg-1"));
+    await waitFor(() => { if (document.querySelector("[data-package]")?.getAttribute("data-package") !== "pkg-2") throw new Error("order"); });
+    const after = [...document.querySelectorAll("[data-testid='trade-sum-receiving'] [data-sum-pkg] td:first-child")].map((c) => c.textContent).join(",");
+    check("on the page, moving package A later puts B first in the fill order and the summary, without asking to re-value", before === "Package A,Package B" && after === "Package B,Package A" && screen.getByTestId("trade-order-pkg-2").textContent === "1" && !/Inputs changed/.test(document.body.textContent ?? ""), `${before} -> ${after}`);
+    fireEvent.click(screen.getByTestId("trade-earlier-pkg-1"));
+    await waitFor(() => { if (document.querySelector("[data-package]")?.getAttribute("data-package") !== "pkg-1") throw new Error("order back"); });
+  }
   check("the full trade table is titled with our whole traded acreage", screen.getByTestId("trade-full-title").textContent === "Their net acres for all 200.00 of our net acres", screen.getByTestId("trade-full-title").textContent ?? "");
   const fullCells = [...document.querySelectorAll("[data-testid='trade-full-grid'] tbody tr")].map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent ?? ""));
   const ratioCells = [...document.querySelectorAll("[data-testid='trade-grid'] tbody tr")].map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent ?? ""));

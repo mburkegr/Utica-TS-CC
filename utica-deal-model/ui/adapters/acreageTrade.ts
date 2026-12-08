@@ -66,9 +66,17 @@ const round2 = (x: number) => Math.round(x * 100) / 100;
 // Valuation (engine runs)
 // ---------------------------------------------------------------------------
 /** Signature of everything a valuation depends on: engine inputs, include flags, package assignment, target. */
+/** Move the package at `i` one place earlier (-1) or later (+1); out of range leaves the order as it is. */
+export function movePackage<T>(packages: readonly T[], i: number, dir: -1 | 1): T[] {
+  const j = i + dir, out = [...packages];
+  if (i < 0 || i >= out.length || j < 0 || j >= out.length) return out;
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
+}
+
 export function tradeSignature(inputs: ModelInputs, ui: Pick<UiState, "includeSlot" | "trade">): string {
   const assign = inputs.slots.map((s) => [s.slotId, s.tradePackageId ?? null]);
-  return inputSignature(inputs, ui.includeSlot) + ":" + hashString(JSON.stringify({ assign, pk: ui.trade.packages.map((p) => p.id), t: ui.trade.targetIrr }));
+  return inputSignature(inputs, ui.includeSlot) + ":" + hashString(JSON.stringify({ assign, pk: ui.trade.packages.map((p) => p.id).sort(), t: ui.trade.targetIrr }));
 }
 
 function pv10(r: DealResult): number {
