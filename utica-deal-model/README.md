@@ -101,7 +101,12 @@ Towe trade workbook (`Towe_trade_02.18.26.xlsx`, Trade Table).
   left out of the trade). The package is a label on the slot
   (`tradePackageId`), like the slot name: the engine never reads it and the run
   signature leaves it out, so packaging never marks results stale. It travels
-  with the slot through duplicate, archive and load.
+  with the slot through duplicate, archive and load. The same table edits each
+  slot's $/acre bid (the slot input Development edits; read-only while the
+  deal bid override is on) and shows each slot's individual full-cycle IRR,
+  MOIC, net cash flow and payback from the model run, greyed once inputs change
+  until *Recalculate slot returns* re-runs the model in place. *Value
+  packages* re-runs the model first when it is out of date.
 - **Valuation** (*Value packages*). Each package runs through the engine as
   its own deal, as the standalone slot runs do. *At bid*: the value is the
   run's acquisition cost at the slots' bids (or the deal's bid override), with
