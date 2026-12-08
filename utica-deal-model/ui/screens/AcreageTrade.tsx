@@ -4,7 +4,7 @@ import { Section, Row, NumberField, Banner, ConfirmButton } from "../components/
 import { ExportButtons } from "../components/ExportButtons";
 import type { TradeSetup, TradeBasis, TradeValueMode, TradeOurRow, TradeValuation } from "../state/types";
 import type { FullCycleSummary } from "../../engine/index";
-import { valuePackages, tradeSignature, tradeRows, ratioGrid, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, OUR_PACKAGE_ID, OUR_PACKAGE_NAME, packageName, rowPct, modeledPct, effectivePct } from "../adapters/acreageTrade";
+import { valuePackages, tradeSignature, tradeRows, ratioGrid, fullTradeGrid, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, OUR_PACKAGE_ID, OUR_PACKAGE_NAME, packageName, rowPct, modeledPct, effectivePct } from "../adapters/acreageTrade";
 import { slotLabel } from "../format/slotName";
 import { fmtNumber, fmtPct, fmtMultiple, fmtThousands } from "../format/format";
 import { tradeCsv, safeFileStem } from "../format/csv";
@@ -232,6 +232,7 @@ export function AcreageTrade() {
 
           <PackageReturns valuation={valuation} />
           <RatioTable setup={t} set={set} theirPer={(total ?? rows[0])?.[t.valueMode === "bid" ? "bidPerAcre" : "targetPerAcre"] ?? null} ourPer={ours.tradedPricePerAcre} per={per} />
+          <FullTradeTable setup={t} theirPer={(total ?? rows[0])?.[t.valueMode === "bid" ? "bidPerAcre" : "targetPerAcre"] ?? null} ourPer={ours.tradedPricePerAcre} ourAcres={ours.tradedAcres} ourValue={ours.tradedValue} per={per} />
         </>
       )}
     </div>
@@ -298,6 +299,34 @@ function RatioTable({ setup, set, theirPer, ourPer, per }: { setup: TradeSetup; 
           {g.their.map((th, i) => (
             <tr key={th}><td className="sticky c1">{fmtNumber(th, 0, "$")}</td>
               {g.cells[i].map((c, j) => <td key={j} className={`num${i === ti && j === oi ? " trade-current" : ""}`}>{ratio2(c)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+    </Section>
+  );
+}
+
+/** Full trade: what all of our traded acreage buys of theirs, no cash, on the ratio table's price axes. */
+function FullTradeTable({ setup, theirPer, ourPer, ourAcres, ourValue, per }: { setup: TradeSetup; theirPer: number | null; ourPer: number | null; ourAcres: number; ourValue: number; per: string }) {
+  const g = fullTradeGrid(setup, theirPer, ourPer, ourAcres);
+  const near = (axis: number[], v: number | null) => (v === null ? -1 : axis.reduce((bi, x, i) => (Math.abs(x - v) < Math.abs(axis[bi] - v) ? i : bi), 0));
+  const ti = near(g.their, theirPer), oi = near(g.our, ourPer);
+  const now = theirPer && theirPer > 0 ? ourValue / theirPer : null;
+  return (
+    <Section title="Full trade" note={`No cash: we trade all ${fmtNumber(ourAcres, 2)} of the ${per}s we offer and take their acreage until our value runs out. Each cell is how many of their ${per}s that gets, at our $/${per} (across the top) and theirs (down the side). Same price axes as the table above.`}>
+      <p className="trade-headline" data-testid="trade-full-now">
+        {now === null ? "Value their packages to see what our acreage buys." : <>At current values, all <b>{fmtNumber(ourAcres, 2)}</b> of our {per}s (worth <b>{fmtNumber(ourValue, 0, "$")}</b>) get <b>{fmtNumber(now, 2)}</b> of their {per}s at <b>{fmtNumber(theirPer!, 0, "$")}</b> per {per}.</>}
+      </p>
+      <div className="table-wrap"><table className="mini trade-grid" data-testid="trade-full-grid">
+        <thead>
+          <tr><th colSpan={g.our.length + 1} className="trade-grid-title" data-testid="trade-full-title">Their {per}s for all {fmtNumber(ourAcres, 2)} of our {per}s</th></tr>
+          <tr><th>Their $/{per} &darr; &nbsp; Our $/{per} &rarr;</th>{g.our.map((o) => <th key={o} className="num">{fmtNumber(o, 0, "$")}</th>)}</tr>
+        </thead>
+        <tbody>
+          {g.their.map((th, i) => (
+            <tr key={th}><td className="sticky c1">{fmtNumber(th, 0, "$")}</td>
+              {g.cells[i].map((c, j) => <td key={j} className={`num${i === ti && j === oi ? " trade-current" : ""}`}>{fmtNumber(c, 2)}</td>)}
             </tr>
           ))}
         </tbody>

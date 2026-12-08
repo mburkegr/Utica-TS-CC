@@ -325,6 +325,25 @@ their TIGER lines. The coloured area follows the image, not TIGER: it extends
 one section column east of Washington into Fox township (Carroll), as drawn. Adjacent zones are simplified separately (1 px tolerance), so their
 shared edges can differ by up to about 60 m.
 
+**Acreage Position** (`opt.acreage_position`,
+`gis-data/layers/Acreage_Position_EPSG4326.geojson`, 942 tracts: 883
+Leasehold, 59 Minerals, 10,700.7 net acres in total) is our own Ohio position
+from the land system export `PAK_OH_Leasehold_Minerals_12022026`. Off by
+default, lazy, canvas, categorical by `CATEGORY` (`--gis-pos-lease-*`,
+`--gis-pos-min-*`, blue and magenta). `zIndex` and `selectionPriority` 70, the
+top of both stacks, since it is the position everything else is read against.
+Category `ownership`, so select mode neither loads nor picks it. Popup: title
+"<category> <tract>", net acres, effective date, lessee and lessor (both
+optional).
+
+Built by `gis-data/scripts/build_acreage_position.py`, standard library only:
+the source is Web Mercator, whose inverse is closed-form, so the shapefile and
+DBF are read directly and any other projection is refused. One feature per
+record keyed by `combined` (`TRACT_ID`, unique; the build fails on a blank or
+repeated key). Attributes as filed: `effectived` becomes ISO `EFFECTIVE_DATE`,
+`totalnetac` is `NET_ACRES` (74 tracts carry 0). The shapefile itself is not
+tracked; rebuild from a new export with the command in the script.
+
 ### Unit search and operator filter
 
 829 units cannot be picked out by eye, so `gis/search.ts` indexes them and

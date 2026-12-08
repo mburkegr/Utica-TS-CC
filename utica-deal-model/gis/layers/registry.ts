@@ -313,6 +313,33 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
       fallback: { label: "No cost", stroke: "--gis-dc-line", weight: 1.2, fill: "--gis-unit-other-fill", fillOpacity: 0.2 },
     },
   },
+  {
+    // Our own leasehold and mineral tracts, from the internal land shapefile
+    // (gis-data/scripts/build_acreage_position.py). Drawn and picked above every
+    // other layer: it is the position the rest of the map is read against.
+    id: "opt.acreage_position", name: "Acreage Position", category: "ownership", tier: "optional", geometry: "polygon",
+    source: { kind: "asset", manifestKey: "acreage_position" }, loading: "lazy", defaultVisible: false, renderer: "canvas",
+    zIndex: 70, idField: "TRACT_ID", nameField: "TRACT_ID", selectable: true, selectionPriority: 70,
+    description: "Our Ohio leasehold and mineral tracts (942 tracts, 10,701 net acres), colored by Leasehold or Minerals. Net acres, effective date, lessee and lessor as filed in the land system.",
+    attribution: "Internal land system export, PAK_OH_Leasehold_Minerals (2026-12-02), Web Mercator reprojected to EPSG:4326",
+    popup: {
+      title: (p) => `${p.CATEGORY ?? "Tract"} ${p.TRACT_ID ?? ""}`.trim(),
+      fields: [
+        { key: "NET_ACRES", label: "Net acres", format: "number" },
+        { key: "EFFECTIVE_DATE", label: "Effective", derive: (p) => hearingDate(p.EFFECTIVE_DATE) },
+        { key: "LESSEE", label: "Lessee", format: "text", optional: true },
+        { key: "LESSOR", label: "Lessor", format: "text", optional: true },
+      ],
+    },
+    style: {
+      kind: "categorical", field: "CATEGORY", order: ["Leasehold", "Minerals"],
+      classes: {
+        Leasehold: { label: "Leasehold", stroke: "--gis-pos-lease-line", weight: 1.2, opacity: 1, fill: "--gis-pos-lease-fill", fillOpacity: 0.45 },
+        Minerals: { label: "Minerals", stroke: "--gis-pos-min-line", weight: 1.2, opacity: 1, fill: "--gis-pos-min-fill", fillOpacity: 0.45 },
+      },
+      fallback: { label: "Other", stroke: "--gis-unit-other-line", weight: 1.2, fill: "--gis-unit-other-fill", fillOpacity: 0.3 },
+    },
+  },
 ];
 
 export const LAYER_REGISTRY: readonly LayerDefinition[] = [...REFERENCE_LAYERS, ...OPTIONAL_LAYERS];

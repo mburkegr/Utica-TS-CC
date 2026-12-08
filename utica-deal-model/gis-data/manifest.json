@@ -65,6 +65,14 @@
         "id": "5dd5dab29d47fc969f870fc6360bd063",
         "url": "/_blob/5dd5dab29d47fc969f870fc6360bd063"
       }
+    },
+    "acreage_position": {
+      "file": "gis-data/layers/Acreage_Position_EPSG4326.geojson",
+      "sha256": "41f59cbb494b551453b2c9ef4a61150bc6b7bb3018cf3edbaa54456470875072",
+      "asset": {
+        "id": "66801dd07f3eb2230ccc979154de59be",
+        "url": "/_blob/66801dd07f3eb2230ccc979154de59be"
+      }
     }
   }
 }

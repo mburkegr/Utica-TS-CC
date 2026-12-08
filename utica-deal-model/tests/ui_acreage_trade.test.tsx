@@ -191,7 +191,18 @@ async function main() {
   check("package returns show IRR and MOIC, with no PV-10 columns", ![...document.querySelectorAll("[data-testid='trade-returns'] th")].some((h) => /PV/.test(h.textContent ?? "")) && [...document.querySelectorAll("[data-testid='trade-returns'] th")].filter((h) => h.textContent === "MOIC").length === 2);
   check("package returns show the solved bid for the target IRR", /^\$[\d,]+$/.test(document.querySelector("[data-solved-bid='pkg-1']")?.textContent ?? ""), document.querySelector("[data-solved-bid='pkg-1']")?.textContent ?? "");
   check("the ratio vs. price table is titled with what a cell means", screen.getByTestId("trade-grid-title").textContent === "Their net acres for 1 of our net acres", screen.getByTestId("trade-grid-title").textContent ?? "");
-  check("the ratio vs. price table is drawn, with the current cell marked", document.querySelectorAll("[data-testid='trade-grid'] tbody tr").length === 7 && document.querySelectorAll(".trade-current").length === 1);
+  check("the ratio vs. price table is drawn, with the current cell marked", document.querySelectorAll("[data-testid='trade-grid'] tbody tr").length === 7 && document.querySelectorAll("[data-testid='trade-grid'] .trade-current").length === 1);
+  // Full trade: all 200 of our acres, no cash. Each cell = 200 x our $/acre over theirs; the headline is at current values.
+  check("the full trade table is titled with our whole traded acreage", screen.getByTestId("trade-full-title").textContent === "Their net acres for all 200.00 of our net acres", screen.getByTestId("trade-full-title").textContent ?? "");
+  const fullCells = [...document.querySelectorAll("[data-testid='trade-full-grid'] tbody tr")].map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent ?? ""));
+  const ratioCells = [...document.querySelectorAll("[data-testid='trade-grid'] tbody tr")].map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent ?? ""));
+  const theirTop = Number(fullCells[0][0].replace(/[$,]/g, "")), ourLeft = Number(document.querySelectorAll("[data-testid='trade-full-grid'] thead tr")[1].querySelectorAll("th")[1].textContent!.replace(/[$,]/g, ""));
+  check("a full trade cell is our 200 acres times our $/acre over theirs", fullCells[0][1] === fmtNumber((200 * ourLeft) / theirTop, 2) && fullCells.length === 7 && fullCells[0].length === 8, `${fullCells[0][1]} vs ${fmtNumber((200 * ourLeft) / theirTop, 2)}`);
+  check("full trade shares the ratio table's price axes", fullCells.every((r, i) => r[0] === ratioCells[i][0]));
+  const fullNow = screen.getByTestId("trade-full-now").textContent ?? "";
+  const parityAll = document.querySelector("[data-parity='all']")?.textContent ?? "";
+  check("with no cash, the full trade at current values equals the balancing table's acres at parity for all packages", (document.querySelector("[data-cash='all']") !== null) && parityAll !== "" && fullNow.includes(` get ${parityAll} of their`) && /all 200\.00 of our net acres \(worth \$2,400,000\)/.test(fullNow), `${fullNow} | parity ${parityAll}`);
+  check("the full trade table marks its current cell too", document.querySelectorAll("[data-testid='trade-full-grid'] .trade-current").length === 1);
   fireEvent.click(screen.getByTestId("trade-mode-target"));
   await waitFor(() => { if (!document.querySelector("[data-testid='trade-mode-target'][aria-pressed='true']")) throw new Error("mode"); });
   const parity = document.querySelector("[data-parity='pkg-1']")?.textContent ?? "";
