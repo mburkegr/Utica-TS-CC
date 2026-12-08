@@ -306,6 +306,25 @@ reprojected polygon to 0.25% on every feature; `DU_ID` is `PAD-<pad>`,
 across 17 records. `create_dat`, `create_by`, `edit_date` and `edit_by` are
 dropped: every record carries the export date and an ODNR service account.
 
+**Geo** (`opt.geo_overlay`, `gis-data/layers/Geo_Overlay_EPSG4326.geojson`,
+9 polygons) is the red, yellow and green zoning from a section-grid map image
+covering Paris (Stark), West (Columbiana), Brown, Augusta and Washington
+(Carroll) townships, traced into polygons rather than pinned as a picture, so
+it uses the categorical style, popup and legend like any other layer. The image
+has no legend, so `ZONE` is the colour as drawn (`red`, `yellow`, `green`) and
+the map shows it capitalized (`zoneLabel`). Off by default, lazy, svg;
+`zIndex` and `selectionPriority` 35, under Type Curve Areas and over every
+reference layer. Tokens `--gis-geo-<zone>-line` and `-fill`.
+
+Built by `gis-data/scripts/build_geo_overlay.py` from the tracked image
+`gis-data/source/geo_overlay.webp` and the townships layer. Placement is an
+affine fit to six township corners (`CONTROL_POINTS`); residuals are 0.6 to
+5.1 px, about 20 to 170 m at roughly 33 m a pixel, and the township lines not
+used as control points (Harrison, Center's stepped boundary) also land on
+their TIGER lines. The coloured area follows the image, not TIGER: it extends
+one section column east of Washington into Fox township (Carroll), as drawn. Adjacent zones are simplified separately (1 px tolerance), so their
+shared edges can differ by up to about 60 m.
+
 ### Unit search and operator filter
 
 829 units cannot be picked out by eye, so `gis/search.ts` indexes them and

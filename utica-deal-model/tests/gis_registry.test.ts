@@ -1,6 +1,6 @@
 /** Layer registry: consistent definitions, every asset key resolves through the manifest, every style token is defined for light and dark, legend order covers the phase classes. */
 import * as fs from "node:fs"; import * as path from "node:path";
-import { LAYER_REGISTRY, REFERENCE_LAYERS, OPTIONAL_LAYERS, PHASE_ORDER, UNIT_STATUS_ORDER, UNIT_STATUS_LABELS, OPERATOR_ALIASES, getLayer, validateRegistry, styleTokens, layersInDrawOrder, legendFor, phaseOf, regionOf, unitStatusLabel, operatorOf, dcPerFt, lateralFt, hearingDate, dcBand, DC_BANDS, resolveSourceUrl } from "../gis/index";
+import { LAYER_REGISTRY, REFERENCE_LAYERS, OPTIONAL_LAYERS, PHASE_ORDER, UNIT_STATUS_ORDER, UNIT_STATUS_LABELS, OPERATOR_ALIASES, getLayer, validateRegistry, styleTokens, layersInDrawOrder, legendFor, phaseOf, regionOf, unitStatusLabel, operatorOf, dcPerFt, lateralFt, hearingDate, dcBand, DC_BANDS, resolveSourceUrl, GEO_ZONE_ORDER, zoneLabel } from "../gis/index";
 import manifest from "../gis-data/manifest.json";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -16,12 +16,12 @@ check("townships, counties and phase windows show a name and no summary rows", [
 check("a title-only popup still names its feature", getLayer("ref.counties").popup.title({ NAMELSAD: "Carroll County" }) === "Carroll County" && getLayer("ref.phase_windows").popup.title({ Area: "North Lean Condensate" }) === "North Lean Condensate");
 check("the phase legend still classifies, even with the rows gone", phaseOf("North Lean Condensate") === "Lean Condensate" && regionOf("North Lean Condensate") === "North");
 check("a popup with no title is still rejected", validateRegistry([{ ...getLayer("ref.counties"), popup: { fields: [] } } as any], manifest as any).some((i) => /needs a title/.test(i)));
-check("three reference layers; type curve areas, drilling units, ODNR units and unit D&C are the optional layers", REFERENCE_LAYERS.length === 3 && OPTIONAL_LAYERS.map((l) => l.id).join(",") === "opt.tc_areas,opt.odnr_units,opt.drilling_units,opt.unit_dc");
+check("three reference layers; Geo, type curve areas, drilling units, ODNR units and unit D&C are the optional layers", REFERENCE_LAYERS.length === 3 && OPTIONAL_LAYERS.map((l) => l.id).join(",") === "opt.geo_overlay,opt.tc_areas,opt.odnr_units,opt.drilling_units,opt.unit_dc");
 check("every optional layer is off by default and lazy", OPTIONAL_LAYERS.every((l) => l.defaultVisible === false && l.loading === "lazy"));
 check("Type Curve Areas: labeled by TC_NUMBER with collision avoidance, above every reference layer in the selection stack", getLayer("opt.tc_areas").label?.field === "TC_NUMBER" && getLayer("opt.tc_areas").label?.avoidCollisions === true && getLayer("opt.tc_areas").selectionPriority > Math.max(...REFERENCE_LAYERS.map((l) => l.selectionPriority)));
 check("every manifest layer is referenced by exactly one registry entry", Object.keys((manifest as any).layers).every((k) => LAYER_REGISTRY.filter((l) => l.source.kind === "asset" && l.source.manifestKey === k).length === 1));
-check("draw order: phase windows, townships, counties, then operational layers on top", layersInDrawOrder().map((l) => l.id).join(",") === "ref.phase_windows,ref.townships,ref.counties,opt.tc_areas,opt.drilling_units,opt.odnr_units,opt.unit_dc");
-check("selection priority: unit D&C, ODNR units, drilling units, type curve areas, townships, counties, phase windows", [...LAYER_REGISTRY].sort((a, b) => b.selectionPriority - a.selectionPriority).map((l) => l.id).join(",") === "opt.unit_dc,opt.odnr_units,opt.drilling_units,opt.tc_areas,ref.townships,ref.counties,ref.phase_windows");
+check("draw order: phase windows, townships, counties, then operational layers on top", layersInDrawOrder().map((l) => l.id).join(",") === "ref.phase_windows,ref.townships,ref.counties,opt.geo_overlay,opt.tc_areas,opt.drilling_units,opt.odnr_units,opt.unit_dc");
+check("selection priority: unit D&C, ODNR units, drilling units, type curve areas, Geo, townships, counties, phase windows", [...LAYER_REGISTRY].sort((a, b) => b.selectionPriority - a.selectionPriority).map((l) => l.id).join(",") === "opt.unit_dc,opt.odnr_units,opt.drilling_units,opt.tc_areas,opt.geo_overlay,ref.townships,ref.counties,ref.phase_windows");
 // Drilling units are not "units" for analysis: that category keys picks on UNIT_ID, which drilling units do not carry.
 const du = getLayer("opt.drilling_units");
 check("drilling units sit outside the units category, so select mode neither loads nor picks them", du.category === "wells" && du.renderer === "canvas" && du.idField === "DU_ID");
@@ -35,6 +35,12 @@ check("the phase outline is one shared token, not a colour per class", phaseLaye
 check("PHASE_ORDER is still the geological order for anything listing phases", PHASE_ORDER.join("|") === "Oil|Rich Condensate|Condensate|Lean Condensate|Wet Gas|Dry Gas");
 check("counties keep their own outline token, distinct from townships", getLayer("ref.counties").style.kind === "static" && (getLayer("ref.counties").style as any).style.stroke === "--gis-county-line" && (getLayer("ref.townships").style as any).style.stroke === "--gis-township-line");
 check("phase classifier strips region and merges Dry Gas East/West", phaseOf("North Rich Condensate") === "Rich Condensate" && phaseOf("Core Dry Gas East") === "Dry Gas" && phaseOf("South Oil") === "Oil" && regionOf("Core Wet Gas") === "Core");
+
+// Geo: the traced image zones. Toggle reads "Geo"; the colour is the zone, shown capitalized, raw value untouched.
+const geo = getLayer("opt.geo_overlay");
+check("Geo: named Geo, optional, drawn under the type curve areas and above every reference layer", geo.name === "Geo" && geo.zIndex < getLayer("opt.tc_areas").zIndex && geo.zIndex > Math.max(...REFERENCE_LAYERS.map((l) => l.zIndex)));
+check("Geo legend: Red, Yellow, Green in that order", legendFor(geo).map((e) => e.label).join("|") === "Red|Yellow|Green", legendFor(geo).map((e) => e.label).join("|"));
+check("Geo popup capitalizes the zone and tolerates a missing one", geo.popup.title({ ZONE: "yellow" }) === "Geo: Yellow" && zoneLabel(undefined) === "Unknown" && GEO_ZONE_ORDER.join(",") === "red,yellow,green");
 
 // ODNR Units: the unit layer is canvas-rendered (829 polygons), keyed on UNIT_ID and styled by order status.
 const units = getLayer("opt.odnr_units");

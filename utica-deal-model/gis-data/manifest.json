@@ -57,6 +57,14 @@
         "id": "32f6d02c9ab6dad57eaa9a6b568aa7f8",
         "url": "/_blob/32f6d02c9ab6dad57eaa9a6b568aa7f8"
       }
+    },
+    "geo_overlay": {
+      "file": "gis-data/layers/Geo_Overlay_EPSG4326.geojson",
+      "sha256": "ebfa9b81e412275c8b5f99a7859d69d66c72b4ba42730c6ec64791237012584b",
+      "asset": {
+        "id": "5dd5dab29d47fc969f870fc6360bd063",
+        "url": "/_blob/5dd5dab29d47fc969f870fc6360bd063"
+      }
     }
   }
 }
