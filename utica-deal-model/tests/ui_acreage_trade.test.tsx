@@ -18,7 +18,7 @@ import { reducer } from "../ui/state/reducer";
 import { inputSignature } from "../ui/state/signature";
 import { makeArchivedDeal, tradeFromArchive } from "../ui/adapters/archive";
 import { prepareRun } from "../ui/adapters/prepareRun";
-import { ourSide, tradeRows, ratioGrid, fmtRatio, ratio2, solveBidForIrr, valuePackages, tradeSignature, buildTradeReport, basisAcres } from "../ui/adapters/acreageTrade";
+import { ourSide, tradeRows, ratioGrid, fmtRatio, ratio2, solveBidForIrr, valuePackages, tradeSignature, buildTradeReport, basisAcres, signedMoney } from "../ui/adapters/acreageTrade";
 import { runDeal, runDealMetrics, fullCycleSummary } from "../engine/index";
 import type { TradeSetup, TradeValuation, AppState } from "../ui/state/types";
 import { deck, lib } from "./adapters";
@@ -45,6 +45,18 @@ async function main() {
   check("their acres at parity equal the workbook's Total Acreage Acquired (477.10495945945934)", near(wb.rows[0].theirAcresAtParity, 477.10495945945934, 1e-9), String(wb.rows[0].theirAcresAtParity));
   check("so the Storm plug is the workbook's 139.1039971594594 acres", near(wb.rows[0].theirAcresAtParity! - rubelAcres, 139.1039971594594, 1e-9));
   check("the balancing gap is what the Rubel units fall short of our traded value", near(wb.rows[0].gap, rubelAcres * 7400 - 280.2045 * 12600));
+  // ---- cash boot ----
+  const wbCash = rubelAcres * 7400 - 280.2045 * 12600;
+  check("with no cash, cash to balance is the gap and the effective ratio is the price ratio", near(wb.rows[0].cashToBalance, wbCash) && near(wb.rows[0].gap, wbCash) && near(wb.rows[0].effectiveRatio, wb.rows[0].bidRatio!));
+  check("on the workbook's numbers the Rubel units alone fall short, so they would pay us about $1,029,370", wbCash < 0 && Math.round(-wbCash) === 1029370, String(wbCash));
+  const evened = tradeRows({ ...towe, cashBoot: wbCash }, wbVal, wbSlots).rows[0];
+  check("a boot equal to cash to balance closes the gap and leaves the Rubel acres at parity", near(evened.gap, 0, 1e-9) && near(evened.theirAcresAtParity, rubelAcres, 1e-9) && near(evened.ourAcresToBalance, 280.2045, 1e-9) && near(evened.effectiveRatio, rubelAcres / 280.2045, 1e-9));
+  check("the boot does not move the ratio of prices or cash to balance", near(evened.bidRatio, wb.rows[0].bidRatio!) && near(evened.cashToBalance, wbCash));
+  const wePay = tradeRows({ ...towe, cashBoot: 740000 }, wbVal, wbSlots).rows[0];
+  check("cash we pay buys $/acre-worth more of their acres ($740,000 at $7,400 is 100 acres)", near(wePay.theirAcresAtParity! - wb.rows[0].theirAcresAtParity!, 100, 1e-9) && near(wePay.gap, wbCash - 740000));
+  check("a setup saved before the boot existed counts as no cash", near(tradeRows({ ...towe, cashBoot: undefined as any }, wbVal, wbSlots).rows[0].gap, wbCash));
+  check("signed money shows a rounded zero as the app's dash, never -$0", signedMoney(-0.3) === "-" && signedMoney(-1029370.4) === "-$1,029,370" && signedMoney(null) === "n/a");
+
   const strip = ratioGrid({ ...towe, gridTheirStart: 5000, gridTheirStep: 1000, gridOurStart: 12600, gridOurStep: 1000 }, 7400, 12600);
   check("the ratio strip reproduces the workbook's 2.52 / 2.10 / 1.80 / 1.58 / 1.40 / 1.26 / 1.15", strip.cells.map((r) => ratio2(r[0])).join(" ") === "2.52 2.10 1.80 1.58 1.40 1.26 1.15", strip.cells.map((r) => ratio2(r[0])).join(" "));
   check("ratios round halves up as Excel does, where toFixed would not", (12600 / 8000).toFixed(2) === "1.57" && ratio2(12600 / 8000) === "1.58");
@@ -134,6 +146,23 @@ async function main() {
   await waitFor(() => { if (!document.querySelector("[data-testid='trade-mode-target'][aria-pressed='true']")) throw new Error("mode"); });
   const parity = document.querySelector("[data-parity='pkg-1']")?.textContent ?? "";
   check("switching balancing to the target-IRR value uses that value", parity === ((200 * 12000) / (pageA.atTarget!.value / pageA.netAcres)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), parity);
+  // Cash boot on the page: balance it, then flip who pays.
+  const allCash = document.querySelector("[data-cash='all']")?.textContent ?? "";
+  fireEvent.click(screen.getByTestId("trade-boot-balance"));
+  await waitFor(() => { if (document.querySelector("[data-gap='all']")?.textContent !== "-") throw new Error("gap not closed"); });
+  check("Balance with cash closes the All packages gap", document.querySelector("[data-gap='all']")?.textContent === "-" && allCash !== "-", allCash);
+  const bootIn = screen.getByTestId("trade-boot").querySelector("input") as HTMLInputElement;
+  const whoPays = allCash.startsWith("-") ? "they" : "we";
+  check("and sets the amount and who pays from the sign of cash to balance", document.querySelector(`[data-testid='trade-boot-${whoPays}'][aria-pressed='true']`) !== null && bootIn.value.replace(/[^\d]/g, "") === allCash.replace(/[^\d]/g, ""), `${whoPays} ${bootIn.value}`);
+  check("the headline shows the effective ratio counting the cash", /counting the cash/.test(screen.getByTestId("trade-headline").textContent ?? "") && /cash (we|they) pay/.test(screen.getByTestId("trade-headline").textContent ?? ""));
+  fireEvent.click(screen.getByTestId(`trade-boot-${whoPays === "we" ? "they" : "we"}`));
+  await waitFor(() => { if (document.querySelector("[data-gap='all']")?.textContent === "-") throw new Error("not flipped"); });
+  const dollars = (txt: string) => (txt.startsWith("-") ? -1 : 1) * Number(txt.replace(/[^\d]/g, ""));
+  const flipped = dollars(document.querySelector("[data-gap='all']")?.textContent ?? "");
+  check("flipping who pays leaves a gap of twice the cash to balance", Math.abs(flipped - 2 * dollars(allCash)) <= 1, `${flipped} vs ${2 * dollars(allCash)}`);
+  fireEvent.click(screen.getByTestId("trade-boot-clear"));
+  await waitFor(() => { if (document.querySelector("[data-gap='all']")?.textContent !== allCash) throw new Error("not cleared"); });
+  check("Clear removes the cash", document.querySelector("[data-gap='all']")?.textContent === allCash && !/counting the cash/.test(screen.getByTestId("trade-headline").textContent ?? ""));
   check("assigning packages did not mark the model stale", !/Inputs changed since last run/.test(document.body.textContent ?? ""));
   fireEvent.change(sel(3), { target: { value: "" } });
   await waitFor(() => { if (!/Inputs changed since packages were valued/.test(document.body.textContent ?? "")) throw new Error("not stale"); });

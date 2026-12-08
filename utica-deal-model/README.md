@@ -121,11 +121,20 @@ Towe trade workbook (`Towe_trade_02.18.26.xlsx`, Trade Table).
   (the workbook's "Total Acreage Acquired"). Package returns. A ratio vs. price
   table (the workbook's $5,000-11,000 strip, in two directions). Ratios round
   halves up as Excel's `FIXED` does.
+- **Cash boot.** A cash amount on our side of the trade, entered as *We pay*
+  or *They pay* (stored signed: positive when we pay). It adds to what we give
+  in the balancing figures: the gap after cash, our acres that with the cash
+  equal their package, and their acres our acreage plus the cash buys. *Cash to
+  balance* is the boot that evens the trade by itself, and *Balance with cash*
+  sets the boot to it. The ratio of prices does not move; the *effective
+  ratio* (their acres at parity per our acre traded) shows the trade with the
+  cash.
 - Saved with the working draft and with archived deals; the email export and
   a CSV carry the tables while the valuation is current.
 
 `tests/ui_acreage_trade.test.tsx` reproduces the workbook's 1.70 : 1.00 ratio,
-its 477.10 acres acquired and its ratio strip, and checks the target-IRR bid
+its 477.10 acres acquired and its ratio strip, checks the cash boot on the
+workbook's numbers, and checks the target-IRR bid
 against the engine on both sides of it.
 
 ## Provenance and validation
