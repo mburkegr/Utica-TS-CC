@@ -4,7 +4,7 @@ import { Section, Row, NumberField, Banner, ConfirmButton } from "../components/
 import { ExportButtons } from "../components/ExportButtons";
 import type { TradeSetup, TradeBasis, TradeValueMode, TradeOurRow, TradeValuation } from "../state/types";
 import type { FullCycleSummary } from "../../engine/index";
-import { valuePackages, tradeSignature, tradeRows, ratioGrid, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, TRADE_PV_RATE, OUR_PACKAGE_ID, OUR_PACKAGE_NAME, packageName, rowPct, modeledPct, effectivePct } from "../adapters/acreageTrade";
+import { valuePackages, tradeSignature, tradeRows, ratioGrid, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, OUR_PACKAGE_ID, OUR_PACKAGE_NAME, packageName, rowPct, modeledPct, effectivePct } from "../adapters/acreageTrade";
 import { slotLabel } from "../format/slotName";
 import { fmtNumber, fmtPct, fmtMultiple, fmtThousands } from "../format/format";
 import { tradeCsv, safeFileStem } from "../format/csv";
@@ -257,18 +257,17 @@ function PackageReturns({ valuation }: { valuation: TradeValuation }) {
   const { state } = useApp();
   const name = (id: string) => packageName(state.ui.trade.packages, id);
   const valued = valuation.packages.filter((p) => p.slotIds.length > 0);
-  const pv = `PV-${TRADE_PV_RATE * 100}`;
   return (
-    <Section title="Package returns" note={`Each package run as its own deal. ${pv} is the full-cycle cash flow, acquisition included, discounted at ${TRADE_PV_RATE * 100}% to the effective date. At the target IRR the bid is solved, so its IRR is the target by construction.`}>
+    <Section title="Package returns" note="Each package run as its own deal, full cycle, acquisition included. At the target IRR the bid is solved, so its IRR is the target by construction.">
       <div className="table-wrap"><table className="mini" data-testid="trade-returns">
-        <thead><tr><th>Package</th><th className="num">Net acres</th><th className="num">Bid ($/net acre)</th><th className="num">IRR</th><th className="num">MOIC</th><th className="num">{pv}</th>
-          <th className="num split">Bid at {fmtPct(valuation.targetIrr, 0)} IRR</th><th className="num">IRR</th><th className="num">MOIC</th><th className="num">{pv}</th></tr></thead>
+        <thead><tr><th>Package</th><th className="num">Net acres</th><th className="num">Bid ($/net acre)</th><th className="num">IRR</th><th className="num">MOIC</th>
+          <th className="num split">Bid at {fmtPct(valuation.targetIrr, 0)} IRR</th><th className="num">IRR</th><th className="num">MOIC</th></tr></thead>
         <tbody>
           {valued.map((p) => (
             <tr key={p.id} data-returns-row={p.id}>
               <td>{name(p.id)}</td><td className="num">{fmtNumber(p.netAcres, 2)}</td>
-              <td className="num">{p.atBid ? fmtNumber(p.atBid.value / p.netAcres, 0, "$") : "n/a"}</td><td className="num">{fmtPct(p.atBid?.irr, 1)}</td><td className="num">{fmtMultiple(p.atBid?.moic)}</td><td className="num">{p.atBid ? fmtThousands(p.atBid.pv10, 0) : "n/a"}</td>
-              <td className="num split" data-solved-bid={p.id}>{p.atTarget ? fmtNumber(p.atTarget.bid, 0, "$") : "not reached"}</td><td className="num">{fmtPct(p.atTarget?.irr, 1)}</td><td className="num">{fmtMultiple(p.atTarget?.moic)}</td><td className="num">{p.atTarget ? fmtThousands(p.atTarget.pv10, 0) : "n/a"}</td>
+              <td className="num">{p.atBid ? fmtNumber(p.atBid.value / p.netAcres, 0, "$") : "n/a"}</td><td className="num">{fmtPct(p.atBid?.irr, 1)}</td><td className="num">{fmtMultiple(p.atBid?.moic)}</td>
+              <td className="num split" data-solved-bid={p.id}>{p.atTarget ? fmtNumber(p.atTarget.bid, 0, "$") : "not reached"}</td><td className="num">{fmtPct(p.atTarget?.irr, 1)}</td><td className="num">{fmtMultiple(p.atTarget?.moic)}</td>
             </tr>
           ))}
         </tbody>

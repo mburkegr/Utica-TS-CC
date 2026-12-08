@@ -35,7 +35,7 @@
 import type { DealInputs, SlotInput, EngineData, DealResult } from "../../engine/index";
 import { runDeal, runDealMetrics, fullCycleSummary, xnpv } from "../../engine/index";
 import type { TextTable } from "./carryValueTables";
-import { fmtNumber, fmtPct, fmtMultiple, fmtThousands } from "../format/format";
+import { fmtNumber, fmtPct, fmtMultiple } from "../format/format";
 import type { AppState, ModelInputs, UiState, TradeSetup, TradeOurRow, TradePackageValue, TradeValuation, TradeBasis, TradeValueMode } from "../state/types";
 import { prepareRun } from "./prepareRun";
 import { inputSignature, hashString } from "../state/signature";
@@ -307,7 +307,7 @@ export function buildTradeReport(state: AppState): TradeReportTables | null {
       rows: all.map((r) => [r.name, fmtNumber(r.acres, 2), money(r.bidValue), money(r.bidPerAcre), fmtRatio(r.bidRatio), money(r.targetValue), money(r.targetPerAcre), fmtRatio(r.targetRatio)]) },
     balance: { head: ["Package", "Their value", "Our traded value", "Cash to balance", "Gap after cash", "Our acres to balance", "Their acres at parity", "Effective ratio"],
       rows: all.map((r) => [r.name, money(r.value), money(ours.tradedValue), signedMoney(r.cashToBalance), signedMoney(r.gap), fmtNumber(r.ourAcresToBalance, 2), fmtNumber(r.theirAcresAtParity, 2), fmtRatio(r.effectiveRatio)]) },
-    returns: { head: ["Package", "IRR at bid", "MOIC at bid", `PV-${TRADE_PV_RATE * 100} at bid`, `Bid at ${tgt} IRR`, `MOIC at ${tgt} IRR`],
-      rows: v.packages.filter((p) => p.slotIds.length > 0).map((p) => [name(p.id), fmtPct(p.atBid?.irr, 1), fmtMultiple(p.atBid?.moic), p.atBid ? fmtThousands(p.atBid.pv10, 0) : "n/a", p.atTarget ? money(p.atTarget.bid) : "not reached", fmtMultiple(p.atTarget?.moic)]) },
+    returns: { head: ["Package", "IRR at bid", "MOIC at bid", `Bid at ${tgt} IRR`, `MOIC at ${tgt} IRR`],
+      rows: v.packages.filter((p) => p.slotIds.length > 0).map((p) => [name(p.id), fmtPct(p.atBid?.irr, 1), fmtMultiple(p.atBid?.moic), p.atTarget ? money(p.atTarget.bid) : "not reached", fmtMultiple(p.atTarget?.moic)]) },
   };
 }
