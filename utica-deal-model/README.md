@@ -149,7 +149,8 @@ Towe trade workbook (`Towe_trade_02.18.26.xlsx`, Trade Table).
   any % to trade) and take theirs until our value runs out. A headline gives
   their acres at current values (our traded value / their $/acre), and a table
   on the ratio table's price axes gives it at each pair of prices: our traded
-  acres x our $/acre / their $/acre. On screen only.
+  acres x our $/acre / their $/acre. The email export and the CSV carry both
+  this table and the ratio vs. price table.
 - Saved with the working draft and with archived deals; the email export and
   a CSV carry the tables while the valuation is current.
 

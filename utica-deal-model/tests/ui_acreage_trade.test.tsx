@@ -21,6 +21,8 @@ import { prepareRun } from "../ui/adapters/prepareRun";
 import { ourSide, tradeRows, ratioGrid, fmtRatio, ratio2, solveBidForIrr, valuePackages, tradeSignature, buildTradeReport, basisAcres, signedMoney, OUR_PACKAGE_ID, packageName, rowPct } from "../ui/adapters/acreageTrade";
 import { runDeal, runDealMetrics, fullCycleSummary, runStandaloneSlots } from "../engine/index";
 import { fmtPct, fmtMultiple, fmtNumber } from "../ui/format/format";
+import { buildEmailReport } from "../ui/export/emailReport";
+import { tradeCsv } from "../ui/format/csv";
 import type { TradeSetup, TradeValuation, AppState } from "../ui/state/types";
 import { deck, lib } from "./adapters";
 import { loadJson, toDealInputs, toSlotInputs, type Frame } from "./harness";
@@ -150,6 +152,20 @@ async function main() {
   const rep = buildTradeReport(withVal);
   check("the export carries the trade tables when the valuation is current", rep !== null && rep.ratios.rows.length === 3 && rep.ratios.rows[2][0] === "All packages", String(rep?.ratios.rows.length));
   check("the export's package returns have no PV-10 either", rep !== null && !rep.returns.head.some((h) => /PV/.test(h)) && rep.returns.rows.every((r) => r.length === rep.returns.head.length));
+  // Ratio vs. price and Full trade in the export: 100 of our acres at $12,000, on the same axes as the page.
+  check("the export carries the ratio vs. price grid: 7 rows of their $/acre by 7 of ours", rep !== null && rep.ratioGrid.table.rows.length === 7 && rep.ratioGrid.table.head.length === 8 && rep.ratioGrid.title === "Ratio vs. price: their net acres for 1 of our net acres");
+  const gTheir = Number(rep!.fullTrade.table.rows[2][0].replace(/[$,]/g, "")), gOur = Number(rep!.fullTrade.table.head[3].replace(/[$,]/g, ""));
+  check("a ratio grid cell in the export is our $/acre over theirs", rep!.ratioGrid.table.rows[2][3] === ratio2(gOur / gTheir), `${rep!.ratioGrid.table.rows[2][3]} vs ${ratio2(gOur / gTheir)}`);
+  check("a full trade cell in the export is our 100 traded acres times our $/acre over theirs", rep!.fullTrade.table.rows[2][3] === fmtNumber((100 * gOur) / gTheir, 2) && rep!.fullTrade.title === "Full trade: their net acres for all 100.00 of our net acres", `${rep!.fullTrade.table.rows[2][3]} | ${rep!.fullTrade.title}`);
+  const repParity = rep!.balance.rows.find((r) => r[0] === "All packages")![6];
+  check("the export's full trade headline matches the balancing table's acres at parity (no cash)", rep!.fullTrade.note.includes(` get ${repParity} of theirs`), `${rep!.fullTrade.note} | ${repParity}`);
+  // The real export path: run the model on these inputs, then attach the same valuation.
+  const ePrep = prepareRun(withVal.inputs, withVal.ui), eSig = inputSignature(withVal.inputs, withVal.ui.includeSlot);
+  const ran = reducer(withVal, { type: "RUN_DONE", signature: eSig, base: runDeal(ePrep.slots, ePrep.deal, data), standalone: {}, fullCycle: {}, ranAt: "2026-12-08T12:00:00Z", runInputs: { deal: ePrep.deal, slots: ePrep.slots } });
+  const html = await buildEmailReport({ ...ran, results: { ...ran.results, trade: v } }, async () => null, new Date(), data);
+  check("the email renders both grids with their titles", html.includes("Ratio vs. price: their net acres for 1 of our net acres") && html.includes("Full trade: their net acres for all 100.00 of our net acres") && html.includes(rep!.fullTrade.table.rows[6][7]));
+  const csv = tradeCsv(withVal.ui.trade, tradeRows(withVal.ui.trade, v, withVal.inputs.slots), v);
+  check("the CSV carries both grids", /Ratio vs\. price: their acres for 1 of ours/.test(csv) && /Full trade, no cash: their acres for all 100 of ours/.test(csv), csv.split("\n").slice(-3).join(" / "));
   const moved = { ...withVal, inputs: { ...assigned, slots: assigned.slots.map((x, i) => (i === 0 ? { ...x, netAcres: x.netAcres + 5 } : x)) } };
   check("and leaves them out once the inputs change (the check above can fail)", buildTradeReport(moved) === null);
 

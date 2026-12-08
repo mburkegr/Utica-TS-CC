@@ -124,6 +124,11 @@ export function emailReportHtml(m: EmailReportModel): string {
     parts.push(textTable(m.trade.ratios));
     parts.push(textTable(m.trade.balance));
     parts.push(textTable(m.trade.returns));
+    for (const g of [m.trade.ratioGrid, m.trade.fullTrade]) {
+      parts.push(`<h3 style="font:700 13px ${FONT};color:${C.ink};margin:14px 0 2px 0">${esc(g.title)}</h3>`);
+      parts.push(note(g.note));
+      parts.push(textTable(g.table));
+    }
   }
   if (m.notGenerated.length) parts.push(note(`Not included because they were not generated for this run: ${m.notGenerated.join("; ")}. Generate them on the Sensitivities tab, then export again.`));
 
