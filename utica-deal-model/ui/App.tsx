@@ -82,7 +82,7 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
   const running = busy === "base";
   const setRunning = (b: boolean) => setBusy(b ? "base" : null);
 
-  const runModel = () => {
+  const runModel = (opts?: { stay?: boolean }) => {
     const prep = prepareRun(state.inputs, state.ui);
     if (prep.errors.length) { dispatch({ type: "RUN_FAILED", error: prep.errors.join(" "), validation: prep.errors }); return; }
     setRunning(true);
@@ -98,7 +98,7 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
           fullCycle[Number(id)] = run ? fullCycleSummary(run) : null;
         }
         dispatch({ type: "RUN_DONE", signature, base, standalone, fullCycle, ranAt: new Date().toISOString(), runInputs: { deal: prep.deal, slots: prep.slots } });
-        dispatch({ type: "SET_UI", patch: { tab: "results" } });
+        if (!opts?.stay) dispatch({ type: "SET_UI", patch: { tab: "results" } });
       } catch (e) {
         dispatch({ type: "RUN_FAILED", error: e instanceof Error ? e.message : String(e), validation: [] });
       } finally { setRunning(false); }
@@ -108,13 +108,13 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
   const r = state.results.base;
   const visited = (k: TabKey) => (k === "results" || k === "sensitivities" ? Boolean(r) : k === "units" ? unitAnalysis.rows.length > 0 : k === "archive" ? archive.deals.length > 0 : k === "trade" ? Boolean(state.results.trade) : true);
   return (
-    <AppContext.Provider value={{ state, dispatch, data, tcOptions, busy, setBusy }}>
+    <AppContext.Provider value={{ state, dispatch, data, tcOptions, busy, setBusy, runModel }}>
     <ArchiveContext.Provider value={archive}>
       <div className={`app${hidden ? " hidden" : ""}`} data-module="deal" aria-hidden={hidden || undefined}>
         <aside className="rail">
           <div className="brand"><Logo size={134} /><div className="brand-text">{brand.title}<small>{brand.subtitle}</small></div></div>
           {moduleNav}
-          <div className="rail-run"><button className="btn primary run" data-testid="run-model" onClick={runModel} disabled={busy !== null}>{running ? "Running..." : "Run Model"}</button></div>
+          <div className="rail-run"><button className="btn primary run" data-testid="run-model" onClick={() => runModel()} disabled={busy !== null}>{running ? "Running..." : "Run Model"}</button></div>
           <div className="rail-status">
             {busy ? <span className="running"><span className="spinner" /> {busy === "base" ? "Base model" : busy}</span>
               : stale ? <span className="stale">Inputs changed since last run</span>

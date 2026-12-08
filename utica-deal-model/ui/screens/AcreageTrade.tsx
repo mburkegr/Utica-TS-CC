@@ -3,10 +3,12 @@ import { useApp } from "../state/context";
 import { Section, Row, NumberField, Banner, ConfirmButton } from "../components/fields";
 import { ExportButtons } from "../components/ExportButtons";
 import type { TradeSetup, TradeBasis, TradeValueMode, TradeOurRow, TradeValuation } from "../state/types";
+import type { FullCycleSummary } from "../../engine/index";
 import { valuePackages, tradeSignature, tradeRows, ratioGrid, basisLabel, basisAcres, fmtRatio, ratio2, signedMoney, bootPhrase, nextId, nextPackageName, TRADE_PV_RATE } from "../adapters/acreageTrade";
 import { slotLabel } from "../format/slotName";
 import { fmtNumber, fmtPct, fmtMultiple, fmtThousands } from "../format/format";
 import { tradeCsv, safeFileStem } from "../format/csv";
+import { inputSignature } from "../state/signature";
 
 /**
  * Acreage trade: group the slots being analyzed (the other company's acreage)
@@ -16,7 +18,7 @@ import { tradeCsv, safeFileStem } from "../format/csv";
  * updates as you type.
  */
 export function AcreageTrade() {
-  const { state, dispatch, data, busy, setBusy } = useApp();
+  const { state, dispatch, data, busy, setBusy, runModel } = useApp();
   const t = state.ui.trade;
   const set = (patch: Partial<TradeSetup>) => dispatch({ type: "SET_TRADE", patch });
   const valuation = state.results.trade ?? null;
@@ -28,6 +30,13 @@ export function AcreageTrade() {
   const stem = safeFileStem(state.ui.opportunityName);
   const assigned = state.inputs.slots.filter((s) => s.tradePackageId && t.packages.some((p) => p.id === s.tradePackageId));
   const effectiveBid = (bid: number) => (state.inputs.deal.useBidOverride ? state.inputs.deal.bidOverride : bid);
+  // Slot returns come from the model run (one standalone run per slot). Editing a bid here changes the inputs,
+  // so the returns shown are the last run's until the model runs again.
+  const fullCycle = state.results.fullCycle;
+  const modelCurrent = state.results.signature !== null && state.results.signature === inputSignature(state.inputs, state.ui.includeSlot);
+  const modelRunning = busy === "base";
+  // "Value packages" with an out-of-date model run first re-runs the model, then values the packages once it lands.
+  const [valueAfterRun, setValueAfterRun] = React.useState(false);
 
   const runValuation = () => {
     if (busy) return;
@@ -40,6 +49,16 @@ export function AcreageTrade() {
       } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
       finally { setBusy(null); }
     }, 10);
+  };
+
+  React.useEffect(() => {
+    if (valueAfterRun && modelCurrent && busy === null) { setValueAfterRun(false); runValuation(); }
+    else if (valueAfterRun && busy === null && state.results.error) setValueAfterRun(false);
+  });
+  const valueAll = () => {
+    if (busy) return;
+    if (modelCurrent) runValuation();
+    else { setValueAfterRun(true); runModel({ stay: true }); }
   };
 
   const setOur = (id: string, patch: Partial<TradeOurRow>) => set({ ours: t.ours.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
@@ -58,8 +77,8 @@ export function AcreageTrade() {
         {t.basis === "nri" && <NumberField label="Normalize to NRI" value={round(t.refNri * 100, 4)} onChange={(v) => set({ refNri: v / 100 })} min={1} max={100} step={0.5} suffix="%" width={130} help="NRI acres = net acres x NRI / this NRI. At this NRI an acre counts the same on either basis." />}
         <NumberField label="Target IRR" value={round(t.targetIrr * 100, 4)} onChange={(v) => set({ targetIrr: v / 100 })} min={0} max={500} step={1} suffix="%" width={110} help="The 'at target IRR' value is the flat $/net acre bid at which each package earns this IRR." />
         <span className="grow" />
-        <span className="status">{busy === "Valuing packages" ? "Valuing..." : valuation ? (stale ? <span className="warn-text">Inputs changed since packages were valued</span> : `Valued ${new Date(valuation.ranAt).toLocaleTimeString()}`) : "Not valued yet"}</span>
-        <button className="btn primary" data-testid="trade-value" onClick={runValuation} disabled={busy !== null || assigned.length === 0}>Value packages</button>
+        <span className="status">{modelRunning ? "Running model..." : busy === "Valuing packages" ? "Valuing..." : valuation ? (stale ? <span className="warn-text">Inputs changed since packages were valued</span> : `Valued ${new Date(valuation.ranAt).toLocaleTimeString()}`) : "Not valued yet"}</span>
+        <button className="btn primary" data-testid="trade-value" onClick={valueAll} disabled={busy !== null || assigned.length === 0} title={modelCurrent ? undefined : "Re-runs the model for the slot returns, then values the packages"}>Value packages</button>
       </div>
       {error && <Banner kind="error">{error}</Banner>}
 
@@ -74,8 +93,8 @@ export function AcreageTrade() {
             </span>
           ))}
         </Row>
-        <div className="table-wrap"><table className="mini" data-testid="trade-slots">
-          <thead><tr><th>Slot</th><th>Unit</th><th>Type curve</th><th className="num">Net acres</th><th className="num">NRI</th>{t.basis === "nri" && <th className="num">NRI acres</th>}<th className="num">Bid ($/net acre)</th><th>Package</th></tr></thead>
+        <div className="table-wrap"><table className="mini trade-slots" data-testid="trade-slots">
+          <thead><tr><th>Slot</th><th>Unit</th><th>Type curve</th><th className="num">Net acres</th><th className="num">NRI</th>{t.basis === "nri" && <th className="num">NRI acres</th>}<th className="num">Bid ($/net acre)</th><th className="num split">Full-cycle IRR</th><th className="num">MOIC</th><th className="num">Net cash flow</th><th className="num">Payback</th><th>Package</th></tr></thead>
           <tbody>
             {state.inputs.slots.map((s) => {
               const excluded = state.ui.includeSlot[s.slotId] === false;
@@ -84,7 +103,10 @@ export function AcreageTrade() {
                   <td>{s.slotId}</td><td>{slotLabel(s)}{excluded ? <span className="muted"> (not included)</span> : null}</td><td>{s.tcName || "-"}</td>
                   <td className="num">{fmtNumber(s.netAcres, 2)}</td><td className="num">{fmtPct(s.netRevenueInterest, 2)}</td>
                   {t.basis === "nri" && <td className="num">{fmtNumber(basisAcres(s.netAcres, s.netRevenueInterest, t.basis, t.refNri), 2)}</td>}
-                  <td className="num">{fmtNumber(effectiveBid(s.bidPerAcre), 0, "$")}</td>
+                  <td className="num" data-trade-bid={s.slotId}>{state.inputs.deal.useBidOverride
+                    ? <span title="The deal's bid override applies to every slot; turn it off on Development to bid by slot">{fmtNumber(effectiveBid(s.bidPerAcre), 0, "$")}</span>
+                    : <NumberField value={s.bidPerAcre} onChange={(v) => dispatch({ type: "SET_SLOT", slotId: s.slotId, patch: { bidPerAcre: v } })} min={1} step={250} decimals={0} prefix="$" width={120} />}</td>
+                  <SlotReturns f={excluded ? undefined : fullCycle?.[s.slotId]} current={modelCurrent} slotId={s.slotId} />
                   <td><select aria-label={`Package for slot ${s.slotId}`} data-trade-slot={s.slotId} value={t.packages.some((p) => p.id === s.tradePackageId) ? s.tradePackageId : ""}
                     onChange={(e) => dispatch({ type: "SET_SLOT", slotId: s.slotId, patch: { tradePackageId: e.target.value || undefined } })}>
                     <option value="">Not in the trade</option>
@@ -95,7 +117,12 @@ export function AcreageTrade() {
             })}
           </tbody>
         </table></div>
-        {state.inputs.deal.useBidOverride && <p className="note">The deal's bid override ({fmtNumber(state.inputs.deal.bidOverride, 0, "$")}/acre) applies to every slot, so the "at bid" values use it.</p>}
+        {state.inputs.deal.useBidOverride && <p className="note">The deal's bid override ({fmtNumber(state.inputs.deal.bidOverride, 0, "$")}/acre) applies to every slot, so the "at bid" values use it. Turn it off on Development to edit bids by slot here.</p>}
+        <p className="note" data-testid="trade-slot-returns-note">
+          Bids edit the slot's $/acre bid, the same input as on Development. Returns are each slot's individual full-cycle returns (as in Full-cycle returns by slot on Results){" "}
+          {modelRunning ? "and are being recalculated." : modelCurrent ? "from the current run." : fullCycle ? <><span className="warn-text">from the last run; inputs have changed since.</span> </> : "once the model has run. "}
+          {!modelCurrent && !modelRunning && <button type="button" className="link" data-testid="trade-run-model" disabled={busy !== null} onClick={() => runModel({ stay: true })}>Recalculate slot returns</button>}
+        </p>
       </Section>
 
       <Section title="Our acreage offered" note={`What we would trade and what it is worth, in $ per ${per}. The % traded applies to the total, as in the Towe trade workbook.`}
@@ -189,6 +216,21 @@ export function AcreageTrade() {
         </>
       )}
     </div>
+  );
+}
+
+/** One slot's individual full-cycle returns from the model run; greyed when the run predates the current inputs. */
+function SlotReturns({ f, current, slotId }: { f: FullCycleSummary | null | undefined; current: boolean; slotId: number }) {
+  const cls = current ? "num" : "num ro";
+  if (f === undefined) return <><td className="num split">-</td><td className="num">-</td><td className="num">-</td><td className="num">-</td></>;
+  if (f === null) return <td colSpan={4} className="muted split">Run failed for this slot</td>;
+  return (
+    <>
+      <td className={`${cls} split`} data-slot-irr={slotId}>{fmtPct(f.irr, 1)}</td>
+      <td className={cls} data-slot-moic={slotId}>{fmtMultiple(f.moic)}</td>
+      <td className={cls}>{fmtThousands(f.netCashFlow, 0)}</td>
+      <td className={cls}>{f.paybackYears === null ? "N/A" : `${f.paybackYears.toFixed(1)} yrs`}</td>
+    </>
   );
 }
 

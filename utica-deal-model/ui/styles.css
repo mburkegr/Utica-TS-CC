@@ -248,6 +248,7 @@ svg.tchart{width:100%;height:auto;max-height:340px;background:var(--chart-bg);bo
 .trade-ours .field{min-width:0}.trade-ours td{vertical-align:middle}
 /* Inputs sit flush right under their right-aligned headers, so each header labels the box below it. */
 .trade-ours td.num .field{margin-left:auto}.trade-ours td.num input{text-align:right}
+.trade-slots .field{min-width:0;margin-left:auto}.trade-slots td{vertical-align:middle}.trade-slots td.num input{text-align:right;padding:3px 5px}
 .trade-kv{padding-bottom:7px}.trade-kv b{color:var(--text);font-weight:600}
 .trade-headline{margin:10px 0 0;font-size:14px;color:var(--text)}
 .mini th.split,.mini td.split{border-left:2px solid var(--head-accent)}

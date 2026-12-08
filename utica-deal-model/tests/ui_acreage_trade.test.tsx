@@ -19,7 +19,8 @@ import { inputSignature } from "../ui/state/signature";
 import { makeArchivedDeal, tradeFromArchive } from "../ui/adapters/archive";
 import { prepareRun } from "../ui/adapters/prepareRun";
 import { ourSide, tradeRows, ratioGrid, fmtRatio, ratio2, solveBidForIrr, valuePackages, tradeSignature, buildTradeReport, basisAcres, signedMoney } from "../ui/adapters/acreageTrade";
-import { runDeal, runDealMetrics, fullCycleSummary } from "../engine/index";
+import { runDeal, runDealMetrics, fullCycleSummary, runStandaloneSlots } from "../engine/index";
+import { fmtPct, fmtMultiple } from "../ui/format/format";
 import type { TradeSetup, TradeValuation, AppState } from "../ui/state/types";
 import { deck, lib } from "./adapters";
 import { loadJson, toDealInputs, toSlotInputs, type Frame } from "./harness";
@@ -139,6 +140,10 @@ async function main() {
   const ratioCell = document.querySelector("[data-trade-row='pkg-1'] [data-ratio='bid']")?.textContent ?? "";
   const pageA = (valuePackages({ ...inputs, slots: inputs.slots.map((x) => ({ ...x, tradePackageId: x.slotId < 3 ? "pkg-1" : "pkg-2" })) }, { ...st0.ui, trade: { ...defaultTrade(), packages: [{ id: "pkg-1", name: "Package A" }, { id: "pkg-2", name: "Package B" }] } }, data) as TradeValuation).packages[0];
   check("the page's ratio at bid is our $12,000 over package A's $/net acre at bid", ratioCell === fmtRatio(12000 / (pageA.atBid!.value / pageA.netAcres)), ratioCell);
+  check("Value packages with no model run first runs the model and stays on the trade tab", !!screen.queryByTestId("acreage-trade") && /from the current run/.test(screen.getByTestId("trade-slot-returns-note").textContent ?? ""));
+  const irrCell = (id: number) => document.querySelector(`[data-slot-irr='${id}']`)?.textContent ?? "";
+  const runSlots = runStandaloneSlots(prepareRun(inputs, st0.ui).slots, prepareRun(inputs, st0.ui).deal, data);
+  check("the slot table shows each slot's individual full-cycle IRR and MOIC from the run", irrCell(1) === fmtPct(runSlots[1]!.irr, 1) && document.querySelector("[data-slot-moic='2']")?.textContent === fmtMultiple(runSlots[2]!.moic), `${irrCell(1)} vs ${fmtPct(runSlots[1]!.irr, 1)}`);
   check("the table has a row per package and an All packages total", !!document.querySelector("[data-trade-row='pkg-2']") && !!document.querySelector("[data-trade-row='all']"));
   check("package returns show the solved bid for the target IRR", /^\$[\d,]+$/.test(document.querySelector("[data-solved-bid='pkg-1']")?.textContent ?? ""), document.querySelector("[data-solved-bid='pkg-1']")?.textContent ?? "");
   check("the ratio vs. price table is drawn, with the current cell marked", document.querySelectorAll("[data-testid='trade-grid'] tbody tr").length === 7 && document.querySelectorAll(".trade-current").length === 1);
@@ -167,6 +172,20 @@ async function main() {
   fireEvent.change(sel(3), { target: { value: "" } });
   await waitFor(() => { if (!/Inputs changed since packages were valued/.test(document.body.textContent ?? "")) throw new Error("not stale"); });
   check("moving a slot out of a package marks the valuation stale", /Inputs changed since packages were valued/.test(document.body.textContent ?? ""));
+
+  // Editing a bid on the trade table: the returns go stale until the model runs again.
+  const irrBefore = irrCell(1);
+  const bidBox = document.querySelector("[data-trade-bid='1'] input") as HTMLInputElement;
+  check("each slot's bid is editable on the trade table", !!bidBox && Number(bidBox.value) === inputs.slots[0].bidPerAcre, bidBox?.value);
+  fireEvent.focus(bidBox); fireEvent.change(bidBox, { target: { value: String(inputs.slots[0].bidPerAcre + 4000) } }); fireEvent.blur(bidBox);
+  await waitFor(() => { if (!/from the last run/.test(screen.getByTestId("trade-slot-returns-note").textContent ?? "")) throw new Error("not stale"); });
+  check("after a bid edit the slot returns are marked as from the last run", /from the last run/.test(screen.getByTestId("trade-slot-returns-note").textContent ?? "") && document.querySelector("[data-slot-irr='1']")?.classList.contains("ro") === true);
+  check("the edited bid holds in the slot input after the edit", Number((document.querySelector("[data-trade-bid='1'] input") as HTMLInputElement).value) === inputs.slots[0].bidPerAcre + 4000);
+  fireEvent.click(screen.getByTestId("trade-run-model"));
+  await waitFor(() => { if (!/from the current run/.test(screen.getByTestId("trade-slot-returns-note").textContent ?? "")) throw new Error("not rerun"); }, { timeout: 20000 });
+  const bumped = { ...inputs, slots: inputs.slots.map((x, i) => (i === 0 ? { ...x, bidPerAcre: x.bidPerAcre + 4000 } : x)) };
+  const rerun = runStandaloneSlots(prepareRun(bumped, st0.ui).slots, prepareRun(bumped, st0.ui).deal, data);
+  check("Recalculate slot returns re-runs in place: slot 1's IRR is the engine's at the new bid, and lower", irrCell(1) === fmtPct(rerun[1]!.irr, 1) && rerun[1]!.irr! < runSlots[1]!.irr! && irrCell(1) !== irrBefore && !!screen.queryByTestId("acreage-trade"), `${irrBefore} -> ${irrCell(1)}`);
 
   console.log(failures ? `\n${failures} check(s) FAILED` : "\nAcreage trade: all checks passed");
   process.exit(failures ? 1 : 0);
