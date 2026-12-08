@@ -250,6 +250,17 @@ export function ratioGrid(setup: TradeSetup, theirPer: number | null, ourPer: nu
   return { their, our, cells: their.map((t) => our.map((o) => o / t)) };
 }
 
+/**
+ * Full trade: the same price axes as the ratio grid, but each cell is how many
+ * of their acres we receive for all the acreage we trade (no cash): our traded
+ * acres times our $/acre over theirs, i.e. our traded value at that price over
+ * their $/acre.
+ */
+export function fullTradeGrid(setup: TradeSetup, theirPer: number | null, ourPer: number | null, ourAcres: number): { their: number[]; our: number[]; cells: number[][] } {
+  const g = ratioGrid(setup, theirPer, ourPer);
+  return { ...g, cells: g.cells.map((row) => row.map((r) => r * ourAcres)) };
+}
+
 /** Two decimals, halves rounded away from zero as Excel's FIXED does (12,600 / 8,000 = 1.575 shows 1.58, where toFixed gives 1.57). */
 export function ratio2(r: number): string {
   const c = Math.round(Number((Math.abs(r) * 100).toPrecision(12)));

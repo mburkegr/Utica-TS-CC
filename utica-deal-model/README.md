@@ -145,6 +145,11 @@ Towe trade workbook (`Towe_trade_02.18.26.xlsx`, Trade Table).
   sets the boot to it. The ratio of prices does not move; the *effective
   ratio* (their acres at parity per our acre traded) shows the trade with the
   cash.
+- **Full trade.** The no-cash view: we trade all the acreage we offer (after
+  any % to trade) and take theirs until our value runs out. A headline gives
+  their acres at current values (our traded value / their $/acre), and a table
+  on the ratio table's price axes gives it at each pair of prices: our traded
+  acres x our $/acre / their $/acre. On screen only.
 - Saved with the working draft and with archived deals; the email export and
   a CSV carry the tables while the valuation is current.
 

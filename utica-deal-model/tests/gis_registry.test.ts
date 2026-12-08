@@ -16,12 +16,12 @@ check("townships, counties and phase windows show a name and no summary rows", [
 check("a title-only popup still names its feature", getLayer("ref.counties").popup.title({ NAMELSAD: "Carroll County" }) === "Carroll County" && getLayer("ref.phase_windows").popup.title({ Area: "North Lean Condensate" }) === "North Lean Condensate");
 check("the phase legend still classifies, even with the rows gone", phaseOf("North Lean Condensate") === "Lean Condensate" && regionOf("North Lean Condensate") === "North");
 check("a popup with no title is still rejected", validateRegistry([{ ...getLayer("ref.counties"), popup: { fields: [] } } as any], manifest as any).some((i) => /needs a title/.test(i)));
-check("three reference layers; Geo, type curve areas, drilling units, ODNR units and unit D&C are the optional layers", REFERENCE_LAYERS.length === 3 && OPTIONAL_LAYERS.map((l) => l.id).join(",") === "opt.geo_overlay,opt.tc_areas,opt.odnr_units,opt.drilling_units,opt.unit_dc");
+check("three reference layers; Geo, type curve areas, drilling units, ODNR units, unit D&C and acreage position are the optional layers", REFERENCE_LAYERS.length === 3 && OPTIONAL_LAYERS.map((l) => l.id).join(",") === "opt.geo_overlay,opt.tc_areas,opt.odnr_units,opt.drilling_units,opt.unit_dc,opt.acreage_position");
 check("every optional layer is off by default and lazy", OPTIONAL_LAYERS.every((l) => l.defaultVisible === false && l.loading === "lazy"));
 check("Type Curve Areas: labeled by TC_NUMBER with collision avoidance, above every reference layer in the selection stack", getLayer("opt.tc_areas").label?.field === "TC_NUMBER" && getLayer("opt.tc_areas").label?.avoidCollisions === true && getLayer("opt.tc_areas").selectionPriority > Math.max(...REFERENCE_LAYERS.map((l) => l.selectionPriority)));
 check("every manifest layer is referenced by exactly one registry entry", Object.keys((manifest as any).layers).every((k) => LAYER_REGISTRY.filter((l) => l.source.kind === "asset" && l.source.manifestKey === k).length === 1));
-check("draw order: phase windows, townships, counties, then operational layers on top", layersInDrawOrder().map((l) => l.id).join(",") === "ref.phase_windows,ref.townships,ref.counties,opt.geo_overlay,opt.tc_areas,opt.drilling_units,opt.odnr_units,opt.unit_dc");
-check("selection priority: unit D&C, ODNR units, drilling units, type curve areas, Geo, townships, counties, phase windows", [...LAYER_REGISTRY].sort((a, b) => b.selectionPriority - a.selectionPriority).map((l) => l.id).join(",") === "opt.unit_dc,opt.odnr_units,opt.drilling_units,opt.tc_areas,opt.geo_overlay,ref.townships,ref.counties,ref.phase_windows");
+check("draw order: phase windows, townships, counties, then operational layers on top", layersInDrawOrder().map((l) => l.id).join(",") === "ref.phase_windows,ref.townships,ref.counties,opt.geo_overlay,opt.tc_areas,opt.drilling_units,opt.odnr_units,opt.unit_dc,opt.acreage_position");
+check("selection priority: acreage position, unit D&C, ODNR units, drilling units, type curve areas, Geo, townships, counties, phase windows", [...LAYER_REGISTRY].sort((a, b) => b.selectionPriority - a.selectionPriority).map((l) => l.id).join(",") === "opt.acreage_position,opt.unit_dc,opt.odnr_units,opt.drilling_units,opt.tc_areas,opt.geo_overlay,ref.townships,ref.counties,ref.phase_windows");
 // Drilling units are not "units" for analysis: that category keys picks on UNIT_ID, which drilling units do not carry.
 const du = getLayer("opt.drilling_units");
 check("drilling units sit outside the units category, so select mode neither loads nor picks them", du.category === "wells" && du.renderer === "canvas" && du.idField === "DU_ID");
@@ -41,6 +41,12 @@ const geo = getLayer("opt.geo_overlay");
 check("Geo: named Geo, optional, drawn under the type curve areas and above every reference layer", geo.name === "Geo" && geo.zIndex < getLayer("opt.tc_areas").zIndex && geo.zIndex > Math.max(...REFERENCE_LAYERS.map((l) => l.zIndex)));
 check("Geo legend: Red, Yellow, Green in that order", legendFor(geo).map((e) => e.label).join("|") === "Red|Yellow|Green", legendFor(geo).map((e) => e.label).join("|"));
 check("Geo popup capitalizes the zone and tolerates a missing one", geo.popup.title({ ZONE: "yellow" }) === "Geo: Yellow" && zoneLabel(undefined) === "Unknown" && GEO_ZONE_ORDER.join(",") === "red,yellow,green");
+
+// Acreage Position: our own tracts, on top of everything, outside the units category so select mode ignores it.
+const pos = getLayer("opt.acreage_position");
+check("Acreage Position: named for the toggle, ownership category, canvas, drawn and picked above every other layer", pos.name === "Acreage Position" && pos.category === "ownership" && pos.renderer === "canvas" && LAYER_REGISTRY.every((l) => l === pos || (l.zIndex < pos.zIndex && l.selectionPriority < pos.selectionPriority)));
+check("Acreage Position legend: Leasehold, Minerals", legendFor(pos).map((e) => e.label).join("|") === "Leasehold|Minerals");
+check("Acreage Position popup: titled by category and tract, effective date shown as m/d/yy", pos.popup.title({ CATEGORY: "Leasehold", TRACT_ID: "18512_0002" }) === "Leasehold 18512_0002" && pos.popup.fields.find((f) => f.key === "EFFECTIVE_DATE")!.derive!({ EFFECTIVE_DATE: "2024-04-23" }) === "4/23/24");
 
 // ODNR Units: the unit layer is canvas-rendered (829 polygons), keyed on UNIT_ID and styled by order status.
 const units = getLayer("opt.odnr_units");
