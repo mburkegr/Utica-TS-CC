@@ -16,6 +16,7 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { loadPriceDeck } from "../engine/pricing";
+import { priceDeckAsOf, fmtAsOfDate } from "../ui/adapters/priceDeckInfo";
 import { monthToIso } from "../engine/months";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -50,6 +51,10 @@ check("live deck is contiguous end to end",
   `${monthToIso(live.firstMonth)} .. ${monthToIso(live.lastMonth)}`);
 check("every live price is positive", live.rows.every((r) => r.oilPrice > 0 && r.gasPrice > 0));
 check("live deck records the source workbook", /^[0-9a-f]{64}$/.test(String(liveJson.source_sha256 ?? "")), String(liveJson.source_sha256 ?? "").slice(0, 16));
+check("live deck records the strip's as-of date as YYYY-MM-DD", /^\d{4}-\d{2}-\d{2}$/.test(String(liveJson.as_of ?? "")) && !Number.isNaN(Date.parse(liveJson.as_of)), String(liveJson.as_of));
+check("the as-of date is the one on the tracked CSV", read("data/source/price_deck.csv").split("\n").includes(`# as_of=${liveJson.as_of}`));
+check("Pricing tab adapter: as-of read from the deck and shown m/d/yy; missing or malformed reads as not recorded",
+  priceDeckAsOf() === liveJson.as_of && fmtAsOfDate("2026-12-08") === "12/8/26" && fmtAsOfDate("2027-01-15") === "1/15/27" && priceDeckAsOf({}) === null && priceDeckAsOf({ as_of: "12/8/26" }) === null);
 check("live deck carries its units", liveJson.units?.oil_price === "$/bbl WTI index" && liveJson.units?.gas_price === "$/Mcf Henry Hub index");
 
 // The economics only ever read the deck through a deal's effective date, so a

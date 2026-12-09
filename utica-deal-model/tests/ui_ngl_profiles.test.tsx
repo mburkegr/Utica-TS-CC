@@ -10,6 +10,8 @@ import { runDeal } from "../engine/index";
 import { prepareRun } from "../ui/adapters/prepareRun";
 import { deck, lib } from "./adapters";
 import { loadJson, toDealInputs, toSlotInputs, type Frame } from "./harness";
+import { fmtAsOfDate } from "../ui/adapters/priceDeckInfo";
+import deckJson from "../data/price_file_library.json";
 
 const data = { typeCurves: lib, priceDeck: deck };
 let failures = 0;
@@ -22,6 +24,8 @@ async function main() {
   const st = { ...initialState(deck), inputs, ui: { ...initialState(deck).ui, tab: "pricing" as const } };
   render(<App data={data} initial={st} restoreDraft={false} />);
   check("default profile table rendered", !!document.querySelector('[data-profile-table="default"]'));
+  const asOfText = screen.getByTestId("deck-as-of").textContent;
+  check("Pricing tab shows the price file strip's as-of date from the shipped deck", asOfText === `Price file strip as of ${fmtAsOfDate(deckJson.as_of)}`, String(asOfText));
   check("content total shows 100.0%", document.querySelector('[data-content-total="default"]')!.textContent!.startsWith("100.0%"));
   fireEvent.click(screen.getByTestId("add-ngl-profile"));
   const card = document.querySelector("[data-profile]") as HTMLElement;

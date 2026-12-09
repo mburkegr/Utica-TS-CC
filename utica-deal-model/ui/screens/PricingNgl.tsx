@@ -9,6 +9,7 @@ import { fmtMonth, fmtPct } from "../format/format";
 import { ConfirmButton, TextField } from "../components/fields";
 import { columnTabKeyDown } from "../components/columnTab";
 import { slotLabel } from "../format/slotName";
+import { priceDeckAsOf, fmtAsOfDate } from "../adapters/priceDeckInfo";
 
 type ComponentGroup = "content" | "recoverEthane" | "rejectEthane" | "nglShrink" | "nglPrices";
 const GROUPS: { key: ComponentGroup; label: string; step: number; decimals: number; max?: number; prefix?: string }[] = [
@@ -58,6 +59,7 @@ export function PricingNgl() {
   const set = (patch: Partial<typeof d>) => dispatch({ type: "SET_DEAL", patch });
   const setComp = (group: "content" | "recoverEthane" | "rejectEthane" | "nglShrink" | "nglPrices", comp: keyof NglComponents, v: number) => set({ [group]: { ...d[group], [comp]: v } });
   const maxStrip = maxStripMonths(d.effectiveDate, deck);
+  const asOf = priceDeckAsOf();
   const profiles = d.nglProfiles ?? [];
   const profileOptions = [{ value: "", label: "Default" }, ...profiles.map((p) => ({ value: p.id, label: p.name }))];
   const [selected, setSelected] = React.useState<Record<string, Set<number>>>({});
@@ -81,6 +83,7 @@ export function PricingNgl() {
         <Row>
           <Toggle label="Use monthly pricing file" checked={d.pricingMode === "file"} onChange={(v) => set({ pricingMode: v ? "file" : "flat" })} help="Off = flat oil and gas prices. On = deck for each commodity's strip months from the effective date, then the flat price." />
           {deck && <span className="muted">Deck: {fmtMonth(monthToIso(deck.firstMonth))} to {fmtMonth(monthToIso(deck.lastMonth))}</span>}
+          {deck && <span className="muted" data-testid="deck-as-of">Price file strip as of {asOf ? fmtAsOfDate(asOf) : "not recorded"}</span>}
           {!deck && d.pricingMode === "file" && <Banner kind="error">No price deck is loaded.</Banner>}
         </Row>
         <Row>

@@ -40,13 +40,17 @@ suite reads a frozen deck, so new prices cannot move a reconciliation result
 (ENGINE_VALIDATION_SUMMARY.md section 9).
 
 ```bash
-python3 data/scripts/build_price_deck.py extract <workbook.xlsx> data/source/price_deck.csv
+python3 data/scripts/build_price_deck.py extract <workbook.xlsx> data/source/price_deck.csv <as-of YYYY-MM-DD>
 python3 data/scripts/build_price_deck.py build data/source/price_deck.csv data/price_file_library.json
 npm test && npm run build      # then commit, including dist/index.html
 ```
 
 `extract` needs openpyxl and expects a first sheet with `month`, `oil_price`,
-`gas_price` columns; `build` is stdlib only. The deck is bundled into
+`gas_price` columns; `build` is stdlib only. The as-of date is when the strip
+was struck. The workbook does not carry it, so `extract` takes it as an
+argument and writes it to the CSV beside the rows; `build` refuses a CSV
+without one. It ships in the deck JSON as `as_of`, and the Pricing tab shows
+it ("Price file strip as of 12/8/26"). The deck is bundled into
 `dist/index.html` rather than fetched, so the artifact shows new prices only
 after a rebuild and a republish.
 
