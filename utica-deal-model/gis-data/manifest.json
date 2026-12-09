@@ -60,10 +60,10 @@
     },
     "geo_overlay": {
       "file": "gis-data/layers/Geo_Overlay_EPSG4326.geojson",
-      "sha256": "ebfa9b81e412275c8b5f99a7859d69d66c72b4ba42730c6ec64791237012584b",
+      "sha256": "bca12c213b6c941668835d2b41347d9156aad7f058a49d65fb3157dce9931f2e",
       "asset": {
-        "id": "5dd5dab29d47fc969f870fc6360bd063",
-        "url": "/_blob/5dd5dab29d47fc969f870fc6360bd063"
+        "id": "4bb60619017e996b7424d09728a3fa2e",
+        "url": "/_blob/4bb60619017e996b7424d09728a3fa2e"
       }
     },
     "acreage_position": {

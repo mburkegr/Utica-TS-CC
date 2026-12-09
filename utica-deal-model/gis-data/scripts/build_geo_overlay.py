@@ -1,27 +1,39 @@
 #!/usr/bin/env python3
 """
-Builds the Geo overlay layer by tracing the red, yellow and green zones off a
-map image and placing them on the map with township corners.
+Builds the Geo overlay layer by tracing the red, yellow and green zones off
+map images and placing them on the map with township corners.
 
     python3 gis-data/scripts/build_geo_overlay.py build \
-        gis-data/source/geo_overlay.webp \
+        gis-data/source \
         gis-data/base/Utica_Area_Townships_Only_2025.geojson \
         gis-data/layers/Geo_Overlay_EPSG4326.geojson
 
 Needs Pillow and numpy only.
 
-Source. `gis-data/source/geo_overlay.webp` is a section-grid map of Paris
-(Stark), West (Columbiana), Brown, Augusta and Washington (Carroll) townships
-with diagonal red, yellow and green bands. The colours are kept as the `zone`
-value exactly as drawn; the image carries no legend, so the layer does not
-claim what they mean.
+Sources. One entry in SOURCES per map image in the source directory; every
+feature carries its map's MAP label.
+- `geo_overlay.webp`: a section-grid map of Paris (Stark), West (Columbiana),
+  Brown, Augusta and Washington (Carroll) townships with diagonal red, yellow
+  and green bands. No title or legend.
+- `geo_overlay_aoi2.webp`: EMF Geoscience, Grey Rock AOI #2 (Southern AOI),
+  green-yellow-red map based on the Big Lime 2nd order residual (BL2OR),
+  14 April 2025. Union, Mill, Rush, Perry (Tuscarawas) and Washington
+  (Guernsey) townships. Rendered from the PDF at 100 dpi and cropped to the
+  map frame, so the north arrow and scale bar (green and red) are left out.
+- `geo_overlay_aoi3.webp`: EMF Geoscience, Grey Rock AOI 3, the same map type,
+  11 August 2026. Rumley, Archer, German, Green and Cadiz townships
+  (Harrison). Rendered and cropped the same way.
+The colours are kept as the `ZONE` value exactly as drawn; none of the maps
+says what the colours mean, so the layer does not claim it.
 
-Placement. CONTROL_POINTS pairs six township corners read off the image (the
-heavy township lines) with the same corners of the TIGER township polygons,
-and an affine transform is fitted to them by least squares. The build prints
-the residual at each point; at the time of writing they were 0.6 to 5.1 px,
-about 20 to 160 m, and every other township line in the image (Harrison,
-Center's stepped boundary) lands on its TIGER line.
+Placement. Each source pairs township corners read off its image (the heavy
+township lines) with the same corners of the TIGER township polygons, and an
+affine transform is fitted to them by least squares. The build prints the
+residual at each point. At the time of writing: the first map 0.6 to 5.1 px
+(about 20 to 160 m), AOI 2 0.0 to 2.7 px (up to about 65 m), AOI 3 0.6 to
+2.3 px (about 15 to 60 m). Corners where the map and TIGER disagree are left
+out: on AOI 3 the map frame cuts off Archer's west edge; on AOI 2 the Rush NW
+corner sits in Gnadenhutten's irregular lines.
 
 Tracing. Pixels are classed by distance to each zone colour, ignoring grey
 (text, section lines, the dashed outline). The coloured area is closed and
@@ -45,20 +57,44 @@ OPEN_PX = 4
 MIN_PIXELS = 400
 SIMPLIFY_PX = 1.0
 
-# (image x, image y), (township NAME, COUNTY_NAME, corner): corner is the
-# polygon's extreme vertex toward that compass direction.
-CONTROL_POINTS = [
-    ((419, 320), ("Paris", "Stark", "SE")),
-    ((132, 25), ("Paris", "Stark", "NW")),
-    ((716, 25), ("West", "Columbiana", "NE")),
-    ((23, 595), ("Brown", "Carroll", "SW")),
-    ((419, 598), ("Brown", "Carroll", "SE")),
-    ((667, 600), ("Augusta", "Carroll", "SE")),
+# Control points: (image x, image y), (township NAME, COUNTY_NAME, corner):
+# corner is the polygon's extreme vertex toward that compass direction.
+# `prefix` keeps the first map's feature ids as they were (geo-<zone>-<n>).
+SOURCES = [
+    {"image": "geo_overlay.webp", "map": "Paris, West, Brown, Augusta, Washington", "prefix": "geo", "control_points": [
+        ((419, 320), ("Paris", "Stark", "SE")),
+        ((132, 25), ("Paris", "Stark", "NW")),
+        ((716, 25), ("West", "Columbiana", "NE")),
+        ((23, 595), ("Brown", "Carroll", "SW")),
+        ((419, 598), ("Brown", "Carroll", "SE")),
+        ((667, 600), ("Augusta", "Carroll", "SE")),
+    ]},
+    {"image": "geo_overlay_aoi2.webp", "map": "AOI 2", "prefix": "geo-aoi2", "control_points": [
+        ((627.5, 68.5), ("Union", "Tuscarawas", "NE")),
+        ((357, 35.5), ("Union", "Tuscarawas", "NW")),
+        ((617.8, 734), ("Mill", "Tuscarawas", "SE")),
+        ((242, 600.5), ("Warwick", "Tuscarawas", "SE")),
+        ((615, 871), ("Rush", "Tuscarawas", "SE")),
+        ((68.5, 931), ("Perry", "Tuscarawas", "NW")),
+        ((403.5, 940.5), ("Perry", "Tuscarawas", "NE")),
+        ((399, 1279.5), ("Perry", "Tuscarawas", "SE")),
+        ((66.5, 1609.5), ("Washington", "Guernsey", "SW")),
+        ((394.5, 1620.5), ("Washington", "Guernsey", "SE")),
+    ]},
+    {"image": "geo_overlay_aoi3.webp", "map": "AOI 3", "prefix": "geo-aoi3", "control_points": [
+        ((73.7, 64), ("Rumley", "Harrison", "NW")),
+        ((392.5, 69), ("Rumley", "Harrison", "NE")),
+        ((378, 344.5), ("Rumley", "Harrison", "SE")),
+        ((378, 374.5), ("Green", "Harrison", "NW")),
+        ((702, 70), ("German", "Harrison", "NE")),
+        ((688, 380), ("German", "Harrison", "SE")),
+        ((368.5, 808), ("Green", "Harrison", "SW")),
+    ]},
 ]
 DIRS = {"NE": (1, 1), "NW": (-1, 1), "SE": (1, -1), "SW": (-1, -1)}
 
 
-def township_corners(path):
+def township_corners(path, control_points):
     fc = json.load(open(path))
     rings = {}
     for f in fc["features"]:
@@ -67,7 +103,7 @@ def township_corners(path):
         rings[(p["NAME"], p.get("COUNTY_NAME", ""))] = np.array([c for r in rs for c in r], float)
     k = np.cos(np.radians(40.7))
     out = []
-    for px, (name, county, corner) in CONTROL_POINTS:
+    for px, (name, county, corner) in control_points:
         pts = rings[(name, county)]
         sx, sy = DIRS[corner]
         out.append((px, pts[np.argmax(sx * pts[:, 0] * k + sy * pts[:, 1])]))
@@ -232,17 +268,22 @@ def inside(pt, r):
     return c
 
 
-def build(image, townships, out):
-    M, res = fit_affine(township_corners(townships))
-    for (px, (name, county, corner)), e in zip(CONTROL_POINTS, res):
+def trace_source(src, source_dir, townships):
+    cps = src["control_points"]
+    M, res = fit_affine(township_corners(townships, cps))
+    print(f"{src['map']} ({src['image']})")
+    for (px, (name, county, corner)), e in zip(cps, res):
         print(f"  {name} {corner} at {px}: residual {e:.1f} px")
     A_inv = np.linalg.inv(M[:2, :].T)
     to_geo = lambda p: (p - M[2]) @ A_inv.T
-    L = classify(image)
+    L = classify(f"{source_dir}/{src['image']}")
     features = []
     for k, (zone, _) in ZONES.items():
         rings = [to_geo(simplify_ring(r, SIMPLIFY_PX)) for r in trace(L == k)]
         rings = [r for r in rings if len(r) >= 3]
+        if not rings:
+            print(f"  {zone}: 0 features")
+            continue
         # The trace keeps interior on one side, so exteriors share a sign; the largest ring is an exterior.
         ext_sign = np.sign(signed_area(max(rings, key=lambda r: abs(signed_area(r)))))
         polys = [[r] for r in rings if np.sign(signed_area(r)) == ext_sign]
@@ -256,9 +297,14 @@ def build(image, townships, out):
                     r = r[::-1]
                 c = [[round(float(x), 6), round(float(y), 6)] for x, y in r]
                 coords.append(c + [c[0]])
-            features.append({"type": "Feature", "properties": {"GEO_ID": f"geo-{zone}-{i}", "ZONE": zone},
+            features.append({"type": "Feature", "properties": {"GEO_ID": f"{src['prefix']}-{zone}-{i}", "ZONE": zone, "MAP": src["map"]},
                              "geometry": {"type": "Polygon", "coordinates": coords}})
         print(f"  {zone}: {len(polys)} feature(s)")
+    return features
+
+
+def build(source_dir, townships, out):
+    features = [f for src in SOURCES for f in trace_source(src, source_dir, townships)]
     with open(out, "w") as f:
         json.dump({"type": "FeatureCollection", "features": features}, f, separators=(",", ":"))
         f.write("\n")

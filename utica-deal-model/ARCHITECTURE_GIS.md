@@ -307,23 +307,46 @@ across 17 records. `create_dat`, `create_by`, `edit_date` and `edit_by` are
 dropped: every record carries the export date and an ODNR service account.
 
 **Geo** (`opt.geo_overlay`, `gis-data/layers/Geo_Overlay_EPSG4326.geojson`,
-9 polygons) is the red, yellow and green zoning from a section-grid map image
-covering Paris (Stark), West (Columbiana), Brown, Augusta and Washington
-(Carroll) townships, traced into polygons rather than pinned as a picture, so
-it uses the categorical style, popup and legend like any other layer. The image
-has no legend, so `ZONE` is the colour as drawn (`red`, `yellow`, `green`) and
-the map shows it capitalized (`zoneLabel`). Off by default, lazy, svg;
-`zIndex` and `selectionPriority` 35, under Type Curve Areas and over every
-reference layer. Tokens `--gis-geo-<zone>-line` and `-fill`.
+22 polygons) is the red, yellow and green zoning from three section-grid map
+images, traced into polygons rather than pinned as pictures, so it uses the
+categorical style, popup and legend like any other layer. `MAP` names the
+image each feature came from, and the popup shows it:
 
-Built by `gis-data/scripts/build_geo_overlay.py` from the tracked image
-`gis-data/source/geo_overlay.webp` and the townships layer. Placement is an
-affine fit to six township corners (`CONTROL_POINTS`); residuals are 0.6 to
-5.1 px, about 20 to 170 m at roughly 33 m a pixel, and the township lines not
-used as control points (Harrison, Center's stepped boundary) also land on
-their TIGER lines. The coloured area follows the image, not TIGER: it extends
-one section column east of Washington into Fox township (Carroll), as drawn. Adjacent zones are simplified separately (1 px tolerance), so their
-shared edges can differ by up to about 60 m.
+| `MAP` | Source image | Townships | Features | Fit |
+|---|---|---|---|---|
+| Paris, West, Brown, Augusta, Washington | `geo_overlay.webp` (no title) | Paris (Stark), West (Columbiana), Brown, Augusta, Washington (Carroll) | 9 | 0.6 to 5.1 px, about 20 to 170 m |
+| AOI 2 | `geo_overlay_aoi2.webp`, EMF Geoscience, Grey Rock AOI #2 Southern AOI, 14 April 2025 | Union, Mill, Rush, Perry (Tuscarawas), Washington (Guernsey) | 6 | 0.0 to 2.7 px, up to about 65 m |
+| AOI 3 | `geo_overlay_aoi3.webp`, EMF Geoscience, Grey Rock AOI 3, 11 August 2026 | Rumley, Archer, German, Green, Cadiz (Harrison) | 7 | 0.6 to 2.3 px, about 15 to 60 m |
+
+AOI 2 and AOI 3 are titled "Green-Yellow-Red map based on BL2OR" (the Big
+Lime 2nd order residual). None of the three images has a legend, so `ZONE` is
+the colour as drawn (`red`, `yellow`, `green`) and the map shows it
+capitalized (`zoneLabel`). Off by default, lazy, svg; `zIndex` and
+`selectionPriority` 35, under Type Curve Areas and over every reference layer.
+Tokens `--gis-geo-<zone>-line` and `-fill`.
+
+Built by `gis-data/scripts/build_geo_overlay.py` from the tracked images in
+`gis-data/source/` and the townships layer. Each image has its own affine fit
+to township corners (`SOURCES`, about 26 m a pixel for AOI 2 and 3, 33 m for
+the first). The AOI images are the PDFs rendered at 100 dpi and cropped to the
+map frame, which leaves out the north arrow and scale bar (they are green and
+red). The township south of Perry on AOI 2 is Washington in Guernsey County,
+not Washington in Tuscarawas, which lies west of Perry.
+
+Corners where the image and TIGER disagree are left out of the fits: on AOI 3
+the map frame cuts off Archer's west edge, and on AOI 2 the Rush NW corner
+sits among Gnadenhutten's irregular lines (5.4 px when included). Checked
+outside the fits: AOI 3's Archer SE corner lands within about 2 px, and
+AOI 2's Washington SE corner predicted 1 px from where the map draws it before
+it was added. AOI 3 has a thin red sliver at its NE edge, east of German's
+line (about 6 by 30 px), below the speck threshold, so it is absorbed into
+the yellow beside it.
+
+On the first map the coloured area follows the image, not TIGER: it extends
+one section column east of Washington into Fox township (Carroll), as drawn.
+Adjacent zones are simplified separately (1 px tolerance), so their shared
+edges can differ by up to about 60 m. The first map's nine features are
+unchanged from when it was the only one, apart from the added `MAP`.
 
 **Acreage Position** (`opt.acreage_position`,
 `gis-data/layers/Acreage_Position_EPSG4326.geojson`, 942 tracts: 883

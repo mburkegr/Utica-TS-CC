@@ -196,17 +196,17 @@ export function zoneLabel(value: unknown): string { const s = String(value ?? ""
 /** Optional layers (Layer Library). Off by default, lazy-loaded on first toggle, cached for the session. */
 export const OPTIONAL_LAYERS: LayerDefinition[] = [
   {
-    // Traced from a section-grid map image (gis-data/source/geo_overlay.webp) by
-    // gis-data/scripts/build_geo_overlay.py. The image has no legend, so ZONE is
+    // Traced from section-grid map images (gis-data/source/geo_overlay*.webp) by
+    // gis-data/scripts/build_geo_overlay.py; MAP names the image. None has a legend, so ZONE is
     // the colour as drawn; drawn under every other optional layer.
     id: "opt.geo_overlay", name: "Geo", category: "reference", tier: "optional", geometry: "polygon",
     source: { kind: "asset", manifestKey: "geo_overlay" }, loading: "lazy", defaultVisible: false, renderer: "svg",
     zIndex: 35, idField: "GEO_ID", nameField: "ZONE", selectable: true, selectionPriority: 35,
-    description: "Red, yellow and green zones across Paris, West, Brown, Augusta and Washington townships, traced from a map image and placed on township corners (fit within about 170 m). Zones are named by colour as drawn.",
-    attribution: "Internal map image, georeferenced to TIGER 2025 township corners",
+    description: "Red, yellow and green zones from three maps, traced and placed on township corners: Paris, West, Brown, Augusta and Washington (fit within about 170 m); AOI 2, Union, Mill, Rush, Perry and Washington (Guernsey) (within about 65 m); AOI 3, Rumley, Archer, German, Green and Cadiz (within about 60 m). AOI 2 and 3 are EMF Geoscience green-yellow-red maps based on the Big Lime 2nd order residual. Zones are named by colour as drawn.",
+    attribution: "Internal map image; EMF Geoscience AOI 2 (14 April 2025) and AOI 3 (11 August 2026) GYR maps; georeferenced to TIGER 2025 township corners",
     popup: {
       title: (p) => `Geo: ${zoneLabel(p.ZONE)}`,
-      fields: [{ key: "ZONE", label: "Zone", derive: (p) => zoneLabel(p.ZONE) }],
+      fields: [{ key: "ZONE", label: "Zone", derive: (p) => zoneLabel(p.ZONE) }, { key: "MAP", label: "Map", format: "text" }],
     },
     style: {
       kind: "categorical", field: "ZONE", order: [...GEO_ZONE_ORDER],
