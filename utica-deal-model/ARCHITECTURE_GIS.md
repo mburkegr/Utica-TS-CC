@@ -319,9 +319,12 @@ image each feature came from, and the popup shows it:
 | AOI 3 | `geo_overlay_aoi3.webp`, EMF Geoscience, Grey Rock AOI 3, 11 August 2026 | Rumley, Archer, German, Green, Cadiz (Harrison) | 7 | 0.6 to 2.3 px, about 15 to 60 m |
 
 AOI 2 and AOI 3 are titled "Green-Yellow-Red map based on BL2OR" (the Big
-Lime 2nd order residual). None of the three images has a legend, so `ZONE` is
-the colour as drawn (`red`, `yellow`, `green`) and the map shows it
-capitalized (`zoneLabel`). Off by default, lazy, svg; `zIndex` and
+Lime 2nd order residual). None of the three images has a legend; the owner
+gave the meaning (2026-12-09): red is high risk, yellow moderate risk, green
+good. `ZONE` keeps the colour as drawn (`red`, `yellow`, `green`) and the map
+translates it at display time (`GEO_ZONE_LABELS`, `geoRiskLabel`): the legend
+and popup title show the rating, and the popup also shows the colour
+(`zoneLabel`). An unrecognised colour shows as itself. Off by default, lazy, svg; `zIndex` and
 `selectionPriority` 35, under Type Curve Areas and over every reference layer.
 Tokens `--gis-geo-<zone>-line` and `-fill`.
 

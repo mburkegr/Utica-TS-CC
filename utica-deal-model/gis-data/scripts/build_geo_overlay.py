@@ -23,8 +23,9 @@ feature carries its map's MAP label.
 - `geo_overlay_aoi3.webp`: EMF Geoscience, Grey Rock AOI 3, the same map type,
   11 August 2026. Rumley, Archer, German, Green and Cadiz townships
   (Harrison). Rendered and cropped the same way.
-The colours are kept as the `ZONE` value exactly as drawn; none of the maps
-says what the colours mean, so the layer does not claim it.
+The colours are kept as the `ZONE` value exactly as drawn. None of the maps
+has a legend; the owner gave the meaning (red high risk, yellow moderate,
+green good), which the registry applies at display time.
 
 Placement. Each source pairs township corners read off its image (the heavy
 township lines) with the same corners of the TIGER township polygons, and an

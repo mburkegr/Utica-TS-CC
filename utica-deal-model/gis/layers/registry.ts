@@ -192,25 +192,29 @@ export function hearingDate(value: unknown): string {
 export const GEO_ZONE_ORDER = ["red", "yellow", "green"] as const;
 /** "red" → "Red". The raw value stays lowercase in the data. */
 export function zoneLabel(value: unknown): string { const s = String(value ?? "").trim(); return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : "Unknown"; }
+/** What each colour means, per the owner: red high risk, yellow moderate, green good. Keyed by the raw ZONE. */
+export const GEO_ZONE_LABELS: Record<(typeof GEO_ZONE_ORDER)[number], string> = { red: "High risk", yellow: "Moderate risk", green: "Good" };
+/** "red" → "High risk". An unrecognised colour shows as the colour itself rather than being hidden. */
+export function geoRiskLabel(value: unknown): string { const k = String(value ?? "").trim().toLowerCase(); return (GEO_ZONE_LABELS as Record<string, string>)[k] ?? zoneLabel(value); }
 
 /** Optional layers (Layer Library). Off by default, lazy-loaded on first toggle, cached for the session. */
 export const OPTIONAL_LAYERS: LayerDefinition[] = [
   {
     // Traced from section-grid map images (gis-data/source/geo_overlay*.webp) by
-    // gis-data/scripts/build_geo_overlay.py; MAP names the image. None has a legend, so ZONE is
-    // the colour as drawn; drawn under every other optional layer.
+    // gis-data/scripts/build_geo_overlay.py; MAP names the image. ZONE is the colour as drawn;
+    // the map shows its meaning (geoRiskLabel). Drawn under every other optional layer.
     id: "opt.geo_overlay", name: "Geo", category: "reference", tier: "optional", geometry: "polygon",
     source: { kind: "asset", manifestKey: "geo_overlay" }, loading: "lazy", defaultVisible: false, renderer: "svg",
     zIndex: 35, idField: "GEO_ID", nameField: "ZONE", selectable: true, selectionPriority: 35,
-    description: "Red, yellow and green zones from three maps, traced and placed on township corners: Paris, West, Brown, Augusta and Washington (fit within about 170 m); AOI 2, Union, Mill, Rush, Perry and Washington (Guernsey) (within about 65 m); AOI 3, Rumley, Archer, German, Green and Cadiz (within about 60 m). AOI 2 and 3 are EMF Geoscience green-yellow-red maps based on the Big Lime 2nd order residual. Zones are named by colour as drawn.",
+    description: "Red, yellow and green zones from three maps, traced and placed on township corners: Paris, West, Brown, Augusta and Washington (fit within about 170 m); AOI 2, Union, Mill, Rush, Perry and Washington (Guernsey) (within about 65 m); AOI 3, Rumley, Archer, German, Green and Cadiz (within about 60 m). AOI 2 and 3 are EMF Geoscience green-yellow-red maps based on the Big Lime 2nd order residual. Red is high risk, yellow moderate risk, green good.",
     attribution: "Internal map image; EMF Geoscience AOI 2 (14 April 2025) and AOI 3 (11 August 2026) GYR maps; georeferenced to TIGER 2025 township corners",
     popup: {
-      title: (p) => `Geo: ${zoneLabel(p.ZONE)}`,
-      fields: [{ key: "ZONE", label: "Zone", derive: (p) => zoneLabel(p.ZONE) }, { key: "MAP", label: "Map", format: "text" }],
+      title: (p) => `Geo: ${geoRiskLabel(p.ZONE)}`,
+      fields: [{ key: "ZONE", label: "Rating", derive: (p) => geoRiskLabel(p.ZONE) }, { key: "ZONE", label: "Colour", derive: (p) => zoneLabel(p.ZONE) }, { key: "MAP", label: "Map", format: "text" }],
     },
     style: {
       kind: "categorical", field: "ZONE", order: [...GEO_ZONE_ORDER],
-      classes: Object.fromEntries(GEO_ZONE_ORDER.map((z) => [z, { label: zoneLabel(z), stroke: `--gis-geo-${z}-line` as StyleToken, weight: 1, opacity: 0.9, fill: `--gis-geo-${z}-fill` as StyleToken, fillOpacity: 0.4 }])) as Record<string, PathStyle & { label: string }>,
+      classes: Object.fromEntries(GEO_ZONE_ORDER.map((z) => [z, { label: GEO_ZONE_LABELS[z], stroke: `--gis-geo-${z}-line` as StyleToken, weight: 1, opacity: 0.9, fill: `--gis-geo-${z}-fill` as StyleToken, fillOpacity: 0.4 }])) as Record<string, PathStyle & { label: string }>,
       fallback: { label: "Other", stroke: "--gis-unit-other-line", weight: 1, fill: "--gis-unit-other-fill", fillOpacity: 0.3 },
     },
   },

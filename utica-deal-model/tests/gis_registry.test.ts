@@ -1,6 +1,6 @@
 /** Layer registry: consistent definitions, every asset key resolves through the manifest, every style token is defined for light and dark, legend order covers the phase classes. */
 import * as fs from "node:fs"; import * as path from "node:path";
-import { LAYER_REGISTRY, REFERENCE_LAYERS, OPTIONAL_LAYERS, PHASE_ORDER, UNIT_STATUS_ORDER, UNIT_STATUS_LABELS, OPERATOR_ALIASES, getLayer, validateRegistry, styleTokens, layersInDrawOrder, legendFor, phaseOf, regionOf, unitStatusLabel, operatorOf, dcPerFt, lateralFt, hearingDate, dcBand, DC_BANDS, resolveSourceUrl, GEO_ZONE_ORDER, zoneLabel } from "../gis/index";
+import { LAYER_REGISTRY, REFERENCE_LAYERS, OPTIONAL_LAYERS, PHASE_ORDER, UNIT_STATUS_ORDER, UNIT_STATUS_LABELS, OPERATOR_ALIASES, getLayer, validateRegistry, styleTokens, layersInDrawOrder, legendFor, phaseOf, regionOf, unitStatusLabel, operatorOf, dcPerFt, lateralFt, hearingDate, dcBand, DC_BANDS, resolveSourceUrl, GEO_ZONE_ORDER, GEO_ZONE_LABELS, zoneLabel, geoRiskLabel } from "../gis/index";
 import manifest from "../gis-data/manifest.json";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -39,8 +39,11 @@ check("phase classifier strips region and merges Dry Gas East/West", phaseOf("No
 // Geo: the traced image zones. Toggle reads "Geo"; the colour is the zone, shown capitalized, raw value untouched.
 const geo = getLayer("opt.geo_overlay");
 check("Geo: named Geo, optional, drawn under the type curve areas and above every reference layer", geo.name === "Geo" && geo.zIndex < getLayer("opt.tc_areas").zIndex && geo.zIndex > Math.max(...REFERENCE_LAYERS.map((l) => l.zIndex)));
-check("Geo legend: Red, Yellow, Green in that order", legendFor(geo).map((e) => e.label).join("|") === "Red|Yellow|Green", legendFor(geo).map((e) => e.label).join("|"));
-check("Geo popup capitalizes the zone and tolerates a missing one", geo.popup.title({ ZONE: "yellow" }) === "Geo: Yellow" && zoneLabel(undefined) === "Unknown" && GEO_ZONE_ORDER.join(",") === "red,yellow,green");
+check("Geo legend: High risk, Moderate risk, Good, in the red, yellow, green order", legendFor(geo).map((e) => e.label).join("|") === "High risk|Moderate risk|Good" && GEO_ZONE_ORDER.join(",") === "red,yellow,green", legendFor(geo).map((e) => e.label).join("|"));
+check("Geo legend swatches keep the zone colours: red is high risk, green is good", legendFor(geo)[0].style.fill === "--gis-geo-red-fill" && legendFor(geo)[2].style.fill === "--gis-geo-green-fill", JSON.stringify(legendFor(geo).map((e) => e.style.fill)));
+const geoRow = (label: string, p: Record<string, unknown>) => geo.popup.fields.find((f) => f.label === label)!.derive!(p);
+check("Geo popup: titled by rating, with the rating and the raw colour as rows", geo.popup.title({ ZONE: "red" }) === "Geo: High risk" && geoRow("Rating", { ZONE: "yellow" }) === "Moderate risk" && geoRow("Colour", { ZONE: "yellow" }) === "Yellow" && geoRiskLabel("GREEN") === "Good");
+check("Geo: an unknown colour shows as itself, a missing one as Unknown", geoRiskLabel("blue") === "Blue" && geoRiskLabel(undefined) === "Unknown" && zoneLabel(undefined) === "Unknown" && Object.keys(GEO_ZONE_LABELS).join(",") === "red,yellow,green");
 
 // Acreage Position: our own tracts, on top of everything, outside the units category so select mode ignores it.
 const pos = getLayer("opt.acreage_position");
