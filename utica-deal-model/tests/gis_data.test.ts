@@ -20,7 +20,7 @@ const EXPECTED: Record<string, { count: number; geometry: string[] }> = {
   "opt.drilling_units": { count: 1014, geometry: ["Polygon", "MultiPolygon"] },
   "opt.odnr_units": { count: 829, geometry: ["Polygon", "MultiPolygon"] },
   "opt.unit_dc": { count: 363, geometry: ["Polygon"] },
-  "opt.geo_overlay": { count: 9, geometry: ["Polygon"] },
+  "opt.geo_overlay": { count: 22, geometry: ["Polygon"] },
   "opt.acreage_position": { count: 942, geometry: ["Polygon", "MultiPolygon"] },
 };
 
@@ -145,6 +145,18 @@ const hits = hitTest([-81.0860, 40.5728], loaded.filter((l) => l.def.tier === "r
 check("hit test at Carrollton returns township, county and phase window in priority order", hits.map((h) => h.def.id).join(",") === "ref.townships,ref.counties,ref.phase_windows", hits.map((h) => `${h.def.id}:${h.feature.properties?.NAME ?? h.feature.properties?.Area}`).join(" | "));
 check("hit test names Carroll County / Center township", hits.some((h) => h.def.id === "ref.counties" && h.feature.properties?.NAME === "Carroll") && hits.some((h) => h.def.id === "ref.townships" && h.feature.properties?.NAME === "Center"), hits.map((h) => String(h.feature.properties?.NAME ?? h.feature.properties?.Area)).join(","));
 check("hit test outside every layer returns nothing", hitTest([-84.5, 39.1], loaded).length === 0);
+
+// Geo: three traced maps in one layer, each feature labelled with its map, and
+// each new map's zones landing in the townships its image draws them in.
+const geoLayer = loaded.find((l) => l.def.id === "opt.geo_overlay")!;
+const geoFeatures = geoLayer.data.collection.features;
+const perMap = (m: string) => geoFeatures.filter((f) => f.properties!.MAP === m).length;
+check("Geo: 9 features from the first map, 6 from AOI 2, 7 from AOI 3, nothing unlabelled", perMap("Paris, West, Brown, Augusta, Washington") === 9 && perMap("AOI 2") === 6 && perMap("AOI 3") === 7 && geoFeatures.length === 22, geoFeatures.map((f) => f.properties!.MAP).join("|"));
+const townshipAt = (id: string) => { const a = labelAnchor(geoLayer.data.byId.get(id)!.geometry)!; return hitTest(a, loaded.filter((l) => l.def.id === "ref.townships"))[0]?.feature.properties; };
+const aoi3Red = townshipAt("geo-aoi3-red-1");
+check("Geo AOI 3: the red patch (sections 5 and 11 on the map) is in German township, Harrison", aoi3Red?.NAME === "German" && aoi3Red?.COUNTY_NAME === "Harrison", JSON.stringify(aoi3Red));
+const aoi2Yellow = townshipAt("geo-aoi2-yellow-1");
+check("Geo AOI 2: the largest yellow patch (sections 18, 19 and 22 on the map) is in Perry township, Tuscarawas", aoi2Yellow?.NAME === "Perry" && aoi2Yellow?.COUNTY_NAME === "Tuscarawas", JSON.stringify(aoi2Yellow));
 
 // Type curve areas: TC_NUMBER labels 1..30, and greedy placement drops collisions instead of stacking them.
 const tc = loaded.find((l) => l.def.id === "opt.tc_areas")!;
