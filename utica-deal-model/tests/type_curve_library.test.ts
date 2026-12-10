@@ -41,7 +41,7 @@ const liveJson = JSON.parse(read("data/type_curve_library.json"));
 // non-finite volumes and a bad base lateral, so reaching the next line is itself the assertion.
 const live = loadTypeCurveLibrary(liveJson);
 const curves = [...live.values()];
-check("live library loads under the engine rules", live.size === 39, `${live.size} curves`);
+check("live library loads under the engine rules", live.size === 40, `${live.size} curves`);
 check("every live curve runs 360 months", curves.every((c) => c.months.length === 360));
 check("live library records the source workbook", /^[0-9a-f]{64}$/.test(String(liveJson.source_sha256 ?? "")), String(liveJson.source_sha256 ?? "").slice(0, 16));
 check("live library carries its units", /^bbl\/month/.test(liveJson.units?.oil ?? "") && /^Mcf\/month raw wellhead gas/.test(liveJson.units?.gas ?? ""));
@@ -80,6 +80,12 @@ check("the new curves chief_hr_east and chief_hr_west are in the library at 15,0
   hrE && hrW ? `east ${(sum(hrE.gas) / 1e6).toFixed(2)} Bcf, west ${(sum(hrW.oil) / 1e3).toFixed(1)} Mbbl / ${(sum(hrW.gas) / 1e6).toFixed(2)} Bcf` : "missing");
 check("chief_hr_east is dry gas as the workbook gives it (no oil, gas in every early month); chief_hr_west has oil",
   !!hrE && hrE.oil.every((o: number) => o === 0) && hrE.gas.slice(0, 12).every((g: number) => g > 0) && !!hrW && sum(hrW.oil) > 0);
+// The 2026-12-10 addition: a 40/60 blend of TC 19 and TC 20 V2, month by month, both streams, same 15,000 ft lateral.
+const tc19 = liveJson.curves["19_core_condensate_s"], blend = liveJson.curves["40_19_plus_60_20_v2"];
+const isBlend = (k: "oil" | "gas") => blend[k].every((v: number, i: number) => Math.abs(v - (0.4 * tc19[k][i] + 0.6 * tc20v2[k][i])) <= 1e-9 * Math.max(1, v));
+check("the new curve 40_19_plus_60_20_v2 is in the library: 40% TC 19 plus 60% TC 20 V2, same 15,000 ft lateral",
+  !!blend && blend.base_lateral === 15000 && tc19.base_lateral === 15000 && blend.oil.length === 360 && isBlend("oil") && isBlend("gas") && sum(blend.oil) > 0 && sum(blend.gas) > 0,
+  blend ? `${(sum(blend.oil) / 1e3).toFixed(1)} Mbbl / ${(sum(blend.gas) / 1e6).toFixed(2)} Bcf` : "missing");
 // A curve entered in thousands peaks below 10,000 Mcf/month of gas; every curve in Mcf peaks far above it.
 const lowPeak = curves.filter((c) => Math.max(...c.gas) < 10_000).map((c) => c.name);
 check("no curve is in thousands (every gas stream peaks at 10,000 Mcf/month or more)", lowPeak.length === 0, lowPeak.join(", ") || `lowest peak ${Math.round(Math.min(...curves.map((c) => Math.max(...c.gas)))).toLocaleString()}`);
