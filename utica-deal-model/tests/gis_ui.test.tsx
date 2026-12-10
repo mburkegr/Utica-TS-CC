@@ -286,6 +286,28 @@ async function main() {
   check("with Select units off, a click identifies features again", adapter.popup !== null && adapter.marked.length === 0);
   fireEvent.click(screen.getByTestId("clear-selection"));
 
+  // Frio Leases: its own toggle; the drawer labels every source field; the panel downloads the whole schedule.
+  let saved: { filename: string; data: Blob } | null = null;
+  (globalThis as any).claude = { use: (cap: string) => (cap === "downloads" ? { save: async (req: any) => { saved = req; return { status: "ok" }; } } : null) };
+  fireEvent.click(screen.getByTestId("layer-toggle-opt.frio_leases"));
+  await waitFor(() => { if (store.get("opt.frio_leases").state !== "ready") throw new Error("frio not loaded"); });
+  const frioData = store.data("opt.frio_leases")!;
+  act(() => adapter.click(labelAnchor(frioData.byId.get("1-1")!.geometry)!));
+  await waitFor(() => { if (!/^Frio lease /.test(screen.getByTestId("selection-title").textContent ?? "")) throw new Error("no frio selection"); });
+  check("clicking a Frio tract identifies it first, titled by lease and tract", /^Frio lease \d+ \(tract \d+-\d+\)$/.test(screen.getByTestId("selection-title").textContent ?? ""), screen.getByTestId("selection-title").textContent ?? "");
+  const wiRow = screen.getByTestId("feature-panel").querySelector('[data-attr="OGL_WI"] th');
+  check("the drawer shows each source field by name and raw key (Lease working interest / OGL_WI), all 58 of them", wiRow?.textContent === "Lease working interestOGL_WI" && screen.getByTestId("feature-panel").querySelectorAll("[data-attr]").length === 58, wiRow?.textContent ?? "");
+  const dlBtn = await waitFor(() => { const b = screen.getByTestId("layer-download-opt.frio_leases") as HTMLButtonElement; if (b.disabled) throw new Error("downloads not resolved"); return b; });
+  fireEvent.click(dlBtn);
+  await waitFor(() => { if (!saved) throw new Error("not saved"); });
+  const csvText = await (saved as any).data.text();
+  const header = csvText.split("\r\n")[0].split(",");
+  const csvRows = csvText.split(/\r\n(?=(?:[^"]*"[^"]*")*[^"]*$)/).filter((l: string) => l.length > 0);
+  check("Download attributes saves Frio_Lease_Schedule.csv: 58 columns, a header and 1,174 records", (saved as any).filename === "Frio_Lease_Schedule.csv" && header.length === 58 && header[0] === "FRIO_ID" && csvRows.length === 1175, `${header.length} cols, ${csvRows.length} lines`);
+  delete (globalThis as any).claude;
+  fireEvent.click(screen.getByTestId("layer-toggle-opt.frio_leases"));
+  fireEvent.click(screen.getByTestId("clear-selection"));
+
   // Hidden/visible round trip keeps the map alive and relayouts it.
   fireEvent.click(screen.getAllByTestId("module-deal")[0]);
   const n = adapter.calls.filter((c) => c === "invalidateSize").length;

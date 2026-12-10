@@ -197,6 +197,28 @@ export const GEO_ZONE_LABELS: Record<(typeof GEO_ZONE_ORDER)[number], string> = 
 /** "red" → "High risk". An unrecognised colour shows as the colour itself rather than being hidden. */
 export function geoRiskLabel(value: unknown): string { const k = String(value ?? "").trim().toLowerCase(); return (GEO_ZONE_LABELS as Record<string, string>)[k] ?? zoneLabel(value); }
 
+/** Frio lease status as filed (LEASE_STAT), in the legend's order. */
+export const FRIO_STATUS_ORDER = ["PRM Term", "EXT Term", "PT HBP", "HBP"] as const;
+const FRIO_STATUS_LABELS: Record<string, string> = { "PRM Term": "Primary term", "EXT Term": "Extended term", HBP: "Held by production (HBP)" };
+/** "PRM Term" → "Primary term". PT HBP, and any code not listed, shows as filed. */
+export function frioStatusLabel(value: unknown): string { const s = String(value ?? "").trim(); return FRIO_STATUS_LABELS[s] ?? (s || "Status not stated"); }
+/** Readable names for the Frio lease schedule's source fields, shown beside the raw key in the detail drawer. */
+export const FRIO_ATTRIBUTE_LABELS: Record<string, string> = {
+  FRIO_ID: "Tract ID (lease no.-record)", SOURCE_ROW: "Shapefile record no.",
+  LEASE_NO: "Lease no.", OGL_REC: "Recording no.", BOOK: "Book", PAGE: "Page", LESSOR: "Lessor", LESSEE: "Lessee",
+  OGL_DATE: "Lease date", PRIM_TERM: "Primary term (yrs)", EXP_DATE: "Expiration date", EXT_TERM: "Extension term (yrs)",
+  LEASE_STAT: "Lease status", WELLS_HBP: "Wells holding by production", STATE: "State", COUNTY: "County", TOWNSHIP: "Township",
+  MAPPING: "Mapping", SEC: "Section", TWN: "Survey township", RNG: "Range", TAX_PARCEL: "Tax parcel", LEGAL_DESC: "Legal description",
+  DEPTHS: "Depths", GROSS_AC: "Gross acres", OGL_MI: "Lease mineral interest", OGL_WI: "Lease working interest",
+  TRACT_WI: "Tract working interest", NET_AC: "Net acres", FRIO_ROY: "Royalty", LESSEE_NRI: "Lessee NRI", TRACT_NRI: "Tract NRI",
+  NRI_NET_AC: "NRI net acres", EXT_PMT_DT: "Extension payment date", EXT_USD_AC: "Extension $/acre", EXT_PMT: "Extension payment ($)",
+  UNIT_PMT_O: "Unit payment", UNIT_USDAC: "Unit payment $/acre", UNIT_PMT: "Unit payment ($)", COST_FREE: "Cost-free royalty",
+  SURF_USE: "Surface use", ROFR: "Right of first refusal", CONSENT: "Consent", NOTIFY_ASM: "Notice of assignment",
+  PUGH: "Pugh clause", PUGH_NOTES: "Pugh notes", POOLING: "Pooling", POOL_SIZE: "Pool size", SHUTIN: "Shut-in", SHUTIN_NTS: "Shut-in notes",
+  FORCE_MAJ: "Force majeure", OGL_OBLIG: "Lease obligations", OGL_OBL_NT: "Obligation notes", ADD_PROV: "Additional provisions",
+  GEOM_NOTE: "Geometry note", Join_Count: "Units intersected (count)", Maj_UnitID: "Unit (largest overlap)", All_UnitID: "All units intersected",
+};
+
 /** Optional layers (Layer Library). Off by default, lazy-loaded on first toggle, cached for the session. */
 export const OPTIONAL_LAYERS: LayerDefinition[] = [
   {
@@ -316,6 +338,42 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
       classes: Object.fromEntries(DC_BANDS.map((b) => [b.key, dcClass(b.key, b.label)])) as Record<string, PathStyle & { label: string }>,
       fallback: { label: "No cost", stroke: "--gis-dc-line", weight: 1.2, fill: "--gis-unit-other-fill", fillOpacity: 0.2 },
     },
+  },
+  {
+    // The Frio II lease schedule, one polygon per leased tract, every attribute of
+    // the source kept under its source name (gis-data/scripts/build_frio_leases.py).
+    // Drawn and picked just under Acreage Position, above every other layer.
+    id: "opt.frio_leases", name: "Frio Leases", category: "ownership", tier: "optional", geometry: "polygon",
+    source: { kind: "asset", manifestKey: "frio_leases" }, loading: "lazy", defaultVisible: false, renderer: "canvas",
+    zIndex: 65, idField: "FRIO_ID", nameField: "FRIO_ID", selectable: true, selectionPriority: 65,
+    description: "Frio II lease schedule: 1,174 leased tracts on 494 leases (7,521 net acres), colored by lease status. Every field of the source is kept: the detail drawer lists all of them and the layer panel downloads them as a CSV.",
+    attribution: "Frio - Lease Shapefile (2026-12-09), WGS 84",
+    popup: {
+      title: (p) => `Frio lease ${p.LEASE_NO ?? "?"} (tract ${p.FRIO_ID ?? "?"})`,
+      fields: [
+        { key: "LESSOR", label: "Lessor", format: "text", optional: true },
+        { key: "LESSEE", label: "Lessee", format: "text", optional: true },
+        { key: "LEASE_STAT", label: "Status", derive: (p) => (p.LEASE_STAT == null ? null : frioStatusLabel(p.LEASE_STAT)), optional: true },
+        { key: "OGL_DATE", label: "Lease date", derive: (p) => hearingDate(p.OGL_DATE), optional: true },
+        { key: "EXP_DATE", label: "Expires", derive: (p) => hearingDate(p.EXP_DATE), optional: true },
+        { key: "NET_AC", label: "Net acres", format: "number", optional: true },
+        { key: "NRI_NET_AC", label: "NRI net acres", format: "number", optional: true },
+        { key: "TAX_PARCEL", label: "Tax parcel", format: "text", optional: true },
+        { key: "Maj_UnitID", label: "Unit", format: "text", optional: true },
+      ],
+    },
+    style: {
+      kind: "categorical", field: "LEASE_STAT", order: [...FRIO_STATUS_ORDER],
+      classes: {
+        "PRM Term": { label: frioStatusLabel("PRM Term"), stroke: "--gis-frio-prm-line", weight: 1, opacity: 1, fill: "--gis-frio-prm-fill", fillOpacity: 0.45 },
+        "EXT Term": { label: frioStatusLabel("EXT Term"), stroke: "--gis-frio-ext-line", weight: 1, opacity: 1, fill: "--gis-frio-ext-fill", fillOpacity: 0.45 },
+        "PT HBP": { label: frioStatusLabel("PT HBP"), stroke: "--gis-frio-pthbp-line", weight: 1, opacity: 1, fill: "--gis-frio-pthbp-fill", fillOpacity: 0.45 },
+        HBP: { label: frioStatusLabel("HBP"), stroke: "--gis-frio-hbp-line", weight: 1, opacity: 1, fill: "--gis-frio-hbp-fill", fillOpacity: 0.45 },
+      },
+      fallback: { label: "Status not stated", stroke: "--gis-unit-other-line", weight: 1, dashArray: "4 3", fill: "--gis-unit-other-fill", fillOpacity: 0.3 },
+    },
+    attributeLabels: FRIO_ATTRIBUTE_LABELS,
+    attributeDownload: { filename: "Frio_Lease_Schedule.csv" },
   },
   {
     // Our own leasehold and mineral tracts, from the internal land shapefile

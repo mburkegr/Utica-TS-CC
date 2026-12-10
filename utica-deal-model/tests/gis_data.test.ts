@@ -21,6 +21,7 @@ const EXPECTED: Record<string, { count: number; geometry: string[] }> = {
   "opt.odnr_units": { count: 829, geometry: ["Polygon", "MultiPolygon"] },
   "opt.unit_dc": { count: 363, geometry: ["Polygon"] },
   "opt.geo_overlay": { count: 22, geometry: ["Polygon"] },
+  "opt.frio_leases": { count: 1174, geometry: ["Polygon", "MultiPolygon"] },
   "opt.acreage_position": { count: 942, geometry: ["Polygon", "MultiPolygon"] },
 };
 
@@ -53,7 +54,7 @@ for (const def of LAYER_REGISTRY) {
   union = union ? unionBbox(union, data.bbox) : data.bbox;
   loaded.push({ def, data });
 }
-check("registered: counties, townships, phase windows, type curve areas, drilling units, ODNR units, unit D&C, Geo, acreage position", Object.keys(EXPECTED).every((id) => LAYER_REGISTRY.some((l) => l.id === id)));
+check("registered: counties, townships, phase windows, type curve areas, drilling units, ODNR units, unit D&C, Geo, Frio leases, acreage position", Object.keys(EXPECTED).every((id) => LAYER_REGISTRY.some((l) => l.id === id)));
 check("map default extent (union bbox) encompasses every reference layer", union !== null && loaded.every((l) => bboxWithin(l.data.bbox, union!)), union?.map((v) => v.toFixed(3)).join(","));
 
 // Phase windows draw as one unfilled outline now, but every Area must still
@@ -145,6 +146,24 @@ const hits = hitTest([-81.0860, 40.5728], loaded.filter((l) => l.def.tier === "r
 check("hit test at Carrollton returns township, county and phase window in priority order", hits.map((h) => h.def.id).join(",") === "ref.townships,ref.counties,ref.phase_windows", hits.map((h) => `${h.def.id}:${h.feature.properties?.NAME ?? h.feature.properties?.Area}`).join(" | "));
 check("hit test names Carroll County / Center township", hits.some((h) => h.def.id === "ref.counties" && h.feature.properties?.NAME === "Carroll") && hits.some((h) => h.def.id === "ref.townships" && h.feature.properties?.NAME === "Center"), hits.map((h) => String(h.feature.properties?.NAME ?? h.feature.properties?.Area)).join(","));
 check("hit test outside every layer returns nothing", hitTest([-84.5, 39.1], loaded).length === 0);
+
+// Frio Leases: the stored lease schedule. Every source field on every record, typed, no
+// dBASE null markers left as text; totals checked against an independent read of the .dbf.
+const frioLayer = loaded.find((l) => l.def.id === "opt.frio_leases")!;
+const frioF = frioLayer.data.collection.features.map((f) => f.properties!);
+const FRIO_FIELDS = ["LEASE_NO","OGL_REC","BOOK","PAGE","LESSOR","LESSEE","OGL_DATE","PRIM_TERM","EXP_DATE","EXT_TERM","LEASE_STAT","WELLS_HBP","STATE","COUNTY","TOWNSHIP","MAPPING","SEC","TWN","RNG","TAX_PARCEL","LEGAL_DESC","DEPTHS","GROSS_AC","OGL_MI","OGL_WI","TRACT_WI","NET_AC","FRIO_ROY","LESSEE_NRI","TRACT_NRI","NRI_NET_AC","EXT_PMT_DT","EXT_USD_AC","EXT_PMT","UNIT_PMT_O","UNIT_USDAC","UNIT_PMT","COST_FREE","SURF_USE","ROFR","CONSENT","NOTIFY_ASM","PUGH","PUGH_NOTES","POOLING","POOL_SIZE","SHUTIN","SHUTIN_NTS","FORCE_MAJ","OGL_OBLIG","OGL_OBL_NT","ADD_PROV","GEOM_NOTE","Join_Count","Maj_UnitID","All_UnitID"];
+check("Frio: every record carries FRIO_ID, SOURCE_ROW and all 56 source fields, in source order", frioF.every((p) => Object.keys(p).join(",") === ["FRIO_ID", "SOURCE_ROW", ...FRIO_FIELDS].join(",")), Object.keys(frioF[0]).length + " keys");
+check("Frio: every field has a readable label in the drawer", Object.keys(frioF[0]).every((k) => !!frioLayer.def.attributeLabels?.[k]), Object.keys(frioF[0]).filter((k) => !frioLayer.def.attributeLabels?.[k]).join(","));
+check("Frio: no asterisk null markers or padded text survive", frioF.every((p) => Object.values(p).every((v) => typeof v !== "string" || (!/^\*+$/.test(v) && v === v.trim()))));
+check("Frio: numeric fields are numbers or null", frioF.every((p) => ["LEASE_NO", "GROSS_AC", "NET_AC", "OGL_WI", "TRACT_NRI", "NRI_NET_AC", "EXT_PMT", "UNIT_PMT", "Join_Count"].every((k) => p[k] === null || typeof p[k] === "number")));
+const sum = (k: string) => Math.round(frioF.reduce((a, p) => a + ((p[k] as number) ?? 0), 0) * 100) / 100;
+check("Frio: 494 leases; net, gross and NRI net acres match the source (7,520.74 / 13,344.98 / 6,016.60)", new Set(frioF.map((p) => p.LEASE_NO)).size === 494 && sum("NET_AC") === 7520.74 && sum("GROSS_AC") === 13344.98 && sum("NRI_NET_AC") === 6016.6, `${sum("NET_AC")} / ${sum("GROSS_AC")} / ${sum("NRI_NET_AC")}`);
+check("Frio: SOURCE_ROW runs 1..1174, so every shapefile record is kept", frioF.map((p) => p.SOURCE_ROW).join(",") === Array.from({ length: 1174 }, (_, i) => i + 1).join(","));
+check("Frio: status is one of the four filed codes, or null on the 48 records without schedule data", frioF.every((p) => p.LEASE_STAT === null || ["PRM Term", "EXT Term", "PT HBP", "HBP"].includes(p.LEASE_STAT as string)) && frioF.filter((p) => p.LEASE_STAT === null).length === 48);
+const r1 = frioF.find((p) => p.FRIO_ID === "1-1")!;
+check("Frio record 1 keeps its values as filed (checked against the raw .dbf)", r1.SOURCE_ROW === 1 && r1.OGL_REC === "202500000259" && r1.BOOK === 171 && r1.PAGE === "1052" && r1.LEASE_STAT === "HBP" && r1.TAX_PARCEL === "15-0000870.000" && r1.GROSS_AC === 3.23 && r1.NET_AC === 1.615 && r1.TRACT_NRI === 0.4 && r1.Maj_UnitID === "COBALT CBR A UNIT" && String(r1.WELLS_HBP).split("\n")[0] === "COBALT CBR 1A (34019229560000)", JSON.stringify(r1).slice(0, 200));
+const inLease = hitTest(labelAnchor(frioLayer.data.byId.get("1-1")!.geometry)!, loaded.filter((l) => l.def.id === "opt.frio_leases" || l.def.id === "ref.townships"));
+check("Frio record 1 sits in Harrison township, Carroll County, as its COUNTY and TOWNSHIP fields say", inLease.some((h) => h.def.id === "ref.townships" && h.feature.properties?.NAME === "Harrison" && h.feature.properties?.COUNTY_NAME === "Carroll"), inLease.map((h) => String(h.feature.properties?.NAME ?? h.feature.properties?.FRIO_ID)).join(","));
 
 // Geo: three traced maps in one layer, each feature labelled with its map, and
 // each new map's zones landing in the townships its image draws them in.

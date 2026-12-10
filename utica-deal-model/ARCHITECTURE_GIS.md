@@ -95,6 +95,8 @@ interface LayerDefinition {
   popup: { title(props), fields: [{ key, label, format?, derive? }] };  // fields may be empty: name only
   label?: { field, derive?, defaultOn, toggleLabel?, minZoom?, className,
             avoidCollisions?, priority?, fontPx?, paddingPx? };
+  attributeLabels?: Record<rawKey, string>; // drawer names for raw keys (Frio)
+  attributeDownload?: { filename };         // layer-panel CSV of every feature's attributes (Frio)
   style: { kind: "static", style, legendLabel }
        | { kind: "categorical", field, classify?, classes, fallback, order? };
 }
@@ -369,6 +371,47 @@ record keyed by `combined` (`TRACT_ID`, unique; the build fails on a blank or
 repeated key). Attributes as filed: `effectived` becomes ISO `EFFECTIVE_DATE`,
 `totalnetac` is `NET_ACRES` (74 tracts carry 0). The shapefile itself is not
 tracked; rebuild from a new export with the command in the script.
+
+**Frio Leases** (`opt.frio_leases`, `gis-data/layers/Frio_Leases_EPSG4326.geojson`,
+1,174 tracts on 494 leases: 7,520.74 net, 13,344.98 gross and 6,016.60 NRI net
+acres) is the Frio II lease schedule from `Frio - Lease Shapefile` (exported
+2026-12-09). Its own toggle; off by default, lazy, canvas, categorical by
+`LEASE_STAT` in one orange family, darker as the lease is more firmly held
+(`--gis-frio-<status>-*`). The raw code stays in the data; the legend and
+popup show Primary term (`PRM Term`), Extended term (`EXT Term`) and Held by
+production (`HBP`). `PT HBP` shows as filed, since the source does not
+expand it; the 48 records with no status draw dashed grey as "Status not
+stated". `zIndex` and `selectionPriority` 65: under Acreage Position, over
+every other layer. Category `ownership`, so select mode ignores it. Popup:
+"Frio lease <LEASE_NO> (tract <FRIO_ID>)", lessor, lessee, status, lease
+date, expiration, net and NRI net acres, tax parcel and unit (largest
+overlap), all optional.
+
+**The layer is the stored copy of the lease schedule.** Every one of the 56
+source fields is kept on every record under its source name, so the drawer's
+attribute list is the whole schedule row, and nothing needs a second store.
+Two registry options, both generic and opt-in, make it usable:
+`attributeLabels` names each raw key in the drawer ("Lease working interest"
+above `OGL_WI`), and `attributeDownload` adds a *Download attributes (CSV)*
+button to the layer panel once the layer has loaded, with one row per record
+and one column per key (`attributesCsv` in `gis/format.ts`). Frio is the only
+layer that opts in so far.
+
+Built by `gis-data/scripts/build_frio_leases.py`, standard library only. The
+source is geographic WGS 84, so the coordinates are used as they are, and any
+other projection is refused. Values are typed, never reinterpreted: numeric
+fields become numbers, and a field of asterisks (ArcGIS's null number in a
+dBASE file: 375 `BOOK`s, 58 `NET_AC`s and others) or a blank becomes null.
+Text is trimmed; `WELLS_HBP` keeps one well per line, which the drawer shows
+as lines. No source field is unique. Lease numbers repeat across tracts, and
+27 lease and parcel pairs repeat, 11 of them as identical rows. So each record
+gets `FRIO_ID` = `<LEASE_NO>-<n>`, numbered in source order, and `SOURCE_ROW`,
+its record number in the shapefile. Every record is kept as filed, including
+the duplicates and the 48 records that carry only a lease number, lessor and
+parcel. `Join_Count`, `Maj_UnitID` and `All_UnitID` came from the exporter's
+spatial join to their unit outlines (see the `.shp.xml` lineage). The
+shapefile itself is not tracked; rebuild from a new export with the command in
+the script, and note that `FRIO_ID`s follow the export's record order.
 
 ### Unit search and operator filter
 

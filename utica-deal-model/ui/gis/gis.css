@@ -24,6 +24,8 @@
   --gis-geo-red-line:#A8323A;--gis-geo-red-fill:#D0565C;--gis-geo-yellow-line:#A88A10;--gis-geo-yellow-fill:#F2DC3C;--gis-geo-green-line:#2F6E34;--gis-geo-green-fill:#4E9F55;
   /* Acreage position: blue and magenta, hues no other layer uses. */
   --gis-pos-lease-line:#123E9C;--gis-pos-lease-fill:#2F6FE0;--gis-pos-min-line:#8E1450;--gis-pos-min-fill:#D0388A;
+  /* Frio leases: one orange family, darker as the lease is more firmly held; no other layer is orange. */
+  --gis-frio-hbp-line:#7A2E00;--gis-frio-hbp-fill:#B5530F;--gis-frio-pthbp-line:#8F3F0A;--gis-frio-pthbp-fill:#D9752B;--gis-frio-ext-line:#9C5A12;--gis-frio-ext-fill:#EFA14A;--gis-frio-prm-line:#A0661F;--gis-frio-prm-fill:#F7C98B;
   --gis-dc-line:#3A4A52;--gis-label-dc-text:#101820;--gis-label-dc-bg:rgba(255,255,255,.92);--gis-label-dc-ring:rgba(16,24,32,.35);
   --gis-dc-u500-fill:#075A23;
   --gis-dc-d500-fill:#1C8A36;
@@ -50,6 +52,7 @@
     --gis-du-line:#5FD0D9;--gis-du-fill:#1F7F88;
     --gis-geo-red-line:#F08A8F;--gis-geo-red-fill:#B8434A;--gis-geo-yellow-line:#F5E27A;--gis-geo-yellow-fill:#C9AE1E;--gis-geo-green-line:#8FD495;--gis-geo-green-fill:#3E8A45;
   --gis-pos-lease-line:#9CC0FF;--gis-pos-lease-fill:#3D7BEA;--gis-pos-min-line:#F7A6D0;--gis-pos-min-fill:#C23A86;
+  --gis-frio-hbp-line:#FFB27A;--gis-frio-hbp-fill:#B5530F;--gis-frio-pthbp-line:#FFC48F;--gis-frio-pthbp-fill:#C8682A;--gis-frio-ext-line:#FFD3A1;--gis-frio-ext-fill:#D98A3A;--gis-frio-prm-line:#FFE2BE;--gis-frio-prm-fill:#E8A963;
     --gis-dc-line:#C9D6DE;--gis-label-dc-text:#F2F7FA;--gis-label-dc-bg:rgba(10,14,20,.86);--gis-label-dc-ring:rgba(242,247,250,.35);
     --gis-dc-u500-fill:#16702E;
     --gis-dc-d500-fill:#34A84B;
@@ -76,6 +79,7 @@
   --gis-du-line:#5FD0D9;--gis-du-fill:#1F7F88;
   --gis-geo-red-line:#F08A8F;--gis-geo-red-fill:#B8434A;--gis-geo-yellow-line:#F5E27A;--gis-geo-yellow-fill:#C9AE1E;--gis-geo-green-line:#8FD495;--gis-geo-green-fill:#3E8A45;
   --gis-pos-lease-line:#9CC0FF;--gis-pos-lease-fill:#3D7BEA;--gis-pos-min-line:#F7A6D0;--gis-pos-min-fill:#C23A86;
+  --gis-frio-hbp-line:#FFB27A;--gis-frio-hbp-fill:#B5530F;--gis-frio-pthbp-line:#FFC48F;--gis-frio-pthbp-fill:#C8682A;--gis-frio-ext-line:#FFD3A1;--gis-frio-ext-fill:#D98A3A;--gis-frio-prm-line:#FFE2BE;--gis-frio-prm-fill:#E8A963;
   --gis-dc-line:#C9D6DE;--gis-label-dc-text:#F2F7FA;--gis-label-dc-bg:rgba(10,14,20,.86);--gis-label-dc-ring:rgba(242,247,250,.35);
   --gis-dc-u500-fill:#16702E;
   --gis-dc-d500-fill:#34A84B;
@@ -193,6 +197,8 @@
 .gis-attrs{width:100%;font-size:12px;border-collapse:collapse}
 .gis-attrs th{position:static;background:none;color:var(--muted);font-weight:500;text-align:left;padding:4px 6px 4px 0;box-shadow:none;width:45%}
 .gis-attrs td{padding:4px 0;text-align:right;font-variant-numeric:tabular-nums;word-break:break-word}
+.gis-attrs td{white-space:pre-line}
+.gis-attr-key{display:block;font-size:10px;opacity:.75;font-family:var(--mono,monospace)}
 .gis-detail-actions{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}
 .gis-detail-actions .btn{padding:5px 10px;font-size:12px}
 

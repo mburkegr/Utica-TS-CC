@@ -17,6 +17,18 @@ export function formatValue(v: unknown, format: FieldFormat = "text"): string {
   }
 }
 
+/**
+ * Every feature's attributes as CSV: one row per feature, one column per key in
+ * first-seen order, raw values (null as blank). Cells with a comma, quote or line
+ * break are quoted, so a multi-line value stays in one cell.
+ */
+export function attributesCsv(features: readonly { properties?: Record<string, unknown> | null }[]): string {
+  const keys: string[] = []; const seen = new Set<string>();
+  for (const f of features) for (const k of Object.keys(f.properties ?? {})) if (!seen.has(k)) { seen.add(k); keys.push(k); }
+  const cell = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  return [keys.map(cell).join(","), ...features.map((f) => keys.map((k) => cell(f.properties?.[k])).join(","))].join("\r\n") + "\r\n";
+}
+
 export function fieldValue(f: PopupField, props: Record<string, unknown>): string { return formatValue(f.derive ? f.derive(props) : props[f.key], f.format); }
 
 export interface PopupSection { layerId: string; layerName: string; title: string; rows: { label: string; value: string }[] }
