@@ -1,6 +1,6 @@
 /** Layer registry: consistent definitions, every asset key resolves through the manifest, every style token is defined for light and dark, legend order covers the phase classes. */
 import * as fs from "node:fs"; import * as path from "node:path";
-import { LAYER_REGISTRY, REFERENCE_LAYERS, OPTIONAL_LAYERS, PHASE_ORDER, UNIT_STATUS_ORDER, UNIT_STATUS_LABELS, OPERATOR_ALIASES, getLayer, validateRegistry, styleTokens, layersInDrawOrder, legendFor, phaseOf, regionOf, unitStatusLabel, operatorOf, dcPerFt, lateralFt, hearingDate, dcBand, DC_BANDS, resolveSourceUrl, GEO_ZONE_ORDER, GEO_ZONE_LABELS, zoneLabel, geoRiskLabel } from "../gis/index";
+import { LAYER_REGISTRY, REFERENCE_LAYERS, OPTIONAL_LAYERS, PHASE_ORDER, UNIT_STATUS_ORDER, UNIT_STATUS_LABELS, OPERATOR_ALIASES, getLayer, validateRegistry, styleTokens, layersInDrawOrder, legendFor, phaseOf, regionOf, unitStatusLabel, operatorOf, dcPerFt, lateralFt, hearingDate, dcBand, DC_BANDS, resolveSourceUrl, GEO_ZONE_ORDER, GEO_ZONE_LABELS, zoneLabel, geoRiskLabel, FRIO_STATUS_ORDER, FRIO_ATTRIBUTE_LABELS, frioStatusLabel, attributesCsv } from "../gis/index";
 import manifest from "../gis-data/manifest.json";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -16,12 +16,12 @@ check("townships, counties and phase windows show a name and no summary rows", [
 check("a title-only popup still names its feature", getLayer("ref.counties").popup.title({ NAMELSAD: "Carroll County" }) === "Carroll County" && getLayer("ref.phase_windows").popup.title({ Area: "North Lean Condensate" }) === "North Lean Condensate");
 check("the phase legend still classifies, even with the rows gone", phaseOf("North Lean Condensate") === "Lean Condensate" && regionOf("North Lean Condensate") === "North");
 check("a popup with no title is still rejected", validateRegistry([{ ...getLayer("ref.counties"), popup: { fields: [] } } as any], manifest as any).some((i) => /needs a title/.test(i)));
-check("three reference layers; Geo, type curve areas, drilling units, ODNR units, unit D&C and acreage position are the optional layers", REFERENCE_LAYERS.length === 3 && OPTIONAL_LAYERS.map((l) => l.id).join(",") === "opt.geo_overlay,opt.tc_areas,opt.odnr_units,opt.drilling_units,opt.unit_dc,opt.acreage_position");
+check("three reference layers; Geo, type curve areas, drilling units, ODNR units, unit D&C, Frio leases and acreage position are the optional layers", REFERENCE_LAYERS.length === 3 && OPTIONAL_LAYERS.map((l) => l.id).join(",") === "opt.geo_overlay,opt.tc_areas,opt.odnr_units,opt.drilling_units,opt.unit_dc,opt.frio_leases,opt.acreage_position");
 check("every optional layer is off by default and lazy", OPTIONAL_LAYERS.every((l) => l.defaultVisible === false && l.loading === "lazy"));
 check("Type Curve Areas: labeled by TC_NUMBER with collision avoidance, above every reference layer in the selection stack", getLayer("opt.tc_areas").label?.field === "TC_NUMBER" && getLayer("opt.tc_areas").label?.avoidCollisions === true && getLayer("opt.tc_areas").selectionPriority > Math.max(...REFERENCE_LAYERS.map((l) => l.selectionPriority)));
 check("every manifest layer is referenced by exactly one registry entry", Object.keys((manifest as any).layers).every((k) => LAYER_REGISTRY.filter((l) => l.source.kind === "asset" && l.source.manifestKey === k).length === 1));
-check("draw order: phase windows, townships, counties, then operational layers on top", layersInDrawOrder().map((l) => l.id).join(",") === "ref.phase_windows,ref.townships,ref.counties,opt.geo_overlay,opt.tc_areas,opt.drilling_units,opt.odnr_units,opt.unit_dc,opt.acreage_position");
-check("selection priority: acreage position, unit D&C, ODNR units, drilling units, type curve areas, Geo, townships, counties, phase windows", [...LAYER_REGISTRY].sort((a, b) => b.selectionPriority - a.selectionPriority).map((l) => l.id).join(",") === "opt.acreage_position,opt.unit_dc,opt.odnr_units,opt.drilling_units,opt.tc_areas,opt.geo_overlay,ref.townships,ref.counties,ref.phase_windows");
+check("draw order: phase windows, townships, counties, then operational layers on top", layersInDrawOrder().map((l) => l.id).join(",") === "ref.phase_windows,ref.townships,ref.counties,opt.geo_overlay,opt.tc_areas,opt.drilling_units,opt.odnr_units,opt.unit_dc,opt.frio_leases,opt.acreage_position");
+check("selection priority: acreage position, Frio leases, unit D&C, ODNR units, drilling units, type curve areas, Geo, townships, counties, phase windows", [...LAYER_REGISTRY].sort((a, b) => b.selectionPriority - a.selectionPriority).map((l) => l.id).join(",") === "opt.acreage_position,opt.frio_leases,opt.unit_dc,opt.odnr_units,opt.drilling_units,opt.tc_areas,opt.geo_overlay,ref.townships,ref.counties,ref.phase_windows");
 // Drilling units are not "units" for analysis: that category keys picks on UNIT_ID, which drilling units do not carry.
 const du = getLayer("opt.drilling_units");
 check("drilling units sit outside the units category, so select mode neither loads nor picks them", du.category === "wells" && du.renderer === "canvas" && du.idField === "DU_ID");
@@ -44,6 +44,17 @@ check("Geo legend swatches keep the zone colours: red is high risk, green is goo
 const geoRow = (label: string, p: Record<string, unknown>) => geo.popup.fields.find((f) => f.label === label)!.derive!(p);
 check("Geo popup: titled by rating, with the rating and the raw colour as rows", geo.popup.title({ ZONE: "red" }) === "Geo: High risk" && geoRow("Rating", { ZONE: "yellow" }) === "Moderate risk" && geoRow("Colour", { ZONE: "yellow" }) === "Yellow" && geoRiskLabel("GREEN") === "Good");
 check("Geo: an unknown colour shows as itself, a missing one as Unknown", geoRiskLabel("blue") === "Blue" && geoRiskLabel(undefined) === "Unknown" && zoneLabel(undefined) === "Unknown" && Object.keys(GEO_ZONE_LABELS).join(",") === "red,yellow,green");
+
+// Frio Leases: its own toggle, every source field labelled, downloadable as a CSV.
+const frio = getLayer("opt.frio_leases");
+check("Frio Leases: own optional toggle, ownership category, canvas, drawn and picked just under Acreage Position", frio.name === "Frio Leases" && frio.tier === "optional" && frio.category === "ownership" && frio.renderer === "canvas" && frio.zIndex < getLayer("opt.acreage_position").zIndex && frio.zIndex > getLayer("opt.unit_dc").zIndex && frio.selectionPriority < getLayer("opt.acreage_position").selectionPriority && frio.selectionPriority > getLayer("opt.unit_dc").selectionPriority);
+check("Frio legend: primary term, extended term, PT HBP (as filed), held by production", legendFor(frio).map((e) => e.label).join("|") === "Primary term|Extended term|PT HBP|Held by production (HBP)" && FRIO_STATUS_ORDER.join(",") === "PRM Term,EXT Term,PT HBP,HBP", legendFor(frio).map((e) => e.label).join("|"));
+check("Frio status: raw code translated at display time, an unknown code shown as filed, a blank as not stated", frioStatusLabel("HBP") === "Held by production (HBP)" && frioStatusLabel("XYZ") === "XYZ" && frioStatusLabel(null) === "Status not stated");
+check("Frio popup: titled by lease and tract, dates as m/d/yy", frio.popup.title({ LEASE_NO: 1, FRIO_ID: "1-1" }) === "Frio lease 1 (tract 1-1)" && frio.popup.fields.find((f) => f.key === "EXP_DATE")!.derive!({ EXP_DATE: "2029-11-24" }) === "11/24/29");
+check("Frio offers its attributes as a CSV and labels its fields; no other layer opts in yet", frio.attributeDownload?.filename === "Frio_Lease_Schedule.csv" && frio.attributeLabels === FRIO_ATTRIBUTE_LABELS && LAYER_REGISTRY.filter((l) => l.attributeDownload).length === 1);
+// attributesCsv: one column per key in first-seen order, nulls blank, commas, quotes and line breaks quoted.
+const csv = attributesCsv([{ properties: { A: 1, B: "x, y" } }, { properties: { A: null, C: 'say "hi"\nthen' } }, { properties: null }]);
+check("attributesCsv quotes what needs quoting and unions the keys", csv === 'A,B,C\r\n1,"x, y",\r\n,,"say ""hi""\nthen"\r\n,,\r\n', JSON.stringify(csv));
 
 // Acreage Position: our own tracts, on top of everything, outside the units category so select mode ignores it.
 const pos = getLayer("opt.acreage_position");

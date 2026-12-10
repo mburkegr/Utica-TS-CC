@@ -93,6 +93,10 @@ export interface LayerDefinition {
   description?: string;
   /** Provenance for the layer panel and ARCHITECTURE_GIS.md. */
   attribution?: string;
+  /** Readable names for raw attribute keys, shown beside the key in the detail drawer. Keys keep their source spelling. */
+  attributeLabels?: Record<string, string>;
+  /** Offer every feature's attributes as a CSV from the layer panel once the layer has loaded. */
+  attributeDownload?: { filename: string };
 }
 
 export interface LayerData { collection: FeatureCollection; bbox: [number, number, number, number]; featureCount: number; byId: Map<string, Feature> }

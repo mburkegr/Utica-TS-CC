@@ -1,12 +1,33 @@
 import React from "react";
 import type { LayerDefinition, LayerStatus, LegendEntry } from "../../gis/index";
-import { legendFor } from "../../gis/index";
+import { legendFor, attributesCsv } from "../../gis/index";
+import { useDownloads, saveCsv } from "../adapters/downloads";
 import type { GisState, GisAction } from "./state/gisReducer";
 
 function Swatch({ e }: { e: LegendEntry }) {
   const line = `var(${e.style.stroke})`;
   if (e.kind === "line") return <span className={`gis-swatch line${e.style.dashArray ? " dashed" : ""}`} style={{ borderTopColor: line, borderTopWidth: Math.max(1, Math.round(e.style.weight)) }} />;
   return <span className="gis-swatch" style={{ background: `var(${e.style.fill})`, opacity: Math.min(1, (e.style.fillOpacity ?? 0.3) + 0.45), border: `1px solid ${line}` }} />;
+}
+
+/** Every feature's attributes as a CSV, for layers that opt in (`attributeDownload`). Shown once the layer has loaded. */
+function AttributeDownload({ def, status }: { def: LayerDefinition; status: LayerStatus }) {
+  const dl = useDownloads();
+  const [msg, setMsg] = React.useState("");
+  if (!def.attributeDownload || status.state !== "ready") return null;
+  const n = status.data.featureCount;
+  const go = async () => {
+    if (!dl) return;
+    const r = await saveCsv(dl, def.attributeDownload!.filename, attributesCsv(status.data.collection.features));
+    setMsg(r === "saved" ? "Saved." : r === "error" ? "Download failed." : "");
+  };
+  return (
+    <div className="gis-sub">
+      <button className="btn secondary" onClick={() => void go()} disabled={!dl} data-testid={`layer-download-${def.id}`}
+        title={dl ? `All ${n.toLocaleString()} records with every attribute` : "Downloads are available in the published page"}>Download attributes (CSV)</button>
+      {msg && <span className="gis-layer-meta"> {msg}</span>}
+    </div>
+  );
 }
 
 function LayerRow({ def, status, state, dispatch, onZoom, onRetry }: { def: LayerDefinition; status: LayerStatus; state: GisState; dispatch: React.Dispatch<GisAction>; onZoom: (id: string) => void; onRetry: (id: string) => void }) {
@@ -33,6 +54,7 @@ function LayerRow({ def, status, state, dispatch, onZoom, onRetry }: { def: Laye
           Show {def.label.toggleLabel}{def.label.minZoom !== undefined ? <span className="gis-layer-meta"> (zoom in)</span> : null}
         </label>
       )}
+      {visible && <AttributeDownload def={def} status={status} />}
       {visible && legend.length > 0 && (
         <div className="gis-legend" data-testid={`legend-${def.id}`}>
           {legend.map((e) => <div key={e.key} className="gis-legend-row"><Swatch e={e} /><span>{e.label}</span></div>)}

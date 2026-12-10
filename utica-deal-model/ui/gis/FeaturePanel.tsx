@@ -34,7 +34,7 @@ export function FeaturePanel({ selection, hits, dispatch, onZoomFeature }: { sel
         <details style={{ marginTop: 10 }}>
           <summary className="muted">All attributes in the map file ({Object.keys(props).length})</summary>
           <table className="gis-attrs"><tbody>
-            {Object.entries(props).map(([k, v]) => <tr key={k}><th>{k}</th><td>{formatValue(v)}</td></tr>)}
+            {Object.entries(props).map(([k, v]) => { const label = active.def.attributeLabels?.[k]; return <tr key={k} data-attr={k}><th>{label ? <>{label}<span className="gis-attr-key">{k}</span></> : k}</th><td>{formatValue(v)}</td></tr>; })}
           </tbody></table>
         </details>
         <div className="gis-detail-actions">
