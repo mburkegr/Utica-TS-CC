@@ -37,6 +37,18 @@ function renumber(slots: SlotInput[]): SlotInput[] {
   });
 }
 
+/**
+ * Rebuilds the include flags after slots are renumbered. `fromIds[i]` is the old
+ * slotId of the slot that becomes slot i + 1 (undefined for a brand-new slot), so
+ * each flag follows its slot rather than staying with the slot number. Flags of
+ * removed slots are dropped; a new slot gets none (included by default).
+ */
+function remapInclude(includeSlot: UiState["includeSlot"], fromIds: (number | undefined)[]): UiState["includeSlot"] {
+  const out: UiState["includeSlot"] = {};
+  fromIds.forEach((old, i) => { if (old !== undefined && old in includeSlot) out[i + 1] = includeSlot[old]; });
+  return out;
+}
+
 /** Every branch returns new objects; engine inputs are never mutated in place. */
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
@@ -58,18 +70,21 @@ export function reducer(state: AppState, action: Action): AppState {
       let slots = cur.slice(0, n);
       const spud = cur[0]?.drillingSpudMonth ?? state.inputs.deal.effectiveDate;
       for (let i = cur.length; i < n; i++) slots.push(defaultSlot(i + 1, spud));
-      return { ...state, inputs: { ...state.inputs, slots: renumber(slots) } };
+      const fromIds = slots.map((s, i) => (i < cur.length ? cur[i].slotId : undefined));
+      return { ...state, inputs: { ...state.inputs, slots: renumber(slots) }, ui: { ...state.ui, includeSlot: remapInclude(state.ui.includeSlot, fromIds) } };
     }
     case "DUPLICATE_SLOT": {
       const idx = state.inputs.slots.findIndex((s) => s.slotId === action.slotId);
       if (idx < 0) return state;
       const copy = { ...state.inputs.slots[idx] };
       const slots = [...state.inputs.slots.slice(0, idx + 1), copy, ...state.inputs.slots.slice(idx + 1)];
-      return { ...state, inputs: { ...state.inputs, slots: renumber(slots) } };
+      // The copy carries its source's slotId until renumbered, so it takes the source's flag.
+      return { ...state, inputs: { ...state.inputs, slots: renumber(slots) }, ui: { ...state.ui, includeSlot: remapInclude(state.ui.includeSlot, slots.map((s) => s.slotId)) } };
     }
     case "REMOVE_SLOT": {
       if (state.inputs.slots.length <= 1) return state;
-      return { ...state, inputs: { ...state.inputs, slots: renumber(state.inputs.slots.filter((s) => s.slotId !== action.slotId)) } };
+      const kept = state.inputs.slots.filter((s) => s.slotId !== action.slotId);
+      return { ...state, inputs: { ...state.inputs, slots: renumber(kept) }, ui: { ...state.ui, includeSlot: remapInclude(state.ui.includeSlot, kept.map((s) => s.slotId)) } };
     }
     case "SET_INCLUDE":
       return { ...state, ui: { ...state.ui, includeSlot: { ...state.ui.includeSlot, [action.slotId]: action.include } } };
