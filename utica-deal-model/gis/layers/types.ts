@@ -97,7 +97,35 @@ export interface LayerDefinition {
   attributeLabels?: Record<string, string>;
   /** Offer every feature's attributes as a CSV from the layer panel once the layer has loaded. */
   attributeDownload?: { filename: string };
+  /** Layer panel section the layer is listed under (a collapsible group, e.g. "Frio"). Ungrouped layers list as before. */
+  group?: string;
+  /** Checkbox filters offered under the layer once it is on. Options and counts come from the loaded data. */
+  filters?: LayerFilter[];
+  /** Sums over the features currently drawn (after filters), shown under the layer. */
+  totals?: LayerTotal[];
 }
+
+/**
+ * One checkbox filter. Each feature falls in exactly one option: the value of
+ * `field` (or of `derive`), with null and "" as the option "" (labelled
+ * `blankLabel`). Ticking options keeps features in any ticked option; nothing
+ * ticked keeps every feature. Several filters on one layer combine with AND.
+ */
+export interface LayerFilter {
+  id: string;
+  label: string;
+  field: string;
+  derive?: (props: Record<string, unknown>) => string | null;
+  /** Display text for an option value; the raw value stays the key. */
+  optionLabel?: (value: string) => string;
+  blankLabel?: string;
+  /** Options listed first, in this order; the rest follow by count. */
+  order?: string[];
+  /** List options by value (e.g. years) instead of by count. */
+  sortByValue?: boolean;
+}
+
+export interface LayerTotal { key: string; label: string; format: "integer" | "number" | "usd" }
 
 export interface LayerData { collection: FeatureCollection; bbox: [number, number, number, number]; featureCount: number; byId: Map<string, Feature> }
 

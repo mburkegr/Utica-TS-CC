@@ -96,7 +96,10 @@ interface LayerDefinition {
   label?: { field, derive?, defaultOn, toggleLabel?, minZoom?, className,
             avoidCollisions?, priority?, fontPx?, paddingPx? };
   attributeLabels?: Record<rawKey, string>; // drawer names for raw keys (Frio)
-  attributeDownload?: { filename };         // layer-panel CSV of every feature's attributes (Frio)
+  attributeDownload?: { filename };         // layer-panel CSV of the features drawn (Frio)
+  group?: string;                           // collapsible layer-panel section ("Frio")
+  filters?: LayerFilter[];                  // checkbox filters under the layer (gis/filters.ts)
+  totals?: { key, label, format }[];        // sums over the features drawn
   style: { kind: "static", style, legendLabel }
        | { kind: "categorical", field, classify?, classes, fallback, order? };
 }
@@ -372,46 +375,116 @@ repeated key). Attributes as filed: `effectived` becomes ISO `EFFECTIVE_DATE`,
 `totalnetac` is `NET_ACRES` (74 tracts carry 0). The shapefile itself is not
 tracked; rebuild from a new export with the command in the script.
 
-**Frio Leases** (`opt.frio_leases`, `gis-data/layers/Frio_Leases_EPSG4326.geojson`,
-1,174 tracts on 494 leases: 7,520.74 net, 13,344.98 gross and 6,016.60 NRI net
-acres) is the Frio II lease schedule from `Frio - Lease Shapefile` (exported
-2026-12-09). Its own toggle; off by default, lazy, canvas, categorical by
-`LEASE_STAT` in one orange family, darker as the lease is more firmly held
-(`--gis-frio-<status>-*`). The raw code stays in the data; the legend and
-popup show Primary term (`PRM Term`), Extended term (`EXT Term`) and Held by
-production (`HBP`). `PT HBP` shows as filed, since the source does not
-expand it; the 48 records with no status draw dashed grey as "Status not
-stated". `zIndex` and `selectionPriority` 65: under Acreage Position, over
-every other layer. Category `ownership`, so select mode ignores it. Popup:
-"Frio lease <LEASE_NO> (tract <FRIO_ID>)", lessor, lessee, status, lease
-date, expiration, net and NRI net acres, tax parcel and unit (largest
-overlap), all optional.
+### Frio
 
-**The layer is the stored copy of the lease schedule.** Every one of the 56
-source fields is kept on every record under its source name, so the drawer's
-attribute list is the whole schedule row, and nothing needs a second store.
-Two registry options, both generic and opt-in, make it usable:
-`attributeLabels` names each raw key in the drawer ("Lease working interest"
-above `OGL_WI`), and `attributeDownload` adds a *Download attributes (CSV)*
-button to the layer panel once the layer has loaded, with one row per record
-and one column per key (`attributesCsv` in `gis/format.ts`). Frio is the only
-layer that opts in so far.
+Three layers from the Frio II VDR, listed together under a collapsible
+**Frio** section of the layer panel (`group: "Frio"`), each off by default,
+lazy and canvas-drawn, each with its own filters and running totals:
 
-Built by `gis-data/scripts/build_frio_leases.py`, standard library only. The
-source is geographic WGS 84, so the coordinates are used as they are, and any
-other projection is refused. Values are typed, never reinterpreted: numeric
-fields become numbers, and a field of asterisks (ArcGIS's null number in a
-dBASE file: 375 `BOOK`s, 58 `NET_AC`s and others) or a blank becomes null.
-Text is trimmed; `WELLS_HBP` keeps one well per line, which the drawer shows
-as lines. No source field is unique. Lease numbers repeat across tracts, and
-27 lease and parcel pairs repeat, 11 of them as identical rows. So each record
-gets `FRIO_ID` = `<LEASE_NO>-<n>`, numbered in source order, and `SOURCE_ROW`,
-its record number in the shapefile. Every record is kept as filed, including
-the duplicates and the 48 records that carry only a lease number, lessor and
-parcel. `Join_Count`, `Maj_UnitID` and `All_UnitID` came from the exporter's
-spatial join to their unit outlines (see the `.shp.xml` lineage). The
-shapefile itself is not tracked; rebuild from a new export with the command in
-the script, and note that `FRIO_ID`s follow the export's record order.
+| Layer | File | Features | Colored by | z / pick |
+|---|---|---|---|---|
+| Frio Units (`opt.frio_units`) | `Frio_Units_EPSG4326.geojson` | 184 unit outlines | `Unit Type`: named (solid) or upside (dashed) | 62 |
+| Frio Leases (`opt.frio_leases`) | `Frio_Leases_EPSG4326.geojson` | 1,174 tracts on 494 leases | `LEASE_STAT`, one orange family | 65 |
+| Frio Wells (`opt.frio_wells`) | `Frio_Wells_EPSG4326.geojson` | 572 laterals | `Status`, the TenOaks reserve category | 68 |
+
+All three sit under Acreage Position (70) and over every other layer, and
+none is in the `units` category, so select mode ignores them (their unit ids
+are TenOaks' and do not match ODNR's).
+
+**Sources.** `Frio - Lease Shapefile` (the 2026-12-09 export, which carries the
+exporter's spatial join to the units: `Join_Count`, `Maj_UnitID`,
+`All_UnitID`; the 2026-11-30 export in the VDR is the same file without
+them), `Frio - Units`, `Frio - Wells`, `Frio_-_Lease_Schedule.xlsx` and
+TenOaks' `Frio_Unit_Assessment.xlsx` (tabs *Unit Assessment*, one row per
+well or location, and *Unit Summary*, one row per unit). All three shapefiles
+are geographic WGS 84. None of the sources is tracked; rebuild from them with
+`gis-data/scripts/build_frio.py` (command in the script; needs openpyxl).
+
+**Tie-out.** The build refuses to write anything that does not tie, and
+`tests/gis_data.test.ts` re-checks the result:
+
+- The lease schedule workbook is the lease shapefile, row for row and cell for
+  cell (numbers within 0.0002). Where they differ it is the shapefile losing
+  something, and the build puts it back: text "None"/"NA" that dBASE stored as
+  blank (957 `UNIT_PMT_O`, 276 `OGL_OBLIG`, 147 `EXT_PMT_DT` and others), and
+  8 cells cut at dBASE's 254 characters (7 `LEGAL_DESC`, 1 `WELLS_HBP`). "NA"
+  in a number column stays null.
+- Wells: all 572 in the shapefile are the 572 rows of *Unit Assessment*
+  (PropNum = PROPNUM); API, name, status, operator, county and state agree.
+  Every well's `UnitID` is a unit in *Unit Summary* of the same type, and each
+  lateral's halfway point lies inside that unit's outline.
+- Units: 183 of 184 unit names match between the shapefile and *Unit
+  Summary*. The one that does not is `SMIERCIAK NORTH UNIT` in the shapefile,
+  `O14199` (ASSUMED) in the summary; the build pairs them only because every
+  O14199 location lies inside that outline, and keeps both names (`UnitID`,
+  `SUMMARY_ID`). Four units straddle a county line and are filed under
+  different counties in the two sources; both are kept (`County`,
+  `SUMMARY_COUNTY`). `NA_ppls` = `WI_ppls` × `GrossAcres` on every unit, and
+  every well's modeled WI is its unit's pooled WI.
+- Leases to units: every tract's `Maj_UnitID` is a Frio unit. The build adds
+  `UNIT_TYPE` and `UNIT_OPER` (that unit's type and operator) to each tract,
+  so "named unit or upside" is a lease filter: 1,210.06 net acres in named
+  units, 6,310.69 in upside units, 7,520.74 in all. TenOaks' Point Pleasant
+  net acres total 7,475.13.
+- Units carry their well counts by category (`WELLS`, `WELLS_PDP` ...
+  `WELLS_LOC`) and the Frio tracts whose majority unit they are
+  (`FRIO_TRACTS`, `FRIO_LEASES`, `FRIO_NET_AC`, which add back to 7,520.74),
+  with the net acres of those not held by production (`OPEN_NET_AC`: primary
+  or extended term), the earliest expiration among them (`NEXT_EXP`) and the
+  scheduled extension payments on the primary-term ones (`PRM_EXT_PMT`,
+  $19,254,370 over all units). A tract counts toward one unit only, the one
+  it mostly lies in; 41 units have no tract mostly inside them.
+
+TenOaks' `TractIDs` (`L<lease>-R<row>`) are not used as a join: the lease
+numbers match, but the row numbers follow another version of the schedule
+(they run past its last row) and land on a row of the same lease only 807
+times in 1,017.
+
+**Display.** Raw codes stay in the data. `frioStatusLabel` shows Primary term
+(`PRM Term`), Extended term (`EXT Term`) and Held by production (`HBP`);
+`PT HBP` shows as filed, since no source expands it. `frioUnitTypeLabel`:
+EXISTING → Named unit, ASSUMED → Upside (assumed unit), per the TenOaks
+README. `frioRescatLabel`: 1PDP Producing (PDP), 2DUC Drilled, uncompleted
+(DUC), 3PERM Permitted, not spud, 4PREPERM Named unit, not yet permitted,
+5LOC Upside location.
+
+**Every source field is kept**, under its source name, so each layer is the
+stored copy of its table: the drawer lists every field, named through
+`attributeLabels` (`FRIO_ATTRIBUTE_LABELS`, `FRIO_UNIT_ATTRIBUTE_LABELS`,
+`FRIO_WELL_ATTRIBUTE_LABELS`) beside the raw key, and `attributeDownload`
+saves the layer as a CSV. The download follows the filters. Lease values are
+typed as `build_frio_leases.py` describes (asterisk nulls, line-per-well
+`WELLS_HBP`, `FRIO_ID` = `<LEASE_NO>-<n>` in source order, `SOURCE_ROW`).
+
+**Filters and totals** are registry options, not Frio code (`gis/filters.ts`):
+
+- `filters: [{ id, label, field, derive?, optionLabel?, blankLabel?, order?, sortByValue? }]`.
+  Each feature falls in one option (the value, or `derive`'s, with blank as
+  its own option); ticking options keeps any of them; filters on one layer
+  combine with AND. Options and counts come from the loaded data, and the
+  counts are faceted: each option counts what the layer's other filters keep.
+  Leases: status, expiration year, named or upside, payment owed at
+  unitization, unit operator, county. Units: named or upside, earliest open
+  expiration year, operator, county. Wells: reserve category, named or upside,
+  operator, county.
+- `totals: [{ key, label, format }]`, summed over what is drawn. Leases: net
+  and NRI net acres, scheduled extension and unitization payments (the sums
+  are as scheduled; filter to Primary term for payments still to come).
+  Units: gross acres, Point Pleasant net acres, Frio net acres, wells,
+  primary-term extension payments. Wells: lateral feet.
+
+The module reads every filtered layer through `dataFor`, as it does the units
+operator filter, so the map, the hit test, the highlight, zoom to layer, the
+feature count ("807 of 1,174") and the download all see the same subset.
+Changing a filter drops the selection. Filters persist with the other GIS
+preferences; on load, any filter the registry no longer declares is dropped.
+
+**Wells are lines.** `hitTest` takes a tolerance for line layers: the module
+passes 6 screen pixels converted to degrees at the current zoom
+(`pixelToleranceDeg`), and the nearest lateral comes first, since laterals on
+one pad run side by side. Without a tolerance lines are never picked, so the
+polygon behaviour is unchanged. The highlight draws a selected line thicker
+and unfilled.
 
 ### Unit search and operator filter
 
@@ -637,9 +710,10 @@ Nothing here touches the engine.
 
 ## 7. Map state
 
-`ui/gis/state/gisReducer.ts`: `visible`, `labels`, `view`, `selection`
+`ui/gis/state/gisReducer.ts`: `visible`, `labels`, `view`, `unitOperators`,
+`filters` (per layer, per filter id, the ticked values), `selection`
 (`{at, hits[], primary}`), `detailOpen`, `selectMode` (not persisted). Persisted per browser under
-`localStorage["utica-gis-v1"]` (visibility, labels, view only, never data), and
+`localStorage["utica-gis-v1"]` (visibility, labels, view, operator and layer filters; never data), and
 restored on top of registry defaults so a newly registered layer gets its
 default. The Deal Model draft key and schema are untouched.
 
@@ -651,8 +725,11 @@ default. The Deal Model draft key and schema are untouched.
    (`tier: "optional"`, `loading: "lazy"`, `defaultVisible: false`).
 4. Add its style tokens to all three theme blocks in `ui/gis/gis.css`.
 5. Add the expected count/geometry to `EXPECTED` in `tests/gis_data.test.ts`.
-6. `npm test`. No map code changes are expected. Point layers should set
-   `renderer: "canvas"` and will need the point rule in `hitTest`.
+6. `npm test`. No map code changes are expected. Line layers are picked
+   within a pixel tolerance (Frio Wells); point layers should set
+   `renderer: "canvas"` and will need a point rule in `hitTest`.
+7. Optional: `group` lists it in a collapsible section; `filters` and `totals`
+   add checkbox filters and sums under it (section 5, Frio).
 
 ## 9. Testing
 

@@ -76,10 +76,26 @@
     },
     "frio_leases": {
       "file": "gis-data/layers/Frio_Leases_EPSG4326.geojson",
-      "sha256": "a03e6ac23509bc13fc21c454a5d5e99ca963281a74328fda52a4d1a487d33978",
+      "sha256": "c59e1c626e002ab2d485a07558d50ecb267513f3f07bfb8634b09338c206e97b",
       "asset": {
-        "id": "05b649679b00f1cc4a1cf62c3f7a96f3",
-        "url": "/_blob/05b649679b00f1cc4a1cf62c3f7a96f3"
+        "id": "50d761bd655aa575463e0d00768dc685",
+        "url": "/_blob/50d761bd655aa575463e0d00768dc685"
+      }
+    },
+    "frio_units": {
+      "file": "gis-data/layers/Frio_Units_EPSG4326.geojson",
+      "sha256": "6edc68ec2929046d9371df25ba585873a6e1b733c29cb6ba88b69a02134ce6e9",
+      "asset": {
+        "id": "23e352a239750348b2f0cbac80f578a4",
+        "url": "/_blob/23e352a239750348b2f0cbac80f578a4"
+      }
+    },
+    "frio_wells": {
+      "file": "gis-data/layers/Frio_Wells_EPSG4326.geojson",
+      "sha256": "fc96b96020d2c1fb900966a01a06aff74df8e5766eaaabc5349e57d431554a8f",
+      "asset": {
+        "id": "f216c08392b3ef4754ba66235af7c9a2",
+        "url": "/_blob/f216c08392b3ef4754ba66235af7c9a2"
       }
     }
   }

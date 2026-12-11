@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """
 Builds the Frio Leases layer (the Frio II lease schedule, one polygon per
-leased tract) from the lease shapefile.
+leased tract) from the lease shapefile alone.
+
+The published layer is now built by build_frio.py, which reads the lease
+shapefile the same way (it imports read_dbf, number and text from here),
+checks it against the lease schedule workbook and ties each tract to its
+unit. Use this script only to read a lease export on its own.
 
     python3 gis-data/scripts/build_frio_leases.py build \
         "Frio - Lease Shapefile.shp" \

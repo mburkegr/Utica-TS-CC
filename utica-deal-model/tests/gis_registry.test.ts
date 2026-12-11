@@ -1,10 +1,11 @@
 /** Layer registry: consistent definitions, every asset key resolves through the manifest, every style token is defined for light and dark, legend order covers the phase classes. */
 import * as fs from "node:fs"; import * as path from "node:path";
-import { LAYER_REGISTRY, REFERENCE_LAYERS, OPTIONAL_LAYERS, PHASE_ORDER, UNIT_STATUS_ORDER, UNIT_STATUS_LABELS, OPERATOR_ALIASES, getLayer, validateRegistry, styleTokens, layersInDrawOrder, legendFor, phaseOf, regionOf, unitStatusLabel, operatorOf, dcPerFt, lateralFt, hearingDate, dcBand, DC_BANDS, resolveSourceUrl, GEO_ZONE_ORDER, GEO_ZONE_LABELS, zoneLabel, geoRiskLabel, FRIO_STATUS_ORDER, FRIO_ATTRIBUTE_LABELS, frioStatusLabel, attributesCsv } from "../gis/index";
+import { LAYER_REGISTRY, REFERENCE_LAYERS, OPTIONAL_LAYERS, PHASE_ORDER, UNIT_STATUS_ORDER, UNIT_STATUS_LABELS, OPERATOR_ALIASES, getLayer, validateRegistry, styleTokens, layersInDrawOrder, legendFor, phaseOf, regionOf, unitStatusLabel, operatorOf, dcPerFt, lateralFt, hearingDate, dcBand, DC_BANDS, resolveSourceUrl, GEO_ZONE_ORDER, GEO_ZONE_LABELS, zoneLabel, geoRiskLabel, FRIO_STATUS_ORDER, FRIO_ATTRIBUTE_LABELS, frioStatusLabel, attributesCsv, FRIO_UNIT_TYPE_ORDER, frioUnitTypeLabel, FRIO_RESCAT_ORDER, frioRescatLabel, FRIO_UNIT_ATTRIBUTE_LABELS, FRIO_WELL_ATTRIBUTE_LABELS, frioWellMix, filterValue, filterOptions, applyLayerFilters, layerTotals, formatTotal, yearOf, hitTest, distanceToLines, pixelToleranceDeg, indexCollection } from "../gis/index";
 import manifest from "../gis-data/manifest.json";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
 let failures = 0;
+const pos0 = () => getLayer("opt.acreage_position");
 const check = (name: string, ok: boolean, detail = "") => { console.log(`  ${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  (" + detail + ")" : ""}`); if (!ok) failures++; };
 console.log("\nGIS layer registry");
 
@@ -16,12 +17,12 @@ check("townships, counties and phase windows show a name and no summary rows", [
 check("a title-only popup still names its feature", getLayer("ref.counties").popup.title({ NAMELSAD: "Carroll County" }) === "Carroll County" && getLayer("ref.phase_windows").popup.title({ Area: "North Lean Condensate" }) === "North Lean Condensate");
 check("the phase legend still classifies, even with the rows gone", phaseOf("North Lean Condensate") === "Lean Condensate" && regionOf("North Lean Condensate") === "North");
 check("a popup with no title is still rejected", validateRegistry([{ ...getLayer("ref.counties"), popup: { fields: [] } } as any], manifest as any).some((i) => /needs a title/.test(i)));
-check("three reference layers; Geo, type curve areas, drilling units, ODNR units, unit D&C, Frio leases and acreage position are the optional layers", REFERENCE_LAYERS.length === 3 && OPTIONAL_LAYERS.map((l) => l.id).join(",") === "opt.geo_overlay,opt.tc_areas,opt.odnr_units,opt.drilling_units,opt.unit_dc,opt.frio_leases,opt.acreage_position");
+check("three reference layers; Geo, type curve areas, drilling units, ODNR units, unit D&C, the three Frio layers and acreage position are the optional layers", REFERENCE_LAYERS.length === 3 && OPTIONAL_LAYERS.map((l) => l.id).join(",") === "opt.geo_overlay,opt.tc_areas,opt.odnr_units,opt.drilling_units,opt.unit_dc,opt.frio_units,opt.frio_leases,opt.frio_wells,opt.acreage_position", OPTIONAL_LAYERS.map((l) => l.id).join(","));
 check("every optional layer is off by default and lazy", OPTIONAL_LAYERS.every((l) => l.defaultVisible === false && l.loading === "lazy"));
 check("Type Curve Areas: labeled by TC_NUMBER with collision avoidance, above every reference layer in the selection stack", getLayer("opt.tc_areas").label?.field === "TC_NUMBER" && getLayer("opt.tc_areas").label?.avoidCollisions === true && getLayer("opt.tc_areas").selectionPriority > Math.max(...REFERENCE_LAYERS.map((l) => l.selectionPriority)));
 check("every manifest layer is referenced by exactly one registry entry", Object.keys((manifest as any).layers).every((k) => LAYER_REGISTRY.filter((l) => l.source.kind === "asset" && l.source.manifestKey === k).length === 1));
-check("draw order: phase windows, townships, counties, then operational layers on top", layersInDrawOrder().map((l) => l.id).join(",") === "ref.phase_windows,ref.townships,ref.counties,opt.geo_overlay,opt.tc_areas,opt.drilling_units,opt.odnr_units,opt.unit_dc,opt.frio_leases,opt.acreage_position");
-check("selection priority: acreage position, Frio leases, unit D&C, ODNR units, drilling units, type curve areas, Geo, townships, counties, phase windows", [...LAYER_REGISTRY].sort((a, b) => b.selectionPriority - a.selectionPriority).map((l) => l.id).join(",") === "opt.acreage_position,opt.frio_leases,opt.unit_dc,opt.odnr_units,opt.drilling_units,opt.tc_areas,opt.geo_overlay,ref.townships,ref.counties,ref.phase_windows");
+check("draw order: phase windows, townships, counties, then operational layers on top", layersInDrawOrder().map((l) => l.id).join(",") === "ref.phase_windows,ref.townships,ref.counties,opt.geo_overlay,opt.tc_areas,opt.drilling_units,opt.odnr_units,opt.unit_dc,opt.frio_units,opt.frio_leases,opt.frio_wells,opt.acreage_position");
+check("selection priority: acreage position, Frio wells, Frio leases, Frio units, unit D&C, ODNR units, drilling units, type curve areas, Geo, townships, counties, phase windows", [...LAYER_REGISTRY].sort((a, b) => b.selectionPriority - a.selectionPriority).map((l) => l.id).join(",") === "opt.acreage_position,opt.frio_wells,opt.frio_leases,opt.frio_units,opt.unit_dc,opt.odnr_units,opt.drilling_units,opt.tc_areas,opt.geo_overlay,ref.townships,ref.counties,ref.phase_windows");
 // Drilling units are not "units" for analysis: that category keys picks on UNIT_ID, which drilling units do not carry.
 const du = getLayer("opt.drilling_units");
 check("drilling units sit outside the units category, so select mode neither loads nor picks them", du.category === "wells" && du.renderer === "canvas" && du.idField === "DU_ID");
@@ -51,7 +52,59 @@ check("Frio Leases: own optional toggle, ownership category, canvas, drawn and p
 check("Frio legend: primary term, extended term, PT HBP (as filed), held by production", legendFor(frio).map((e) => e.label).join("|") === "Primary term|Extended term|PT HBP|Held by production (HBP)" && FRIO_STATUS_ORDER.join(",") === "PRM Term,EXT Term,PT HBP,HBP", legendFor(frio).map((e) => e.label).join("|"));
 check("Frio status: raw code translated at display time, an unknown code shown as filed, a blank as not stated", frioStatusLabel("HBP") === "Held by production (HBP)" && frioStatusLabel("XYZ") === "XYZ" && frioStatusLabel(null) === "Status not stated");
 check("Frio popup: titled by lease and tract, dates as m/d/yy", frio.popup.title({ LEASE_NO: 1, FRIO_ID: "1-1" }) === "Frio lease 1 (tract 1-1)" && frio.popup.fields.find((f) => f.key === "EXP_DATE")!.derive!({ EXP_DATE: "2029-11-24" }) === "11/24/29");
-check("Frio offers its attributes as a CSV and labels its fields; no other layer opts in yet", frio.attributeDownload?.filename === "Frio_Lease_Schedule.csv" && frio.attributeLabels === FRIO_ATTRIBUTE_LABELS && LAYER_REGISTRY.filter((l) => l.attributeDownload).length === 1);
+check("the three Frio layers offer their attributes as a CSV and label their fields; no other layer opts in", frio.attributeDownload?.filename === "Frio_Lease_Schedule.csv" && frio.attributeLabels === FRIO_ATTRIBUTE_LABELS && LAYER_REGISTRY.filter((l) => l.attributeDownload).map((l) => l.id).sort().join(",") === "opt.frio_leases,opt.frio_units,opt.frio_wells");
+
+// The Frio section: units, leases and wells grouped under one dropdown, each with filters and totals.
+const fu = getLayer("opt.frio_units"), fw = getLayer("opt.frio_wells");
+check("Frio group: exactly the three Frio layers, nothing else grouped", LAYER_REGISTRY.filter((l) => l.group).map((l) => `${l.id}:${l.group}`).sort().join(",") === "opt.frio_leases:Frio,opt.frio_units:Frio,opt.frio_wells:Frio");
+check("Frio Units: drawn under Frio Leases and above Unit D&C; outside the units category so select mode ignores it", fu.zIndex < frio.zIndex && fu.zIndex > getLayer("opt.unit_dc").zIndex && fu.category !== "units" && fu.idField === "UnitID" && fu.geometry === "polygon");
+check("Frio Wells: lines, above Frio Leases, under Acreage Position, outside the units category", fw.geometry === "line" && fw.zIndex > frio.zIndex && fw.zIndex < pos0().zIndex && fw.category !== "units" && fw.idField === "PropNum");
+check("unit type: named or upside, raw code kept", legendFor(fu).map((e) => e.label).join("|") === "Named unit|Upside (assumed unit)" && FRIO_UNIT_TYPE_ORDER.join(",") === "EXISTING,ASSUMED" && frioUnitTypeLabel(null) === "No unit" && frioUnitTypeLabel("OTHER") === "OTHER");
+check("upside units are dashed, named units solid", (fu.style as any).classes.ASSUMED.dashArray && !(fu.style as any).classes.EXISTING.dashArray);
+check("well legend: the TenOaks reserve categories in README order", legendFor(fw).map((e) => e.label).join("|") === "Producing (PDP)|Drilled, uncompleted (DUC)|Permitted, not spud|Named unit, not yet permitted|Upside location" && FRIO_RESCAT_ORDER.join(",") === "1PDP,2DUC,3PERM,4PREPERM,5LOC" && frioRescatLabel("9X") === "9X");
+check("well legend swatches are lines", legendFor(fw).every((e) => e.kind === "line"));
+check("unit popup: well mix leaves out zero counts", frioWellMix({ WELLS: 5, WELLS_PDP: 2, WELLS_DUC: 0, WELLS_LOC: 3 }) === "5: 2 PDP · 3 upside" && frioWellMix({ WELLS: 0 }) === "none");
+check("unit popup: earliest expiration as m/d/yy, or none open", fu.popup.fields.find((f) => f.key === "NEXT_EXP")!.derive!({ NEXT_EXP: "2030-05-01" }) === "5/1/30" && fu.popup.fields.find((f) => f.key === "NEXT_EXP")!.derive!({ NEXT_EXP: null }) === "none open");
+check("Frio unit and well attribute labels are their own tables", fu.attributeLabels === FRIO_UNIT_ATTRIBUTE_LABELS && fw.attributeLabels === FRIO_WELL_ATTRIBUTE_LABELS);
+check("lease filters: status, expiration year, unit type, unit payment, operator, county", (frio.filters ?? []).map((f) => f.id).join(",") === "status,expires,unit_type,unit_payment,operator,county");
+check("unit filters: type, earliest expiration year, operator, county", (fu.filters ?? []).map((f) => f.id).join(",") === "unit_type,next_exp,operator,county");
+check("well filters: reserve category, unit type, operator, county", (fw.filters ?? []).map((f) => f.id).join(",") === "category,unit_type,operator,county");
+check("yearOf: leading ISO year, else null", yearOf("2030-11-24") === "2030" && yearOf("NA") === null && yearOf(null) === null);
+check("a duplicate filter id is rejected", validateRegistry([{ ...frio, filters: [frio.filters![0], frio.filters![0]] }], manifest as any).some((i) => /duplicate filter id/.test(i)));
+
+// Filter mechanics on a small layer.
+const tiny = indexCollection(frio, { type: "FeatureCollection", features: [
+  { type: "Feature", properties: { FRIO_ID: "a", LEASE_STAT: "HBP", EXP_DATE: "2029-01-01", NET_AC: 1.5, EXT_PMT: 100, UNIT_TYPE: "EXISTING", COUNTY: "Carroll" }, geometry: { type: "Polygon", coordinates: [[[-81, 40], [-80.9, 40], [-80.9, 40.1], [-81, 40]]] } },
+  { type: "Feature", properties: { FRIO_ID: "b", LEASE_STAT: "PRM Term", EXP_DATE: "2030-01-01", NET_AC: 2, EXT_PMT: 250.4, UNIT_TYPE: "ASSUMED", COUNTY: "Carroll" }, geometry: { type: "Polygon", coordinates: [[[-81.2, 40], [-81.1, 40], [-81.1, 40.1], [-81.2, 40]]] } },
+  { type: "Feature", properties: { FRIO_ID: "c", LEASE_STAT: null, EXP_DATE: null, NET_AC: null, UNIT_TYPE: "ASSUMED", COUNTY: "Stark" }, geometry: { type: "Polygon", coordinates: [[[-81.4, 40], [-81.3, 40], [-81.3, 40.1], [-81.4, 40]]] } },
+] } as any);
+const fspec = (id: string) => frio.filters!.find((f) => f.id === id)!;
+check("filterValue: derived year, blank as empty string", filterValue(fspec("expires"), { EXP_DATE: "2030-01-01" }) === "2030" && filterValue(fspec("status"), { LEASE_STAT: null }) === "");
+const statusOpts = filterOptions(fspec("status"), tiny.collection.features);
+check("filterOptions: legend order first, labels translated, blank last", statusOpts.map((o) => `${o.label}=${o.count}`).join("|") === "Primary term=1|Held by production (HBP)=1|Status not stated=1", statusOpts.map((o) => `${o.label}=${o.count}`).join("|"));
+check("filterOptions: years sort by value", filterOptions(fspec("expires"), tiny.collection.features).map((o) => o.label).join("|") === "2029|2030|No date");
+check("no selection returns the same data object", applyLayerFilters(frio, tiny, {}) === tiny && applyLayerFilters(frio, tiny, { status: [] }) === tiny);
+const oneType = applyLayerFilters(frio, tiny, { unit_type: ["ASSUMED"] });
+check("one filter keeps any ticked option and re-indexes", oneType.featureCount === 2 && oneType.byId.has("b") && oneType.byId.has("c") && !oneType.byId.has("a") && oneType.bbox[0] === -81.4);
+const two = applyLayerFilters(frio, tiny, { unit_type: ["ASSUMED"], county: ["Carroll"] });
+check("two filters combine with AND", two.featureCount === 1 && two.byId.has("b"));
+check("a blank option filters blanks", applyLayerFilters(frio, tiny, { status: [""] }).byId.has("c") && applyLayerFilters(frio, tiny, { status: [""] }).featureCount === 1);
+check("nothing matching gives an empty layer, not the whole one", applyLayerFilters(frio, tiny, { county: ["Noble"] }).featureCount === 0);
+const tt = layerTotals(frio.totals!, tiny.collection.features);
+check("totals sum numbers and skip nulls", tt[0].value === 3.5 && tt[2].value === 350.4 && formatTotal(tt[0].total, tt[0].value) === "3.50" && formatTotal(tt[2].total, tt[2].value) === "$350" && formatTotal({ key: "x", label: "x", format: "integer" }, 1234.4) === "1,234");
+
+// Line picking: within tolerance of a lateral, nearest first; never without a tolerance.
+const lines = indexCollection(fw, { type: "FeatureCollection", features: [
+  { type: "Feature", properties: { PropNum: "W1" }, geometry: { type: "LineString", coordinates: [[-81, 40], [-81, 40.05]] } },
+  { type: "Feature", properties: { PropNum: "W2" }, geometry: { type: "LineString", coordinates: [[-80.999, 40], [-80.999, 40.05]] } },
+] } as any);
+const tol = pixelToleranceDeg(6, 14, 40);
+check("pixel tolerance: 6 px at zoom 14 and latitude 40 is 6 × 360 × cos(40°) / (256 × 2^14) degrees, about 44 m", Math.abs(tol - (6 * 360 * Math.cos((40 * Math.PI) / 180)) / (256 * 16384)) < 1e-12 && tol > 0.00039 && tol < 0.0004, String(tol));
+const lh = hitTest([-80.9994, 40.02], [{ def: fw, data: lines }], 0.0005);
+check("a click near two laterals picks both, nearest first", lh.map((h) => h.featureId).join(",") === "W2,W1", lh.map((h) => h.featureId).join(","));
+check("a click away from the laterals picks none", hitTest([-80.99, 40.02], [{ def: fw, data: lines }], 0.0005).length === 0);
+check("lines are never picked without a tolerance", hitTest([-81, 40.02], [{ def: fw, data: lines }]).length === 0);
+check("distance to a line is measured to the segment, not past its end", Math.abs(distanceToLines([-81, 40.06], lines.collection.features[0].geometry, 1) - 0.01) < 1e-9);
 // attributesCsv: one column per key in first-seen order, nulls blank, commas, quotes and line breaks quoted.
 const csv = attributesCsv([{ properties: { A: 1, B: "x, y" } }, { properties: { A: null, C: 'say "hi"\nthen' } }, { properties: null }]);
 check("attributesCsv quotes what needs quoting and unions the keys", csv === 'A,B,C\r\n1,"x, y",\r\n,,"say ""hi""\nthen"\r\n,,\r\n', JSON.stringify(csv));

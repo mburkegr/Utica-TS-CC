@@ -21,7 +21,9 @@ const EXPECTED: Record<string, { count: number; geometry: string[] }> = {
   "opt.odnr_units": { count: 829, geometry: ["Polygon", "MultiPolygon"] },
   "opt.unit_dc": { count: 363, geometry: ["Polygon"] },
   "opt.geo_overlay": { count: 22, geometry: ["Polygon"] },
+  "opt.frio_units": { count: 184, geometry: ["Polygon", "MultiPolygon"] },
   "opt.frio_leases": { count: 1174, geometry: ["Polygon", "MultiPolygon"] },
+  "opt.frio_wells": { count: 572, geometry: ["LineString", "MultiLineString"] },
   "opt.acreage_position": { count: 942, geometry: ["Polygon", "MultiPolygon"] },
 };
 
@@ -50,11 +52,17 @@ for (const def of LAYER_REGISTRY) {
   check(`${def.id}: popup/label attributes present`, missing.length === 0, missing.join(",") || needed.join(","));
   const empty = fc.features.filter((f) => def.popup.fields.some((pf) => !pf.derive && !pf.optional && (f.properties?.[pf.key] === undefined || f.properties?.[pf.key] === null)));
   check(`${def.id}: no feature is missing a popup value`, empty.length === 0, `${empty.length} features`);
+  const filterKeys = [...(def.filters ?? []).map((f) => f.field), ...(def.totals ?? []).map((t) => t.key)].filter((k) => !props.has(k));
+  check(`${def.id}: every filter and total reads a field the data has`, filterKeys.length === 0, filterKeys.join(","));
+  if (def.style.kind === "categorical" && def.filters?.length) {
+    const st = def.style; const unstyled = [...new Set(fc.features.map((f) => String(f.properties?.[st.field] ?? "")))].filter((v) => v && !st.classes[v]);
+    check(`${def.id}: every filed value of ${st.field} has a legend class`, unstyled.length === 0, unstyled.join("|"));
+  }
   if (def.label) { const anchors = fc.features.map((f) => labelAnchor(f.geometry)); check(`${def.id}: label anchor inside its polygon for every feature`, anchors.every((a, i) => a && pointInGeometry(a, fc.features[i].geometry)), `${anchors.filter((a, i) => !(a && pointInGeometry(a, fc.features[i].geometry))).length} outside`); }
   union = union ? unionBbox(union, data.bbox) : data.bbox;
   loaded.push({ def, data });
 }
-check("registered: counties, townships, phase windows, type curve areas, drilling units, ODNR units, unit D&C, Geo, Frio leases, acreage position", Object.keys(EXPECTED).every((id) => LAYER_REGISTRY.some((l) => l.id === id)));
+check("registered: counties, townships, phase windows, type curve areas, drilling units, ODNR units, unit D&C, Geo, Frio units, leases and wells, acreage position", Object.keys(EXPECTED).every((id) => LAYER_REGISTRY.some((l) => l.id === id)));
 check("map default extent (union bbox) encompasses every reference layer", union !== null && loaded.every((l) => bboxWithin(l.data.bbox, union!)), union?.map((v) => v.toFixed(3)).join(","));
 
 // Phase windows draw as one unfilled outline now, but every Area must still
@@ -152,7 +160,7 @@ check("hit test outside every layer returns nothing", hitTest([-84.5, 39.1], loa
 const frioLayer = loaded.find((l) => l.def.id === "opt.frio_leases")!;
 const frioF = frioLayer.data.collection.features.map((f) => f.properties!);
 const FRIO_FIELDS = ["LEASE_NO","OGL_REC","BOOK","PAGE","LESSOR","LESSEE","OGL_DATE","PRIM_TERM","EXP_DATE","EXT_TERM","LEASE_STAT","WELLS_HBP","STATE","COUNTY","TOWNSHIP","MAPPING","SEC","TWN","RNG","TAX_PARCEL","LEGAL_DESC","DEPTHS","GROSS_AC","OGL_MI","OGL_WI","TRACT_WI","NET_AC","FRIO_ROY","LESSEE_NRI","TRACT_NRI","NRI_NET_AC","EXT_PMT_DT","EXT_USD_AC","EXT_PMT","UNIT_PMT_O","UNIT_USDAC","UNIT_PMT","COST_FREE","SURF_USE","ROFR","CONSENT","NOTIFY_ASM","PUGH","PUGH_NOTES","POOLING","POOL_SIZE","SHUTIN","SHUTIN_NTS","FORCE_MAJ","OGL_OBLIG","OGL_OBL_NT","ADD_PROV","GEOM_NOTE","Join_Count","Maj_UnitID","All_UnitID"];
-check("Frio: every record carries FRIO_ID, SOURCE_ROW and all 56 source fields, in source order", frioF.every((p) => Object.keys(p).join(",") === ["FRIO_ID", "SOURCE_ROW", ...FRIO_FIELDS].join(",")), Object.keys(frioF[0]).length + " keys");
+check("Frio: every record carries FRIO_ID, SOURCE_ROW, all 56 source fields in source order, then UNIT_TYPE and UNIT_OPER", frioF.every((p) => Object.keys(p).join(",") === ["FRIO_ID", "SOURCE_ROW", ...FRIO_FIELDS, "UNIT_TYPE", "UNIT_OPER"].join(",")), Object.keys(frioF[0]).length + " keys");
 check("Frio: every field has a readable label in the drawer", Object.keys(frioF[0]).every((k) => !!frioLayer.def.attributeLabels?.[k]), Object.keys(frioF[0]).filter((k) => !frioLayer.def.attributeLabels?.[k]).join(","));
 check("Frio: no asterisk null markers or padded text survive", frioF.every((p) => Object.values(p).every((v) => typeof v !== "string" || (!/^\*+$/.test(v) && v === v.trim()))));
 check("Frio: numeric fields are numbers or null", frioF.every((p) => ["LEASE_NO", "GROSS_AC", "NET_AC", "OGL_WI", "TRACT_NRI", "NRI_NET_AC", "EXT_PMT", "UNIT_PMT", "Join_Count"].every((k) => p[k] === null || typeof p[k] === "number")));
@@ -164,6 +172,38 @@ const r1 = frioF.find((p) => p.FRIO_ID === "1-1")!;
 check("Frio record 1 keeps its values as filed (checked against the raw .dbf)", r1.SOURCE_ROW === 1 && r1.OGL_REC === "202500000259" && r1.BOOK === 171 && r1.PAGE === "1052" && r1.LEASE_STAT === "HBP" && r1.TAX_PARCEL === "15-0000870.000" && r1.GROSS_AC === 3.23 && r1.NET_AC === 1.615 && r1.TRACT_NRI === 0.4 && r1.Maj_UnitID === "COBALT CBR A UNIT" && String(r1.WELLS_HBP).split("\n")[0] === "COBALT CBR 1A (34019229560000)", JSON.stringify(r1).slice(0, 200));
 const inLease = hitTest(labelAnchor(frioLayer.data.byId.get("1-1")!.geometry)!, loaded.filter((l) => l.def.id === "opt.frio_leases" || l.def.id === "ref.townships"));
 check("Frio record 1 sits in Harrison township, Carroll County, as its COUNTY and TOWNSHIP fields say", inLease.some((h) => h.def.id === "ref.townships" && h.feature.properties?.NAME === "Harrison" && h.feature.properties?.COUNTY_NAME === "Carroll"), inLease.map((h) => String(h.feature.properties?.NAME ?? h.feature.properties?.FRIO_ID)).join(","));
+
+// Frio tie-out: units, wells and lease tracts agree with each other. Every
+// figure here was also computed independently from the VDR workbooks.
+const fuL = loaded.find((l) => l.def.id === "opt.frio_units")!, fwL = loaded.find((l) => l.def.id === "opt.frio_wells")!;
+const fuF = fuL.data.collection.features.map((f) => f.properties!), fwF = fwL.data.collection.features.map((f) => f.properties!);
+const count = <T,>(xs: T[], key: (x: T) => unknown) => { const m: Record<string, number> = {}; for (const x of xs) { const k = String(key(x)); m[k] = (m[k] ?? 0) + 1; } return m; };
+check("Frio units: 45 named (EXISTING), 139 upside (ASSUMED)", count(fuF, (p) => p["Unit Type"]).EXISTING === 45 && count(fuF, (p) => p["Unit Type"]).ASSUMED === 139 && Object.keys(count(fuF, (p) => p["Unit Type"])).length === 2, JSON.stringify(count(fuF, (p) => p["Unit Type"])));
+check("Frio wells: 71 PDP, 9 DUC, 3 permitted, 40 pre-permit, 449 upside locations", ["1PDP:71", "2DUC:9", "3PERM:3", "4PREPERM:40", "5LOC:449"].every((kv) => { const [k, v] = kv.split(":"); return count(fwF, (p) => p.Status)[k] === Number(v); }), JSON.stringify(count(fwF, (p) => p.Status)));
+check("Frio wells: every upside location is in an assumed unit, every other well in a named unit", fwF.every((p) => (p.Status === "5LOC") === (p["Unit Type"] === "ASSUMED")));
+const unitBySummary = new Map(fuF.map((p) => [p.SUMMARY_ID as string, p]));
+check("Frio wells: every well's unit is a Frio unit of the same type", fwF.every((p) => unitBySummary.get(p.UnitID as string)?.["Unit Type"] === p["Unit Type"]));
+check("Frio units: well counts per unit add up to the wells layer, by category", fuF.every((u) => fwF.filter((w) => w.UnitID === u.SUMMARY_ID).length === u.WELLS && fwF.filter((w) => w.UnitID === u.SUMMARY_ID && w.Status === "1PDP").length === u.WELLS_PDP && fwF.filter((w) => w.UnitID === u.SUMMARY_ID && w.Status === "5LOC").length === u.WELLS_LOC) && fuF.reduce((n, u) => n + (u.WELLS as number), 0) === 572);
+// Halfway along the lateral by length; a two-vertex lateral's middle vertex is its toe.
+const mid = (g: any): [number, number] => {
+  const c: number[][] = g.type === "LineString" ? g.coordinates : g.coordinates.flat();
+  const seg = c.slice(1).map((q, i) => Math.hypot(q[0] - c[i][0], q[1] - c[i][1]));
+  let run = 0; const half = seg.reduce((a, b) => a + b, 0) / 2;
+  for (let i = 0; i < seg.length; i++) { if (run + seg[i] >= half && seg[i] > 0) { const t = (half - run) / seg[i]; return [c[i][0] + t * (c[i + 1][0] - c[i][0]), c[i][1] + t * (c[i + 1][1] - c[i][1])]; } run += seg[i]; }
+  return [c[0][0], c[0][1]];
+};
+const outside = fwL.data.collection.features.filter((f) => !pointInGeometry(mid(f.geometry), fuL.data.collection.features.find((u) => u.properties!.SUMMARY_ID === f.properties!.UnitID)!.geometry));
+check("Frio wells: every lateral's halfway point lies inside its unit's outline", outside.length === 0, outside.map((f) => f.properties!.WellName).slice(0, 5).join(","));
+check("Frio units: one unit is named differently in the shapefile and the summary, and keeps both names", fuF.filter((p) => p.UnitID !== p.SUMMARY_ID).map((p) => `${p.UnitID}=${p.SUMMARY_ID}`).join(",") === "SMIERCIAK NORTH UNIT=O14199");
+check("Frio units: Point Pleasant net acres are WI × gross acres on every unit", fuF.every((p) => Math.abs((p.WI_ppls as number) * (p.GrossAcres as number) - (p.NA_ppls as number)) < 1e-6));
+const unitByShp = new Map(fuF.map((p) => [p.UnitID as string, p]));
+check("Frio leases: every tract's majority unit is a Frio unit, and UNIT_TYPE / UNIT_OPER are that unit's", frioF.every((p) => { const u = unitByShp.get(p.Maj_UnitID as string); return !!u && u["Unit Type"] === p.UNIT_TYPE && u.Operator === p.UNIT_OPER; }));
+const sumOf = (xs: Record<string, unknown>[], k: string) => Math.round(xs.reduce((a, p) => a + ((p[k] as number) ?? 0), 0) * 100) / 100;
+check("Frio: unit net acres (tracts mostly in each unit) add back to the lease total, 7,520.74", sumOf(fuF, "FRIO_NET_AC") === 7520.74 && sumOf(frioF.filter((p) => p.UNIT_TYPE === "EXISTING"), "NET_AC") === 1210.06 && sumOf(frioF.filter((p) => p.UNIT_TYPE === "ASSUMED"), "NET_AC") === 6310.69, `${sumOf(fuF, "FRIO_NET_AC")}`);
+check("Frio: TenOaks Point Pleasant net acres total 7,475.13 against Frio's 7,520.74", sumOf(fuF, "NA_ppls") === 7475.13, String(sumOf(fuF, "NA_ppls")));
+check("Frio: extension payments on primary-term tracts total $19,254,370, by unit and by tract", Math.round(sumOf(fuF, "PRM_EXT_PMT")) === 19254370 && Math.round(sumOf(frioF.filter((p) => p.LEASE_STAT === "PRM Term"), "EXT_PMT")) === 19254370);
+check("Frio: the workbook's None/NA text is restored where the shapefile left it blank", (count(frioF, (p) => p.UNIT_PMT_O).None === 957 && count(frioF, (p) => p.UNIT_PMT_O).Yes === 145 && count(frioF, (p) => p.UNIT_PMT_O).PAID === 3 && count(frioF, (p) => p.UNIT_PMT_O).null === 69), JSON.stringify(count(frioF, (p) => p.UNIT_PMT_O)));
+check("Frio: text the shapefile cut at 254 characters is whole again", frioF.some((p) => String(p.WELLS_HBP ?? "").length > 254) && frioF.filter((p) => String(p.LEGAL_DESC ?? "").length > 254).length === 7);
 
 // Geo: three traced maps in one layer, each feature labelled with its map, and
 // each new map's zones landing in the townships its image draws them in.
@@ -181,7 +221,8 @@ check("Geo AOI 2: the largest yellow patch (sections 18, 19 and 22 on the map) i
 const tc = loaded.find((l) => l.def.id === "opt.tc_areas")!;
 const nums = tc.data.collection.features.map((f) => f.properties!.TC_NUMBER as number).sort((a, b) => a - b);
 check("TC_NUMBER runs 1..30 and is unique", nums.join(",") === Array.from({ length: 30 }, (_, i) => i + 1).join(","));
-const tcHits = hitTest([-81.0860, 40.5728], loaded);
+// The Frio layers (grouped, off by default) are left out: a Frio unit covers this point.
+const tcHits = hitTest([-81.0860, 40.5728], loaded.filter((l) => !l.def.group));
 check("with type curve areas on, the TC polygon is the primary hit at Carrollton", tcHits[0]?.def.id === "opt.tc_areas", tcHits.map((h) => h.def.id).join(","));
 
 // Inside a unit, the unit identifies first and the rest of the stack still resolves beneath it.

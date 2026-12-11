@@ -19,7 +19,7 @@ export function FeaturePanel({ selection, hits, dispatch, onZoomFeature }: { sel
       </div>
       {hits.length > 1 && (
         <div className="gis-detail-tabs" role="tablist">
-          {hits.map((h, i) => <button key={h.def.id} role="tab" aria-selected={i === selection.primary} className={`gis-detail-tab${i === selection.primary ? " active" : ""}`} onClick={() => dispatch({ type: "SET_PRIMARY", index: i })} data-testid={`selection-tab-${h.def.id}`}>{h.def.name}</button>)}
+          {hits.map((h, i) => <button key={`${h.def.id}:${h.featureId}`} role="tab" aria-selected={i === selection.primary} className={`gis-detail-tab${i === selection.primary ? " active" : ""}`} onClick={() => dispatch({ type: "SET_PRIMARY", index: i })} data-testid={`selection-tab-${h.def.id}`}>{h.def.name}</button>)}
         </div>
       )}
       <div className="gis-detail-body">

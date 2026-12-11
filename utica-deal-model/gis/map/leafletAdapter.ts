@@ -127,7 +127,7 @@ export class LeafletAdapter implements MapAdapter {
     if (this.highlight) { this.map.removeLayer(this.highlight); this.highlight = null; }
     if (!def || !data || !sel) return;
     const f = data.byId.get(sel.featureId); if (!f) return;
-    this.highlight = this.L.geoJSON(f as any, { pane: "gis-highlight", interactive: false, style: () => ({ pane: "gis-highlight", interactive: false, color: this.resolve(HIGHLIGHT_STYLE.color), weight: HIGHLIGHT_STYLE.weight, fill: true, fillColor: this.resolve(HIGHLIGHT_STYLE.fill), fillOpacity: HIGHLIGHT_STYLE.fillOpacity }) } as any).addTo(this.map);
+    this.highlight = this.L.geoJSON(f as any, { pane: "gis-highlight", interactive: false, style: () => ({ pane: "gis-highlight", interactive: false, color: this.resolve(HIGHLIGHT_STYLE.color), weight: def.geometry === "line" ? HIGHLIGHT_STYLE.weight + 2 : HIGHLIGHT_STYLE.weight, fill: def.geometry !== "line", fillColor: this.resolve(HIGHLIGHT_STYLE.fill), fillOpacity: HIGHLIGHT_STYLE.fillOpacity }) } as any).addTo(this.map);
   }
 
   setMarked(features: readonly Feature[]): void {

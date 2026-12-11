@@ -4,7 +4,8 @@
  * The map draws whatever is registered here; it has no dataset-specific code.
  */
 import { tcBaseLateral, tcOilEur, tcGasEur, tcCurveName } from "../tcCurves";
-import type { LayerDefinition, PathStyle, StyleToken } from "./types";
+import type { LayerDefinition, LayerFilter, PathStyle, StyleToken } from "./types";
+import { yearOf } from "../filters";
 
 const REGION_PREFIX = /^(Core|North|South)\s+/;
 /** "North Rich Condensate" → "Rich Condensate"; "Core Dry Gas East" → "Dry Gas". */
@@ -217,6 +218,52 @@ export const FRIO_ATTRIBUTE_LABELS: Record<string, string> = {
   PUGH: "Pugh clause", PUGH_NOTES: "Pugh notes", POOLING: "Pooling", POOL_SIZE: "Pool size", SHUTIN: "Shut-in", SHUTIN_NTS: "Shut-in notes",
   FORCE_MAJ: "Force majeure", OGL_OBLIG: "Lease obligations", OGL_OBL_NT: "Obligation notes", ADD_PROV: "Additional provisions",
   GEOM_NOTE: "Geometry note", Join_Count: "Units intersected (count)", Maj_UnitID: "Unit (largest overlap)", All_UnitID: "All units intersected",
+  UNIT_TYPE: "Unit type of that unit", UNIT_OPER: "Operator of that unit",
+};
+
+/** TenOaks unit type (Unit Summary "Unit Type"): EXISTING is an operator-named unit, ASSUMED a unit TenOaks expects (upside). */
+export const FRIO_UNIT_TYPE_ORDER = ["EXISTING", "ASSUMED"] as const;
+const FRIO_UNIT_TYPE_LABELS: Record<string, string> = { EXISTING: "Named unit", ASSUMED: "Upside (assumed unit)" };
+export function frioUnitTypeLabel(value: unknown): string { const s = String(value ?? "").trim(); return FRIO_UNIT_TYPE_LABELS[s] ?? (s || "No unit"); }
+
+/** TenOaks reserve category (RSV_CAT), in the order the README defines them. */
+export const FRIO_RESCAT_ORDER = ["1PDP", "2DUC", "3PERM", "4PREPERM", "5LOC"] as const;
+const FRIO_RESCAT_LABELS: Record<string, string> = {
+  "1PDP": "Producing (PDP)", "2DUC": "Drilled, uncompleted (DUC)", "3PERM": "Permitted, not spud",
+  "4PREPERM": "Named unit, not yet permitted", "5LOC": "Upside location",
+};
+/** "1PDP" → "Producing (PDP)". An unlisted code shows as filed. */
+export function frioRescatLabel(value: unknown): string { const s = String(value ?? "").trim(); return FRIO_RESCAT_LABELS[s] ?? (s || "Not stated"); }
+
+export const FRIO_UNIT_ATTRIBUTE_LABELS: Record<string, string> = {
+  UnitID: "Unit (units shapefile)", SUMMARY_ID: "Unit (TenOaks Unit Summary)", County: "County (units shapefile)",
+  SUMMARY_COUNTY: "County (TenOaks Unit Summary)", "Unit Type": "Unit type (EXISTING = named, ASSUMED = upside)",
+  GrossAcres: "Gross acres", WidthFT: "Width (ft)", LengthFT: "Length (ft)", TractIDs: "Frio tracts in unit (TenOaks)",
+  WI_ppls: "Unit WI, Point Pleasant", NRI_ppls: "Unit NRI, Point Pleasant", NA_ppls: "Net acres, Point Pleasant (WI × gross)",
+  WELLS: "Wells and locations", WELLS_PDP: "Producing (PDP)", WELLS_DUC: "Drilled, uncompleted (DUC)", WELLS_PERM: "Permitted, not spud",
+  WELLS_PREPERM: "Not yet permitted", WELLS_LOC: "Upside locations",
+  FRIO_TRACTS: "Frio tracts mostly in this unit", FRIO_LEASES: "Frio leases mostly in this unit", FRIO_NET_AC: "Frio net acres mostly in this unit",
+  OPEN_NET_AC: "Of those, net acres not held (primary or extended term)", NEXT_EXP: "Earliest expiration of those", PRM_EXT_PMT: "Extension payments on primary-term tracts ($)",
+};
+export const FRIO_WELL_ATTRIBUTE_LABELS: Record<string, string> = {
+  PropNum: "ARIES PROPNUM", Status: "Reserve category (TenOaks)", Rescat: "Reserve category (wells shapefile)",
+  "WI (Dec.)": "Modeled WI (decimal)", "NRI (Dec.)": "Modeled NRI (decimal)", TractIDs: "Frio tracts crossed by the lateral",
+  WIStart: "WI start (%)", WIEnd: "WI end (%)", RIStart: "RI start (%)", RIEnd: "RI end (%)", LatLenMI: "Lateral (mi, shapefile)",
+  Long: "Surface longitude", Lat: "Surface latitude", LongBH: "Bottom-hole longitude", LatBH: "Bottom-hole latitude",
+  PermitDt: "Permit date", SpudDt: "Spud date", CompDt: "Completion date",
+};
+
+/** "71 PDP · 9 DUC · 449 upside" over the unit's well counts; zero counts are left out. */
+export function frioWellMix(p: Record<string, unknown>): string {
+  const parts: [string, string][] = [["WELLS_PDP", "PDP"], ["WELLS_DUC", "DUC"], ["WELLS_PERM", "permitted"], ["WELLS_PREPERM", "not yet permitted"], ["WELLS_LOC", "upside"]];
+  const bits = parts.flatMap(([k, l]) => (typeof p[k] === "number" && (p[k] as number) > 0 ? [`${p[k]} ${l}`] : []));
+  return bits.length ? `${p.WELLS ?? 0}: ${bits.join(" · ")}` : "none";
+}
+
+const frioFilter = {
+  unitType: (field: string): LayerFilter => ({ id: "unit_type", label: "Named unit or upside", field, order: [...FRIO_UNIT_TYPE_ORDER], optionLabel: frioUnitTypeLabel, blankLabel: "No unit" }),
+  operator: (field: string): LayerFilter => ({ id: "operator", label: "Operator", field }),
+  county: (field: string): LayerFilter => ({ id: "county", label: "County", field }),
 };
 
 /** Optional layers (Layer Library). Off by default, lazy-loaded on first toggle, cached for the session. */
@@ -340,14 +387,62 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
     },
   },
   {
+    // TenOaks' unit outlines for the Frio position, joined to the Unit Summary
+    // and tied to the Frio wells and lease tracts (gis-data/scripts/build_frio.py).
+    // Drawn under Frio Leases, so the tracts read against their unit.
+    id: "opt.frio_units", name: "Frio Units", category: "opportunities", tier: "optional", geometry: "polygon", group: "Frio",
+    source: { kind: "asset", manifestKey: "frio_units" }, loading: "lazy", defaultVisible: false, renderer: "canvas",
+    zIndex: 62, idField: "UnitID", nameField: "UnitID", selectable: true, selectionPriority: 62,
+    description: "184 units around the Frio position: 45 named by their operator and 139 that TenOaks assumes will be formed (upside). Each carries the TenOaks Point Pleasant interest, its well and location counts, and the Frio tracts that mostly fall in it.",
+    attribution: "Frio - Units shapefile and the TenOaks Unit Assessment (Unit Summary tab), Frio II VDR, WGS 84",
+    popup: {
+      title: (p) => `${p.UnitID ?? "Unit"}`,
+      fields: [
+        { key: "Unit Type", label: "Type", derive: (p) => frioUnitTypeLabel(p["Unit Type"]) },
+        { key: "Operator", label: "Operator", format: "text" },
+        { key: "SUMMARY_COUNTY", label: "County", format: "text" },
+        { key: "GrossAcres", label: "Gross acres", format: "number" },
+        { key: "WI_ppls", label: "Unit WI (PPLS)", format: "percent" },
+        { key: "NA_ppls", label: "Net acres (PPLS)", format: "number" },
+        { key: "WELLS", label: "Wells and locations", derive: (p) => frioWellMix(p) },
+        { key: "FRIO_NET_AC", label: "Frio net acres in unit", format: "number" },
+        { key: "OPEN_NET_AC", label: "Of which not held", format: "number" },
+        { key: "NEXT_EXP", label: "Earliest expiration", derive: (p) => (p.NEXT_EXP ? hearingDate(p.NEXT_EXP) : "none open"), optional: true },
+      ],
+    },
+    style: {
+      kind: "categorical", field: "Unit Type", order: [...FRIO_UNIT_TYPE_ORDER],
+      classes: {
+        EXISTING: { label: frioUnitTypeLabel("EXISTING"), stroke: "--gis-frio-named-line", weight: 1.6, opacity: 1, fill: "--gis-frio-named-fill", fillOpacity: 0.18 },
+        ASSUMED: { label: frioUnitTypeLabel("ASSUMED"), stroke: "--gis-frio-upside-line", weight: 1.4, dashArray: "6 4", opacity: 1, fill: "--gis-frio-upside-fill", fillOpacity: 0.12 },
+      },
+      fallback: { label: "Type not stated", stroke: "--gis-unit-other-line", weight: 1, dashArray: "4 3", fill: "--gis-unit-other-fill", fillOpacity: 0.2 },
+    },
+    filters: [
+      frioFilter.unitType("Unit Type"),
+      { id: "next_exp", label: "Earliest open expiration (year)", field: "NEXT_EXP", derive: (p) => yearOf(p.NEXT_EXP), sortByValue: true, blankLabel: "No open Frio tracts" },
+      frioFilter.operator("Operator"),
+      frioFilter.county("SUMMARY_COUNTY"),
+    ],
+    totals: [
+      { key: "GrossAcres", label: "Gross acres", format: "number" },
+      { key: "NA_ppls", label: "Net acres (PPLS, TenOaks)", format: "number" },
+      { key: "FRIO_NET_AC", label: "Frio net acres (tracts mostly in unit)", format: "number" },
+      { key: "WELLS", label: "Wells and locations", format: "integer" },
+      { key: "PRM_EXT_PMT", label: "Extension payments, primary term", format: "usd" },
+    ],
+    attributeLabels: FRIO_UNIT_ATTRIBUTE_LABELS,
+    attributeDownload: { filename: "Frio_Units.csv" },
+  },
+  {
     // The Frio II lease schedule, one polygon per leased tract, every attribute of
     // the source kept under its source name (gis-data/scripts/build_frio_leases.py).
     // Drawn and picked just under Acreage Position, above every other layer.
-    id: "opt.frio_leases", name: "Frio Leases", category: "ownership", tier: "optional", geometry: "polygon",
+    id: "opt.frio_leases", name: "Frio Leases", category: "ownership", tier: "optional", geometry: "polygon", group: "Frio",
     source: { kind: "asset", manifestKey: "frio_leases" }, loading: "lazy", defaultVisible: false, renderer: "canvas",
     zIndex: 65, idField: "FRIO_ID", nameField: "FRIO_ID", selectable: true, selectionPriority: 65,
-    description: "Frio II lease schedule: 1,174 leased tracts on 494 leases (7,521 net acres), colored by lease status. Every field of the source is kept: the detail drawer lists all of them and the layer panel downloads them as a CSV.",
-    attribution: "Frio - Lease Shapefile (2026-12-09), WGS 84",
+    description: "Frio II lease schedule: 1,174 leased tracts on 494 leases (7,521 net acres), colored by lease status. Every field of the source is kept, plus the type and operator of the unit each tract mostly falls in: the detail drawer lists all of them and the layer panel downloads them as a CSV.",
+    attribution: "Frio - Lease Shapefile (2026-12-09), WGS 84, checked cell for cell against Frio - Lease Schedule.xlsx; unit type from the TenOaks Unit Assessment",
     popup: {
       title: (p) => `Frio lease ${p.LEASE_NO ?? "?"} (tract ${p.FRIO_ID ?? "?"})`,
       fields: [
@@ -360,8 +455,23 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
         { key: "NRI_NET_AC", label: "NRI net acres", format: "number", optional: true },
         { key: "TAX_PARCEL", label: "Tax parcel", format: "text", optional: true },
         { key: "Maj_UnitID", label: "Unit", format: "text", optional: true },
+        { key: "UNIT_TYPE", label: "Unit type", derive: (p) => frioUnitTypeLabel(p.UNIT_TYPE) },
       ],
     },
+    filters: [
+      { id: "status", label: "Lease status", field: "LEASE_STAT", order: [...FRIO_STATUS_ORDER], optionLabel: frioStatusLabel, blankLabel: "Status not stated" },
+      { id: "expires", label: "Expires (year)", field: "EXP_DATE", derive: (p) => yearOf(p.EXP_DATE), sortByValue: true, blankLabel: "No date" },
+      frioFilter.unitType("UNIT_TYPE"),
+      { id: "unit_payment", label: "Payment owed at unitization", field: "UNIT_PMT_O", order: ["Yes", "PAID", "None"] },
+      frioFilter.operator("UNIT_OPER"),
+      frioFilter.county("COUNTY"),
+    ],
+    totals: [
+      { key: "NET_AC", label: "Net acres", format: "number" },
+      { key: "NRI_NET_AC", label: "NRI net acres", format: "number" },
+      { key: "EXT_PMT", label: "Extension payments, as scheduled", format: "usd" },
+      { key: "UNIT_PMT", label: "Unitization payments, as scheduled", format: "usd" },
+    ],
     style: {
       kind: "categorical", field: "LEASE_STAT", order: [...FRIO_STATUS_ORDER],
       classes: {
@@ -374,6 +484,53 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
     },
     attributeLabels: FRIO_ATTRIBUTE_LABELS,
     attributeDownload: { filename: "Frio_Lease_Schedule.csv" },
+  },
+  {
+    // Frio wells and locations, one lateral each, joined to the TenOaks Unit
+    // Assessment (gis-data/scripts/build_frio.py). Drawn above every layer but
+    // Acreage Position; picked only when the click is on or near the line.
+    id: "opt.frio_wells", name: "Frio Wells", category: "wells", tier: "optional", geometry: "line", group: "Frio",
+    source: { kind: "asset", manifestKey: "frio_wells" }, loading: "lazy", defaultVisible: false, renderer: "canvas",
+    zIndex: 68, idField: "PropNum", nameField: "WellName", selectable: true, selectionPriority: 68,
+    description: "572 Frio wells and locations as laterals, colored by TenOaks reserve category: 123 in named units (71 producing, 9 DUC, 3 permitted, 40 not yet permitted) and 449 upside locations in assumed units.",
+    attribution: "Frio - Wells shapefile and the TenOaks Unit Assessment (Unit Assessment tab), Frio II VDR, WGS 84",
+    popup: {
+      title: (p) => `${p.WellName ?? "Well"}`,
+      fields: [
+        { key: "Status", label: "Category", derive: (p) => frioRescatLabel(p.Status) },
+        { key: "UnitID", label: "Unit", format: "text" },
+        { key: "Unit Type", label: "Unit type", derive: (p) => frioUnitTypeLabel(p["Unit Type"]) },
+        { key: "Operator", label: "Operator", format: "text" },
+        { key: "API10", label: "API", format: "text" },
+        { key: "LatLength (ft)", label: "Lateral (ft)", format: "integer" },
+        { key: "WI (Dec.)", label: "WI", format: "percent" },
+        { key: "NRI (Dec.)", label: "NRI", format: "percent" },
+        { key: "SpudDt", label: "Spud", derive: (p) => (p.SpudDt ? hearingDate(p.SpudDt) : null), optional: true },
+        { key: "CompDt", label: "Completed", derive: (p) => (p.CompDt ? hearingDate(p.CompDt) : null), optional: true },
+      ],
+    },
+    style: {
+      kind: "categorical", field: "Status", order: [...FRIO_RESCAT_ORDER],
+      classes: {
+        "1PDP": { label: frioRescatLabel("1PDP"), stroke: "--gis-frio-well-pdp", weight: 2.4, opacity: 1 },
+        "2DUC": { label: frioRescatLabel("2DUC"), stroke: "--gis-frio-well-duc", weight: 2.4, opacity: 1 },
+        "3PERM": { label: frioRescatLabel("3PERM"), stroke: "--gis-frio-well-perm", weight: 2.2, opacity: 1 },
+        "4PREPERM": { label: frioRescatLabel("4PREPERM"), stroke: "--gis-frio-well-preperm", weight: 2, opacity: 1 },
+        "5LOC": { label: frioRescatLabel("5LOC"), stroke: "--gis-frio-well-loc", weight: 1.6, dashArray: "5 4", opacity: 1 },
+      },
+      fallback: { label: "Category not stated", stroke: "--gis-unit-other-line", weight: 1.5, dashArray: "2 3" },
+    },
+    filters: [
+      { id: "category", label: "Reserve category", field: "Status", order: [...FRIO_RESCAT_ORDER], optionLabel: frioRescatLabel },
+      frioFilter.unitType("Unit Type"),
+      frioFilter.operator("Operator"),
+      frioFilter.county("County"),
+    ],
+    totals: [
+      { key: "LatLength (ft)", label: "Lateral feet", format: "integer" },
+    ],
+    attributeLabels: FRIO_WELL_ATTRIBUTE_LABELS,
+    attributeDownload: { filename: "Frio_Wells.csv" },
   },
   {
     // Our own leasehold and mineral tracts, from the internal land shapefile
@@ -434,6 +591,9 @@ export function validateRegistry(defs: readonly LayerDefinition[], manifest: Man
     if (d.style.kind === "categorical" && d.style.order) for (const k of d.style.order) if (!d.style.classes[k]) issues.push(`${d.id}: legend order names unknown class "${k}"`);
     if (d.label && d.label.defaultOn === false && !d.label.toggleLabel) issues.push(`${d.id}: labels that are off by default need a toggleLabel`);
     if (typeof d.popup.title !== "function") issues.push(`${d.id}: popup needs a title`);
+    const fids = new Set<string>();
+    for (const f of d.filters ?? []) { if (fids.has(f.id)) issues.push(`${d.id}: duplicate filter id "${f.id}"`); fids.add(f.id); }
+    if (d.group && d.tier !== "optional") issues.push(`${d.id}: only optional layers are grouped`);
   }
   return issues;
 }

@@ -1,6 +1,6 @@
 import React from "react";
-import type { LayerDefinition, LayerStatus, LegendEntry } from "../../gis/index";
-import { legendFor, attributesCsv } from "../../gis/index";
+import type { LayerData, LayerDefinition, LayerFilter, LayerStatus, LegendEntry, Feature } from "../../gis/index";
+import { legendFor, attributesCsv, applyLayerFilters, filterOptions, optionLabel, activeFilterCount, layerTotals, formatTotal } from "../../gis/index";
 import { useDownloads, saveCsv } from "../adapters/downloads";
 import type { GisState, GisAction } from "./state/gisReducer";
 
@@ -11,14 +11,16 @@ function Swatch({ e }: { e: LegendEntry }) {
 }
 
 /** Every feature's attributes as a CSV, for layers that opt in (`attributeDownload`). Shown once the layer has loaded. */
-function AttributeDownload({ def, status }: { def: LayerDefinition; status: LayerStatus }) {
+function AttributeDownload({ def, status, view }: { def: LayerDefinition; status: LayerStatus; view: LayerData | null }) {
   const dl = useDownloads();
   const [msg, setMsg] = React.useState("");
   if (!def.attributeDownload || status.state !== "ready") return null;
-  const n = status.data.featureCount;
+  // The download follows the filters: what is drawn is what is saved.
+  const features = (view ?? status.data).collection.features;
+  const n = features.length;
   const go = async () => {
     if (!dl) return;
-    const r = await saveCsv(dl, def.attributeDownload!.filename, attributesCsv(status.data.collection.features));
+    const r = await saveCsv(dl, def.attributeDownload!.filename, attributesCsv(features));
     setMsg(r === "saved" ? "Saved." : r === "error" ? "Download failed." : "");
   };
   return (
@@ -30,10 +32,73 @@ function AttributeDownload({ def, status }: { def: LayerDefinition; status: Laye
   );
 }
 
-function LayerRow({ def, status, state, dispatch, onZoom, onRetry }: { def: LayerDefinition; status: LayerStatus; state: GisState; dispatch: React.Dispatch<GisAction>; onZoom: (id: string) => void; onRetry: (id: string) => void }) {
+/** One checkbox filter, collapsed to a summary line until opened. Counts are faceted: each option counts the features the other filters keep. */
+function FilterBlock({ def, spec, features, selected, dispatch }: { def: LayerDefinition; spec: LayerFilter; features: readonly Feature[]; selected: readonly string[]; dispatch: React.Dispatch<GisAction> }) {
+  const [open, setOpen] = React.useState(false);
+  const options = React.useMemo(() => {
+    const opts = filterOptions(spec, features);
+    for (const v of selected) if (!opts.some((o) => o.value === v)) opts.push({ value: v, label: optionLabel(spec, v), count: 0 });
+    return opts;
+  }, [spec, features, selected]);
+  const chosen = new Set(selected);
+  const summary = selected.length === 0 ? "All" : selected.length === 1 ? optionLabel(spec, selected[0]) : `${selected.length} selected`;
+  return (
+    <div className="gis-filter gis-layer-filter" data-testid={`filter-${def.id}-${spec.id}`}>
+      <button type="button" className="gis-filter-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid={`filter-toggle-${def.id}-${spec.id}`}>
+        <span className="gis-filter-summary"><span className="gis-filter-name">{spec.label}:</span> {summary}</span>
+        <span className="gis-filter-chevron" aria-hidden="true">{open ? "▴" : "▾"}</span>
+      </button>
+      {open && (
+        <div className="gis-filter-list" role="group" aria-label={`Filter ${def.name} by ${spec.label}`}>
+          {options.map((o) => (
+            <label key={o.value} className="gis-filter-option">
+              <input type="checkbox" checked={chosen.has(o.value)} onChange={() => dispatch({ type: "TOGGLE_FILTER", id: def.id, filter: spec.id, value: o.value })}
+                data-testid={`filter-option-${def.id}-${spec.id}-${o.value || "blank"}`} />
+              <span className="gis-filter-operator">{o.label}</span>
+              <span className="gis-filter-count">{o.count.toLocaleString()}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Filters and running totals for a layer that declares them, shown while it is on and loaded. */
+function LayerFilters({ def, status, view, state, dispatch }: { def: LayerDefinition; status: LayerStatus; view: LayerData | null; state: GisState; dispatch: React.Dispatch<GisAction> }) {
+  if (status.state !== "ready" || (!def.filters?.length && !def.totals?.length)) return null;
+  const raw = status.data;
+  const sel = state.filters[def.id] ?? {};
+  const shown = view ?? raw;
+  const active = activeFilterCount(sel);
+  const totals = def.totals ? layerTotals(def.totals, shown.collection.features) : [];
+  return (
+    <div className="gis-layer-filters" data-testid={`filters-${def.id}`}>
+      {(def.filters ?? []).map((spec) => {
+        const others = applyLayerFilters(def, raw, { ...sel, [spec.id]: [] });
+        return <FilterBlock key={spec.id} def={def} spec={spec} features={others.collection.features} selected={sel[spec.id] ?? []} dispatch={dispatch} />;
+      })}
+      {active > 0 && (
+        <button type="button" className="gis-filter-clear" onClick={() => dispatch({ type: "CLEAR_FILTERS", id: def.id })} data-testid={`filters-clear-${def.id}`}>
+          {shown.featureCount.toLocaleString()} of {raw.featureCount.toLocaleString()} shown · clear filters
+        </button>
+      )}
+      {totals.length > 0 && (
+        <dl className="gis-totals" data-testid={`totals-${def.id}`}>
+          {totals.map(({ total, value }) => (
+            <React.Fragment key={total.key}><dt>{total.label}</dt><dd data-total={total.key}>{formatTotal(total, value)}</dd></React.Fragment>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
+function LayerRow({ def, status, view, state, dispatch, onZoom, onRetry }: { def: LayerDefinition; status: LayerStatus; view: LayerData | null; state: GisState; dispatch: React.Dispatch<GisAction>; onZoom: (id: string) => void; onRetry: (id: string) => void }) {
   const visible = state.visible[def.id] ?? false;
   const legend = legendFor(def);
-  const meta = status.state === "ready" ? `${status.data.featureCount.toLocaleString()} features`
+  const filtered = status.state === "ready" && view && view.featureCount !== status.data.featureCount;
+  const meta = status.state === "ready" ? (filtered ? `${view!.featureCount.toLocaleString()} of ${status.data.featureCount.toLocaleString()}` : `${status.data.featureCount.toLocaleString()} features`)
     : status.state === "loading" ? <span className="spinner" aria-label="loading" />
     : status.state === "error" ? (status.code === "not_published" ? "not published" : "failed") : "";
   return (
@@ -54,7 +119,8 @@ function LayerRow({ def, status, state, dispatch, onZoom, onRetry }: { def: Laye
           Show {def.label.toggleLabel}{def.label.minZoom !== undefined ? <span className="gis-layer-meta"> (zoom in)</span> : null}
         </label>
       )}
-      {visible && <AttributeDownload def={def} status={status} />}
+      {visible && <LayerFilters def={def} status={status} view={view} state={state} dispatch={dispatch} />}
+      {visible && <AttributeDownload def={def} status={status} view={view} />}
       {visible && legend.length > 0 && (
         <div className="gis-legend" data-testid={`legend-${def.id}`}>
           {legend.map((e) => <div key={e.key} className="gis-legend-row"><Swatch e={e} /><span>{e.label}</span></div>)}
@@ -64,18 +130,38 @@ function LayerRow({ def, status, state, dispatch, onZoom, onRetry }: { def: Laye
   );
 }
 
-export function LayerPanel({ defs, statusOf, state, dispatch, onZoom, onRetry }: { defs: readonly LayerDefinition[]; statusOf: (id: string) => LayerStatus; state: GisState; dispatch: React.Dispatch<GisAction>; onZoom: (id: string) => void; onRetry: (id: string) => void }) {
+/** A collapsible section of grouped layers (e.g. Frio). Opens by itself when one of its layers is on. */
+function LayerGroup({ name, children, anyVisible }: { name: string; children: React.ReactNode; anyVisible: boolean }) {
+  const [open, setOpen] = React.useState(anyVisible);
+  return (
+    <div className="gis-group" data-testid={`layer-group-${name}`}>
+      <button type="button" className="gis-group-head" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid={`layer-group-toggle-${name}`}>
+        <span>{name}</span><span className="gis-filter-chevron" aria-hidden="true">{open ? "▴" : "▾"}</span>
+      </button>
+      {open && <div className="gis-group-body">{children}</div>}
+    </div>
+  );
+}
+
+export function LayerPanel({ defs, statusOf, viewOf = () => null, state, dispatch, onZoom, onRetry }: { defs: readonly LayerDefinition[]; statusOf: (id: string) => LayerStatus; viewOf?: (id: string) => LayerData | null; state: GisState; dispatch: React.Dispatch<GisAction>; onZoom: (id: string) => void; onRetry: (id: string) => void }) {
   const reference = defs.filter((d) => d.tier === "reference"), optional = defs.filter((d) => d.tier === "optional");
+  const loose = optional.filter((d) => !d.group);
+  const groups = [...new Set(optional.flatMap((d) => (d.group ? [d.group] : [])))];
   // Panel lists counties first (the framework), then townships, then the phase overlay; draw order is the reverse.
   const byPanelOrder = (a: LayerDefinition, b: LayerDefinition) => b.zIndex - a.zIndex;
+  const row = (d: LayerDefinition) => <LayerRow key={d.id} def={d} status={statusOf(d.id)} view={viewOf(d.id)} state={state} dispatch={dispatch} onZoom={onZoom} onRetry={onRetry} />;
   return (
     <div className="gis-rail" data-testid="layer-panel">
       <h4>Reference layers</h4>
-      {[...reference].sort(byPanelOrder).map((d) => <LayerRow key={d.id} def={d} status={statusOf(d.id)} state={state} dispatch={dispatch} onZoom={onZoom} onRetry={onRetry} />)}
+      {[...reference].sort(byPanelOrder).map(row)}
       <h4>Layer library</h4>
       {optional.length === 0
         ? <div className="gis-empty" data-testid="optional-empty">No optional layers registered yet. Producing wells, Dale wells, units and opportunities will appear here, off by default and loaded on demand.</div>
-        : [...optional].sort(byPanelOrder).map((d) => <LayerRow key={d.id} def={d} status={statusOf(d.id)} state={state} dispatch={dispatch} onZoom={onZoom} onRetry={onRetry} />)}
+        : [...loose].sort(byPanelOrder).map(row)}
+      {groups.map((g) => {
+        const members = optional.filter((d) => d.group === g).sort(byPanelOrder);
+        return <LayerGroup key={g} name={g} anyVisible={members.some((d) => state.visible[d.id])}>{members.map(row)}</LayerGroup>;
+      })}
     </div>
   );
 }
