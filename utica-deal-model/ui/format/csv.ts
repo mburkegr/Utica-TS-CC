@@ -6,6 +6,7 @@ import { axisLabel } from "../charts/Heatmap";
 import type { UnitAnalysisRow } from "../../gis/index";
 import { unitIdOnly, type SlotNames } from "./slotName";
 import type { TradeSetup, TradeValuation } from "../state/types";
+import { FRIO_STATUS_LABELS, type FrioRow } from "../adapters/frioUnits";
 import { rowPct, modeledPct, effectivePct, gridCurrent, ratioGrid, fullTradeGrid, tradeSummary, type SummaryLine, type TradeRows } from "../adapters/acreageTrade";
 
 const cell = (v: unknown): string => {
@@ -113,6 +114,15 @@ export function fullCycleCsv(table: FullCycleRow[]): string {
 export function unitAnalysisCsv(units: readonly UnitAnalysisRow[]): string {
   return rows([["Unit ID", "Unit", "Operator", "Hearing Date", "Hearing Year", "Wells", "Avg Lateral (ft)", "D&C ($/ft)", "Unit Acres"],
     ...units.map((u) => [u.id, u.name, u.operator, u.hearingDate, u.hearingYear, u.wells, u.avgLateralFt, u.dcPerFt, u.acres])]);
+}
+
+/** Frio units in the model: the slot's current inputs beside the TenOaks figures it was made from. Raw values. */
+export function frioUnitsCsv(units: readonly FrioRow[]): string {
+  return rows([["Slot", "Unit ID", "Unit Type", "Operator", "County", "Status", "Gross Acres", "Net Acres (PPLS)", "WI", "Lease NRI",
+    "TenOaks Wells", "PDP", "DUC", "Permitted", "Not Yet Permitted", "Upside", "Wells To Drill", "Wells Modeled", "Lateral (ft)", "Type Curve", "Frio Lease Net Acres"],
+    ...units.map((r) => { const w = r.info.wellsByCategory; return [r.slot.slotId, r.info.id, r.info.unitType, r.info.operator, r.info.county, FRIO_STATUS_LABELS[r.status],
+      r.slot.unitAcres, r.slot.netAcres, r.wi, r.slot.netRevenueInterest, r.info.wells, w.pdp, w.duc, w.perm, w.preperm, w.loc, r.info.wellsToDrill, r.slot.grossWells,
+      r.slot.lateralLength, r.slot.tcName, r.info.frioNetAcres]; })]);
 }
 
 /** One row of the type-curve assumptions table: a group heading, or a label with one raw value per slot and its display formatter. */

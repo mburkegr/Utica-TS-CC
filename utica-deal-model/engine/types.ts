@@ -138,6 +138,10 @@ export interface SlotInput {
   slotName?: string;
   /** Optional acreage-trade package the slot belongs to (UI grouping only; the engine never reads it). */
   tradePackageId?: string;
+  /** Optional Frio unit the slot was made from, by TenOaks UnitID (UI link only; the engine never reads it). */
+  frioUnitId?: string;
+  /** Optional Frio unit status (UI only; the engine never reads it: the UI applies it through tcRisk and the include flag). */
+  frioStatus?: "standard" | "risked" | "no_value";
 
   dalePromote: boolean;
   daleUnitId: string;

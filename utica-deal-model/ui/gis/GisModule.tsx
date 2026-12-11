@@ -3,7 +3,7 @@ import { Logo } from "../components/Logo";
 import { Banner } from "../components/fields";
 import {
   LAYER_REGISTRY, LayerStore, createLeafletAdapter, hitTest, pixelToleranceDeg, applyLayerFilters, popupHtml, popupSection, bboxOfGeometry, labelAnchor, unionBbox, padBbox, layersInDrawOrder, filterUnitsByOperators,
-  toggleUnitId, unitAnalysisRows, type UnitAnalysisRow, type Feature,
+  toggleUnitId, unitAnalysisRows, frioUnitInfo, type UnitAnalysisRow, type FrioUnitInfo, type Feature,
   type LayerDefinition, type LayerData, type LayerStatus, type MapAdapterFactory, type MapView, type ManifestLike, type FetchLike, type Bbox, type Position,
 } from "../../gis/index";
 import manifestJson from "../../gis-data/manifest.json";
@@ -17,6 +17,8 @@ import { UticaMap } from "./UticaMap";
 
 /** The searchable layer. Search is scoped to units; see gis/search.ts. */
 const UNITS_LAYER = "opt.odnr_units";
+/** Tag mode: Frio units are tagged into the Deal Model, with their wells' laterals and the Type Curve Area they sit in. */
+const FRIO_UNITS = "opt.frio_units", FRIO_WELLS = "opt.frio_wells", TC_AREAS = "opt.tc_areas";
 
 export interface GisModuleProps {
   moduleNav?: React.ReactNode;
@@ -37,6 +39,16 @@ export interface GisModuleProps {
   onUnitRows?: (rows: UnitAnalysisRow[]) => void;
   /** Shown as "Open in Deal Model" when provided. */
   onOpenUnitAnalysis?: () => void;
+  /**
+   * Frio units tagged into the Deal Model, by UnitID. The model owns them (each
+   * is a slot), so the shell passes them down; a click in tag mode sends the
+   * unit's figures up and the model adds or removes its slot. Without these
+   * props the module keeps its own list of ids (standalone use and tests).
+   */
+  frioTagged?: readonly string[];
+  onToggleFrioUnit?: (unit: FrioUnitInfo) => void;
+  /** Shown as "Open Frio units" when provided. */
+  onOpenFrioUnits?: () => void;
 }
 
 /** Center of the Utica-area reference geography; replaced by a data-driven fit once reference layers load. */
@@ -48,7 +60,7 @@ const unionAll = (bs: Bbox[]): Bbox | null => bs.reduce<Bbox | null>((acc, x) =>
  * GIS module. Framework-free logic (registry, store, hit test, popup HTML)
  * lives in gis/; this component wires it to React state and the MapAdapter.
  */
-export function GisModule({ moduleNav, hidden = false, adapterFactory = createLeafletAdapter, store: storeProp, defs = LAYER_REGISTRY, restorePrefs = true, selectedUnits, onSelectedUnitsChange, onUnitRows, onOpenUnitAnalysis }: GisModuleProps) {
+export function GisModule({ moduleNav, hidden = false, adapterFactory = createLeafletAdapter, store: storeProp, defs = LAYER_REGISTRY, restorePrefs = true, selectedUnits, onSelectedUnitsChange, onUnitRows, onOpenUnitAnalysis, frioTagged, onToggleFrioUnit, onOpenFrioUnits }: GisModuleProps) {
   const store = React.useMemo(() => storeProp ?? new LayerStore(defs, manifestJson as ManifestLike, defaultFetch), [storeProp, defs]);
   const adapter = React.useMemo(() => adapterFactory(), [adapterFactory]);
   const [state, dispatch] = React.useReducer(gisReducer, undefined, () => (restorePrefs ? loadGisState(defs) : initialGisState(defs)));
@@ -116,7 +128,26 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
   const unitDefs = React.useMemo(() => defs.filter((d) => d.category === "units"), [defs]);
   const unitData = unitDefs.map((d) => store.data(d.id));
   const unitRows = React.useMemo(() => unitAnalysisRows(picks, unitData), [picks, ...unitData]);
-  const markedFeatures = React.useMemo(() => picks.flatMap((id): Feature[] => { for (const d of unitData) { const f = d?.byId.get(id); if (f) return [f]; } return []; }), [picks, ...unitData]);
+  /**
+   * Frio tags. Figures are read from the unfiltered layers, so a unit tagged
+   * while a Frio filter is on still gets its wells' laterals.
+   */
+  const [localTags, setLocalTags] = React.useState<string[]>([]);
+  const tags = frioTagged ?? localTags;
+  const frioRef = React.useRef({ tags, onToggle: onToggleFrioUnit }); frioRef.current = { tags, onToggle: onToggleFrioUnit };
+  const frioRaw = store.data(FRIO_UNITS);
+  const toggleFrio = async (id: string) => {
+    const units = store.data(FRIO_UNITS); if (!units) return;
+    // The wells and areas load with tag mode; a click that beats them waits, so the slot gets its lateral and curve.
+    const [wells, areas] = await Promise.all([FRIO_WELLS, TC_AREAS].map((l) => store.load(l).catch(() => null)));
+    const info = frioUnitInfo(id, units, wells, areas); if (!info) return;
+    const { onToggle } = frioRef.current;
+    if (onToggle) onToggle(info); else setLocalTags((t) => toggleUnitId(t, id));
+  };
+  const markedFeatures = React.useMemo(() => [
+    ...picks.flatMap((id): Feature[] => { for (const d of unitData) { const f = d?.byId.get(id); if (f) return [f]; } return []; }),
+    ...tags.flatMap((id): Feature[] => { const f = frioRaw?.byId.get(id); return f ? [f] : []; }),
+  ], [picks, tags, frioRaw, ...unitData]);
   // Sent only when the rows' content changes. A layer finishing its load rebuilds
   // the rows, and with nothing picked that is an empty list each time; passing it
   // up anyway re-rendered the shell for nothing, and that render's stale map
@@ -165,6 +196,13 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
       // Lines (Frio wells) are picked within 6 screen pixels at the current zoom.
       const view = adapter.getView();
       const hits = hitTest(p, visibleReady(), view ? pixelToleranceDeg(6, view.zoom, p[1]) : 0);
+      if (stateRef.current.tagMode) {
+        // Tag mode: the Frio unit under the cursor is tagged into the Deal Model or untagged; anything else is ignored.
+        const unit = hits.find((h) => h.def.id === FRIO_UNITS);
+        if (unit) void toggleFrio(unit.featureId);
+        adapter.closePopup();
+        return;
+      }
       if (stateRef.current.selectMode) {
         // Select mode: the top unit under the cursor toggles in or out; anything else is ignored.
         const unit = hits.find((h) => h.def.category === "units");
@@ -213,6 +251,15 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
     needUnits();
     for (const d of unitDefs) void store.load(d.id).catch(() => undefined);
   };
+  /** Tag mode shows the Frio units and loads what a tagged unit's slot is made from. */
+  const setTagMode = (on: boolean) => {
+    dispatch({ type: "SET_TAG_MODE", on });
+    if (!on) return;
+    dispatch({ type: "SET_VISIBLE", id: FRIO_UNITS, visible: true });
+    for (const id of [FRIO_UNITS, FRIO_WELLS, TC_AREAS]) void store.load(id).catch(() => undefined);
+  };
+  // Units tagged in the model (a restored draft, a loaded deal) need the Frio units layer to be outlined.
+  React.useEffect(() => { if (tags.length) void store.load(FRIO_UNITS).catch(() => undefined); }, [tags.length > 0]);
   // Picks made in an earlier GIS session (the shell keeps them) still need their layers to draw and join.
   React.useEffect(() => { if (picks.length) for (const d of unitDefs) void store.load(d.id).catch(() => undefined); }, [picks.length > 0]);
 
@@ -262,6 +309,13 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
             {(state.selectMode || picks.length > 0) && <span className="gis-picks" data-testid="picks-count">{picks.length === 0 ? "Click units to add them" : `${picks.length} unit${picks.length === 1 ? "" : "s"} selected`}</span>}
             {picks.length > 0 && onOpenUnitAnalysis && <button className="btn primary" onClick={onOpenUnitAnalysis} data-testid="open-unit-analysis">Open in Deal Model</button>}
             {picks.length > 0 && <button className="btn secondary" onClick={() => setPicks([])} data-testid="clear-picks">Clear units</button>}
+            <label className={`gis-switch${state.tagMode ? " on" : ""}`} title="While on, clicking a Frio unit adds it to the Deal Model as a slot, or removes it">
+              <input type="checkbox" role="switch" checked={state.tagMode} onChange={(e) => setTagMode(e.target.checked)} data-testid="tag-frio" />
+              <span className="gis-switch-track" aria-hidden="true"><span className="gis-switch-thumb" /></span>
+              Tag Frio units
+            </label>
+            {(state.tagMode || tags.length > 0) && <span className="gis-picks" data-testid="frio-tag-count">{tags.length === 0 ? "Click Frio units to add them to the model" : `${tags.length} Frio unit${tags.length === 1 ? "" : "s"} in the model`}</span>}
+            {tags.length > 0 && onOpenFrioUnits && <button className="btn primary" onClick={onOpenFrioUnits} data-testid="open-frio-units">Open Frio units</button>}
           </div>
         </header>
         <div className="gis-stage">

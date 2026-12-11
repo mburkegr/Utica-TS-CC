@@ -14,7 +14,7 @@ reference geography with a registry-driven Layer Library). See
 | `ui/` | React interface. Imports the engine only through `engine/index`. `ui/shell/` is the master `Deal Model | GIS` navigation; `ui/gis/` the GIS module. |
 | `gis/` | Framework-free GIS library: layer registry, loaders, geometry, map adapter. No engine or React imports. |
 | `gis-data/` | Browser-ready GeoJSON (`base/` reference layers, `layers/` optional datasets), `manifest.json` with published asset ids, maintenance script. |
-| `tests/` | 44 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized and NRI sensitivities, standalone carry sensitivity, carry value per acre, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, archived deals, slot names, acreage trade, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI, Type Curve Areas from the workbook. |
+| `tests/` | 45 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized and NRI sensitivities, standalone carry sensitivity, carry value per acre, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, archived deals, slot names, acreage trade, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI, Type Curve Areas from the workbook, Frio units tagged into the model. |
 | `data/` | Type-curve libraries and price decks as JSON. `price_file_library.json` and `type_curve_library.json` are the live deck and curves the app bundles, generated from the tracked rows in `source/price_deck.csv` and `source/type_curves.csv` by `scripts/build_price_deck.py` and `scripts/build_type_curves.py`; `validation_price_deck.json` and `validation_type_curve_library.json` are the frozen copies the reconciliation suite reads (ENGINE_VALIDATION_SUMMARY.md section 9). |
 | `diagnostics/` | `compare_inputs.ts`: runs a deal in full-life and 360-month parity mode and diffs the monthly cash flows against a Python audit export. |
 | `harness/` | Python harness that generated the golden fixtures from the pinned reference model. |
@@ -79,7 +79,7 @@ TC 1-30 match the GIS Type Curve Areas' gas EUR per foot within 15%.
 
 ## Archived deals
 
-The Archived Deals tab (after Unit Analysis) saves and reloads named deals.
+The Archived Deals tab (after Frio Units) saves and reloads named deals.
 Archive Deal saves every model input under the opportunity name typed on the
 Development tab; archiving a name again replaces that deal after a confirm.
 Load Deal puts a saved deal's inputs back on screen; press Run Model for its
@@ -94,6 +94,43 @@ save or delete. The artifact must keep `db` in its declared capabilities:
 a republish that omits `capabilities` carries it forward, but one that passes
 a new set must include `db: {}`. Outside the published page (tests, a local
 file) the tab says the archive is not available.
+
+## Frio units
+
+Frio units can be tagged on the map and run as slots. In the GIS, turn on
+**Tag Frio units** (exclusive with Select units): clicking a Frio unit adds
+it to the deal as a new slot, clicking it again removes that slot, and
+tagged units are outlined. **Open Frio units** goes to the **Frio Units**
+tab (after Unit Analysis).
+
+Each slot is made from TenOaks' figures when the unit is tagged
+(`gis/frioUnits.ts`, `ui/adapters/frioUnits.ts`):
+
+| Slot input | From |
+|---|---|
+| Unit name | `UnitID` |
+| Unit acres, net acres, % unitized | `GrossAcres`, `NA_ppls`, 100%: the slot's WI is TenOaks' `WI_ppls` |
+| NRI | `NRI_ppls / WI_ppls` |
+| Gross wells | wells and locations less producing (PDP) ones, times the status below |
+| Lateral | average `LatLength (ft)` of the unit's undeveloped Frio wells (all its wells if it has none) |
+| Type curve | the library curve of the Type Curve Area under the unit's label point; blank where no area covers it (128 of 184 units), set on the tab |
+
+Every other input starts at the slot defaults. The first tag drops slots
+still exactly as "Number of slots" made them.
+
+**Status** sets only the slot's gross wells:
+
+- **Standard**: every well still to drill.
+- **Risked**: those wells times the risked factor (default 50%, set on the
+  tab), so capital, production and costs scale together, like a chance of
+  development. Changing the factor moves every Risked unit.
+- **No value**: no wells. The slot stays included, so the acres and their
+  acquisition cost remain in the deal; a low $/acre on the slot gives minimal value.
+
+The slot carries the link and status (`frioUnitId`, `frioStatus`: labels
+the engine never reads, like `slotName`); the tagged units' figures and the
+factor are saved with the working draft and archived deals. The engine is
+unchanged: these are ordinary slot inputs.
 
 ## Acreage trade
 

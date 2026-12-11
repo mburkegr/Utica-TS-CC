@@ -1,6 +1,6 @@
 import type { DealInputs, SlotInput, PriceDeck } from "../../engine/index";
 import { monthToIso, parseMonth } from "../../engine/index";
-import type { AppState, ModelInputs, UiState, TradeSetup } from "./types";
+import type { AppState, ModelInputs, UiState, TradeSetup, FrioSetup } from "./types";
 import { STATE_SCHEMA_VERSION } from "./types";
 
 /** UI-only date helpers (the engine never reads the clock). */
@@ -75,8 +75,12 @@ export function defaultTrade(): TradeSetup {
   };
 }
 
+/** Wells a Risked Frio unit drills, as a share of its wells to drill (ui/adapters/frioUnits.ts). */
+export const DEFAULT_RISKED_FACTOR = 0.5;
+export function defaultFrio(): FrioSetup { return { riskedFactor: DEFAULT_RISKED_FACTOR, units: {} }; }
+
 export function defaultUi(): UiState {
-  return { tab: "development", trade: defaultTrade(), includeSlot: {}, opportunityName: "", chartWindow: "10Y", useTcRiskAsMain: false, useDcPctSteps: false,
+  return { tab: "development", trade: defaultTrade(), frio: defaultFrio(), includeSlot: {}, opportunityName: "", chartWindow: "10Y", useTcRiskAsMain: false, useDcPctSteps: false,
     carryStartPct: 10.0, carryStepPct: 5.0, bidStart: null, bidStep: 500.0, productionView: "stacked",
     carrySensType: "cost", carrySensSellerMultiple: 1.0, carryPvStartPct: 5.0, carryPvStepPct: 2.5, carryPvMatchBid: null };
 }

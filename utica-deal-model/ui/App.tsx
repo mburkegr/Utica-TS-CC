@@ -17,6 +17,8 @@ import { Sensitivities } from "./screens/Sensitivities";
 import { AcreageTrade } from "./screens/AcreageTrade";
 import { UnitAnalysis, type UnitAnalysisProps } from "./screens/UnitAnalysis";
 import { ArchivedDeals } from "./screens/ArchivedDeals";
+import { FrioUnits } from "./screens/FrioUnits";
+import type { FrioUnitInfo } from "../gis/index";
 import { ArchiveContext, useArchiveValue } from "./state/archiveContext";
 import type { ArchiveStore } from "./adapters/archive";
 import { safeFileStem } from "./format/csv";
@@ -30,7 +32,7 @@ import { fmtPct, fmtMultiple } from "./format/format";
 const TABS: { key: TabKey; label: string }[] = [
   { key: "development", label: "Development" }, { key: "pricing", label: "Pricing & NGL" },
   { key: "costs", label: "Costs & Taxes" }, { key: "carry", label: "Carry & Dale" }, { key: "results", label: "Results" }, { key: "sensitivities", label: "Sensitivities" }, { key: "trade", label: "Acreage Trade" },
-  { key: "units", label: "Unit Analysis" }, { key: "archive", label: "Archived Deals" },
+  { key: "units", label: "Unit Analysis" }, { key: "frio", label: "Frio Units" }, { key: "archive", label: "Archived Deals" },
 ];
 
 export interface AppBrand { title: string; subtitle: string }
@@ -46,10 +48,14 @@ const NO_UNITS: UnitAnalysisProps = { rows: [], onRemove: () => undefined, onCle
 /**
  * `unitAnalysis` is the shell's GIS unit selection, shown on the Unit Analysis
  * tab; `focusTab` lets the shell open a tab (a new `n` each time it asks).
+ * `frioToggle` tags or untags a Frio unit clicked on the map (a new `n` each
+ * click), and `onFrioUnitIds` reports the tagged units, which live in the
+ * model's slots, so the map can outline them.
  */
-export function App({ data, initial, restoreDraft = true, moduleNav, hidden = false, brand = DEFAULT_BRAND, unitAnalysis = NO_UNITS, focusTab = null, archiveStore }: {
+export function App({ data, initial, restoreDraft = true, moduleNav, hidden = false, brand = DEFAULT_BRAND, unitAnalysis = NO_UNITS, focusTab = null, frioToggle = null, onFrioUnitIds, archiveStore }: {
   data: EngineData; initial?: AppState; restoreDraft?: boolean; moduleNav?: React.ReactNode; hidden?: boolean; brand?: AppBrand;
   unitAnalysis?: UnitAnalysisProps; focusTab?: { tab: TabKey; n: number } | null;
+  frioToggle?: { unit: FrioUnitInfo; n: number } | null; onFrioUnitIds?: (ids: string[]) => void;
   /** Archive store for the Archived Deals tab: omit to use the published page's db; null for none (tests pass their own). */
   archiveStore?: ArchiveStore | null;
 }) {
@@ -59,17 +65,20 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
     if (initial || !restoreDraft) return base;
     const d = loadDraft();
     // A draft saved before a trade field existed takes today's default for it.
-    return d ? { ...base, inputs: d.inputs, ui: { ...base.ui, ...d.ui, trade: { ...base.ui.trade, ...(d.ui.trade ?? {}) } } } : base;
+    return d ? { ...base, inputs: d.inputs, ui: { ...base.ui, ...d.ui, trade: { ...base.ui.trade, ...(d.ui.trade ?? {}) }, frio: { ...base.ui.frio, ...(d.ui.frio ?? {}) } } } : base;
   });
   const [restored] = React.useState(() => !initial && restoreDraft && loadDraft() !== null);
 
   React.useEffect(() => { if (focusTab) dispatch({ type: "SET_UI", patch: { tab: focusTab.tab } }); }, [focusTab?.n]);
+  React.useEffect(() => { if (frioToggle) dispatch({ type: "FRIO_TOGGLE", unit: frioToggle.unit }); }, [frioToggle?.n]);
+  const frioIds = state.inputs.slots.flatMap((s) => (s.frioUnitId ? [s.frioUnitId] : [])).join("\n");
+  React.useEffect(() => { onFrioUnitIds?.(frioIds ? frioIds.split("\n") : []); }, [frioIds]);
 
   // Debounced working-draft autosave of the canonical inputs.
   React.useEffect(() => {
     const t = setTimeout(() => saveDraft(state), DRAFT_DEBOUNCE_MS);
     return () => clearTimeout(t);
-  }, [state.inputs, state.ui.includeSlot, state.ui.opportunityName, state.ui.chartWindow, state.ui.trade]);
+  }, [state.inputs, state.ui.includeSlot, state.ui.opportunityName, state.ui.chartWindow, state.ui.trade, state.ui.frio]);
 
   // Dropdown shows base lateral and the curve's EURs so a mis-picked curve is visible before running.
   const tcOptions = React.useMemo(() => [...data.typeCurves.values()].map((c) => ({
@@ -106,7 +115,7 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
   };
 
   const r = state.results.base;
-  const visited = (k: TabKey) => (k === "results" || k === "sensitivities" ? Boolean(r) : k === "units" ? unitAnalysis.rows.length > 0 : k === "archive" ? archive.deals.length > 0 : k === "trade" ? Boolean(state.results.trade) : true);
+  const visited = (k: TabKey) => (k === "results" || k === "sensitivities" ? Boolean(r) : k === "units" ? unitAnalysis.rows.length > 0 : k === "frio" ? frioIds !== "" : k === "archive" ? archive.deals.length > 0 : k === "trade" ? Boolean(state.results.trade) : true);
   return (
     <AppContext.Provider value={{ state, dispatch, data, tcOptions, busy, setBusy, runModel }}>
     <ArchiveContext.Provider value={archive}>
@@ -145,6 +154,7 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
             {state.ui.tab === "sensitivities" && <Sensitivities />}
             {state.ui.tab === "trade" && <AcreageTrade />}
             {state.ui.tab === "units" && <UnitAnalysis {...unitAnalysis} stem={safeFileStem(state.ui.opportunityName)} />}
+            {state.ui.tab === "frio" && <FrioUnits />}
             {state.ui.tab === "archive" && <ArchivedDeals />}
             <FootnoteList />
             </FootnoteScope>
