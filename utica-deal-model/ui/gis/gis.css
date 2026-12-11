@@ -150,7 +150,7 @@
 .gis-group-body{padding:2px 0 0 6px;border-left:2px solid var(--rail-active);margin:4px 0 0 12px}
 .gis-layer-filters .gis-filter{padding:2px 4px 2px 22px}
 .gis-layer-filters .gis-filter-toggle{padding:4px 8px;font-size:11.5px}
-.gis-filter-name{color:var(--rail-muted)}
+.gis-layer-filters .gis-filter-name{color:var(--rail-muted);font-size:11px;line-height:1.3;padding:2px 2px 0;white-space:normal;overflow-wrap:anywhere}
 .gis-layer-filters .gis-filter-clear{margin-left:22px}
 .gis-totals{display:grid;grid-template-columns:1fr auto;gap:1px 8px;margin:4px 6px 4px 26px;font-size:11px;color:var(--rail-muted)}
 .gis-totals dt{margin:0}

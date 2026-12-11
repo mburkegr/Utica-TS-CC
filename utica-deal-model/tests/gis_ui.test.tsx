@@ -316,10 +316,13 @@ async function main() {
   check("lease totals for the whole schedule: 7,520.74 net acres", frioTotals().NET_AC === "7,520.74" && frioTotals().NRI_NET_AC === "6,016.60", JSON.stringify(frioTotals()));
 
   // Filters: primary-term leases only, then only those in upside units.
+  const longName = screen.getByTestId("filter-name-opt.frio_leases-unit_payment");
+  check("each filter's full name sits on its own line, outside the button, so it is never cut off", longName.textContent === "Payment owed at unitization" && !longName.closest("button") && screen.getByTestId("filter-toggle-opt.frio_leases-unit_payment").textContent === "All▾", screen.getByTestId("filter-toggle-opt.frio_leases-unit_payment").textContent ?? "");
   fireEvent.click(screen.getByTestId("filter-toggle-opt.frio_leases-status"));
   const prmOpt = screen.getByTestId("filter-option-opt.frio_leases-status-PRM Term");
   check("the status filter lists the filed codes by name with counts", prmOpt.closest("label")?.textContent === "Primary term807" && !!screen.getByTestId("filter-option-opt.frio_leases-status-blank"), prmOpt.closest("label")?.textContent ?? "");
   fireEvent.click(prmOpt);
+  check("the button shows the choice and its tooltip the full name and choice", screen.getByTestId("filter-toggle-opt.frio_leases-status").getAttribute("title") === "Lease status: Primary term" && /^Primary term/.test(screen.getByTestId("filter-toggle-opt.frio_leases-status").textContent ?? ""));
   await waitFor(() => { if (adapter.layers.get("opt.frio_leases")?.featureCount !== 807) throw new Error("not filtered"); });
   check("ticking Primary term draws the 807 primary-term tracts, and the row says so", adapter.layers.get("opt.frio_leases")!.featureCount === 807 && /807 of 1,174/.test(document.querySelector('[data-layer="opt.frio_leases"] .gis-layer-meta')?.textContent ?? ""));
   check("totals follow the filter: 5,108.27 net acres, $19,254,370 of extension payments", frioTotals().NET_AC === "5,108.27" && frioTotals().EXT_PMT === "$19,254,370", JSON.stringify(frioTotals()));

@@ -44,8 +44,11 @@ function FilterBlock({ def, spec, features, selected, dispatch }: { def: LayerDe
   const summary = selected.length === 0 ? "All" : selected.length === 1 ? optionLabel(spec, selected[0]) : `${selected.length} selected`;
   return (
     <div className="gis-filter gis-layer-filter" data-testid={`filter-${def.id}-${spec.id}`}>
-      <button type="button" className="gis-filter-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid={`filter-toggle-${def.id}-${spec.id}`}>
-        <span className="gis-filter-summary"><span className="gis-filter-name">{spec.label}:</span> {summary}</span>
+      {/* The filter's name on its own line, so it is never cut off; the button shows only what is chosen. */}
+      <div className="gis-filter-name" id={`filter-name-${def.id}-${spec.id}`} data-testid={`filter-name-${def.id}-${spec.id}`}>{spec.label}</div>
+      <button type="button" className="gis-filter-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid={`filter-toggle-${def.id}-${spec.id}`}
+        aria-labelledby={`filter-name-${def.id}-${spec.id} filter-summary-${def.id}-${spec.id}`} title={`${spec.label}: ${selected.map((v) => optionLabel(spec, v)).join(", ") || "All"}`}>
+        <span className="gis-filter-summary" id={`filter-summary-${def.id}-${spec.id}`}>{summary}</span>
         <span className="gis-filter-chevron" aria-hidden="true">{open ? "▴" : "▾"}</span>
       </button>
       {open && (
