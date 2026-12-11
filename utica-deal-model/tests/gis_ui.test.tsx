@@ -13,6 +13,8 @@ import { initialState } from "../ui/state/defaults";
 import { deck, lib } from "./adapters";
 import { LAYER_REGISTRY, LayerStore, labelAnchor, unitStatusLabel, type MapAdapter, type MapAdapterEvents, type LayerDefinition, type LayerData, type Selection, type Bbox, type Position } from "../gis/index";
 import manifest from "../gis-data/manifest.json";
+import { saveGisState, loadGisState, GIS_STORAGE_KEY } from "../ui/gis/state/gisPersistence";
+import { initialGisState, gisReducer } from "../ui/gis/state/gisReducer";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
 let failures = 0;
@@ -31,7 +33,8 @@ class FakeAdapter implements MapAdapter {
   setHighlight(_d: LayerDefinition | null, _data: LayerData | null, sel: Selection | null) { this.highlight = sel; }
   marked: string[] = [];
   setMarked(features: readonly { id?: string | number }[]) { this.marked = features.map((f) => String(f.id)); }
-  fitBbox(b: Bbox) { this.fits.push(b); } getView() { return null; }
+  view: { center: Position; zoom: number } | null = null;
+  fitBbox(b: Bbox) { this.fits.push(b); } getView() { return this.view; }
   openPopup(_p: Position, html: string) { this.popup = html; } closePopup() { this.popup = null; } refreshTheme() {}
   click(p: Position) { this.events.onClick(p); }
 }
@@ -289,6 +292,11 @@ async function main() {
   // Frio Leases: its own toggle; the drawer labels every source field; the panel downloads the whole schedule.
   let saved: { filename: string; data: Blob } | null = null;
   (globalThis as any).claude = { use: (cap: string) => (cap === "downloads" ? { save: async (req: any) => { saved = req; return { status: "ok" }; } } : null) };
+  check("the Frio layers sit in a collapsed Frio section", !!screen.getByTestId("layer-group-Frio") && document.querySelector('[data-testid="layer-toggle-opt.frio_leases"]') === null && screen.getByTestId("layer-group-toggle-Frio").getAttribute("aria-expanded") === "false");
+  fireEvent.click(screen.getByTestId("layer-group-toggle-Frio"));
+  const frioOrder = [...screen.getByTestId("layer-group-Frio").querySelectorAll("[data-layer]")].map((e) => e.getAttribute("data-layer")).join(",");
+  check("opening Frio lists wells, leases and units (drawn top to bottom), and nothing else", frioOrder === "opt.frio_wells,opt.frio_leases,opt.frio_units", frioOrder);
+  check("the Frio layers are not also listed loose under Layer library", screen.getAllByTestId("layer-toggle-opt.frio_leases").length === 1);
   fireEvent.click(screen.getByTestId("layer-toggle-opt.frio_leases"));
   await waitFor(() => { if (store.get("opt.frio_leases").state !== "ready") throw new Error("frio not loaded"); });
   const frioData = store.data("opt.frio_leases")!;
@@ -296,23 +304,84 @@ async function main() {
   await waitFor(() => { if (!/^Frio lease /.test(screen.getByTestId("selection-title").textContent ?? "")) throw new Error("no frio selection"); });
   check("clicking a Frio tract identifies it first, titled by lease and tract", /^Frio lease \d+ \(tract \d+-\d+\)$/.test(screen.getByTestId("selection-title").textContent ?? ""), screen.getByTestId("selection-title").textContent ?? "");
   const wiRow = screen.getByTestId("feature-panel").querySelector('[data-attr="OGL_WI"] th');
-  check("the drawer shows each source field by name and raw key (Lease working interest / OGL_WI), all 58 of them", wiRow?.textContent === "Lease working interestOGL_WI" && screen.getByTestId("feature-panel").querySelectorAll("[data-attr]").length === 58, wiRow?.textContent ?? "");
+  check("the drawer shows each field by name and raw key (Lease working interest / OGL_WI), all 60 of them", wiRow?.textContent === "Lease working interestOGL_WI" && screen.getByTestId("feature-panel").querySelectorAll("[data-attr]").length === 60, wiRow?.textContent ?? "");
   const dlBtn = await waitFor(() => { const b = screen.getByTestId("layer-download-opt.frio_leases") as HTMLButtonElement; if (b.disabled) throw new Error("downloads not resolved"); return b; });
   fireEvent.click(dlBtn);
   await waitFor(() => { if (!saved) throw new Error("not saved"); });
   const csvText = await (saved as any).data.text();
   const header = csvText.split("\r\n")[0].split(",");
   const csvRows = csvText.split(/\r\n(?=(?:[^"]*"[^"]*")*[^"]*$)/).filter((l: string) => l.length > 0);
-  check("Download attributes saves Frio_Lease_Schedule.csv: 58 columns, a header and 1,174 records", (saved as any).filename === "Frio_Lease_Schedule.csv" && header.length === 58 && header[0] === "FRIO_ID" && csvRows.length === 1175, `${header.length} cols, ${csvRows.length} lines`);
+  check("Download attributes saves Frio_Lease_Schedule.csv: 60 columns, a header and 1,174 records", (saved as any).filename === "Frio_Lease_Schedule.csv" && header.length === 60 && header[0] === "FRIO_ID" && csvRows.length === 1175, `${header.length} cols, ${csvRows.length} lines`);
+  const frioTotals = () => Object.fromEntries([...screen.getByTestId("totals-opt.frio_leases").querySelectorAll("dd")].map((d) => [d.getAttribute("data-total"), d.textContent]));
+  check("lease totals for the whole schedule: 7,520.74 net acres", frioTotals().NET_AC === "7,520.74" && frioTotals().NRI_NET_AC === "6,016.60", JSON.stringify(frioTotals()));
+
+  // Filters: primary-term leases only, then only those in upside units.
+  fireEvent.click(screen.getByTestId("filter-toggle-opt.frio_leases-status"));
+  const prmOpt = screen.getByTestId("filter-option-opt.frio_leases-status-PRM Term");
+  check("the status filter lists the filed codes by name with counts", prmOpt.closest("label")?.textContent === "Primary term807" && !!screen.getByTestId("filter-option-opt.frio_leases-status-blank"), prmOpt.closest("label")?.textContent ?? "");
+  fireEvent.click(prmOpt);
+  await waitFor(() => { if (adapter.layers.get("opt.frio_leases")?.featureCount !== 807) throw new Error("not filtered"); });
+  check("ticking Primary term draws the 807 primary-term tracts, and the row says so", adapter.layers.get("opt.frio_leases")!.featureCount === 807 && /807 of 1,174/.test(document.querySelector('[data-layer="opt.frio_leases"] .gis-layer-meta')?.textContent ?? ""));
+  check("totals follow the filter: 5,108.27 net acres, $19,254,370 of extension payments", frioTotals().NET_AC === "5,108.27" && frioTotals().EXT_PMT === "$19,254,370", JSON.stringify(frioTotals()));
+  fireEvent.click(screen.getByTestId("filter-toggle-opt.frio_leases-unit_type"));
+  const upsideOpt = screen.getByTestId("filter-option-opt.frio_leases-unit_type-ASSUMED");
+  const upsideCount = Number(upsideOpt.closest("label")?.querySelector(".gis-filter-count")?.textContent);
+  check("option counts are faceted: upside counts only primary-term tracts now", upsideCount > 0 && upsideCount < 911, String(upsideCount));
+  fireEvent.click(upsideOpt);
+  await waitFor(() => { if (adapter.layers.get("opt.frio_leases")?.featureCount !== upsideCount) throw new Error("not filtered"); });
+  check("two filters combine: primary-term tracts in upside units only", adapter.layers.get("opt.frio_leases")!.collection.features.every((f) => f.properties!.LEASE_STAT === "PRM Term" && f.properties!.UNIT_TYPE === "ASSUMED"));
+  saved = null; fireEvent.click(screen.getByTestId("layer-download-opt.frio_leases"));
+  await waitFor(() => { if (!saved) throw new Error("not saved"); });
+  const filteredCsv = (await (saved as any).data.text()).split(/\r\n(?=(?:[^"]*"[^"]*")*[^"]*$)/).filter((l: string) => l.length > 0);
+  check("the download follows the filters", filteredCsv.length === upsideCount + 1, `${filteredCsv.length - 1} records`);
+  fireEvent.click(screen.getByTestId("filters-clear-opt.frio_leases"));
+  await waitFor(() => { if (adapter.layers.get("opt.frio_leases")?.featureCount !== 1174) throw new Error("not cleared"); });
+  check("clear filters brings back all 1,174 tracts", frioTotals().NET_AC === "7,520.74");
   delete (globalThis as any).claude;
-  fireEvent.click(screen.getByTestId("layer-toggle-opt.frio_leases"));
-  fireEvent.click(screen.getByTestId("clear-selection"));
+
+  // Frio Units and Wells: a well picked by clicking on its lateral, its unit beneath it.
+  fireEvent.click(screen.getByTestId("layer-toggle-opt.frio_units"));
+  fireEvent.click(screen.getByTestId("layer-toggle-opt.frio_wells"));
+  await waitFor(() => { if (store.get("opt.frio_units").state !== "ready" || store.get("opt.frio_wells").state !== "ready") throw new Error("frio units/wells not loaded"); });
+  const unitTotals = Object.fromEntries([...screen.getByTestId("totals-opt.frio_units").querySelectorAll("dd")].map((d) => [d.getAttribute("data-total"), d.textContent]));
+  check("unit totals: 7,475.13 Point Pleasant net acres, 572 wells and locations", unitTotals.NA_ppls === "7,475.13" && unitTotals.WELLS === "572", JSON.stringify(unitTotals));
+  const well = store.data("opt.frio_wells")!.collection.features.find((f) => f.properties!.WellName === "BISHOP TML 4A")!;
+  const wc = (well.geometry as any).coordinates as number[][];
+  const onWell: Position = [(wc[0][0] + wc[1][0]) / 2, (wc[0][1] + wc[1][1]) / 2];
+  act(() => adapter.click(onWell));
+  await waitFor(() => screen.getByTestId("feature-panel"));
+  check("with no zoom known, a click on a lateral does not pick it", screen.getByTestId("selection-title").textContent !== "BISHOP TML 4A");
+  adapter.view = { center: onWell, zoom: 15 };
+  act(() => adapter.click(onWell));
+  await waitFor(() => { if (screen.getByTestId("selection-title").textContent !== "BISHOP TML 4A") throw new Error("well not picked"); });
+  check("at zoom 15 a click on the lateral picks the well, with its unit beneath", /BISHOP TML A UNIT/.test(adapter.popup ?? "") && /Producing \(PDP\)/.test(adapter.popup ?? ""), (adapter.popup ?? "").slice(0, 300));
+  fireEvent.click(screen.getByTestId("filter-toggle-opt.frio_wells-category"));
+  fireEvent.click(screen.getByTestId("filter-option-opt.frio_wells-category-5LOC"));
+  await waitFor(() => { if (adapter.layers.get("opt.frio_wells")?.featureCount !== 449) throw new Error("wells not filtered"); });
+  check("well filter: upside locations only draws 449 laterals and drops the selected PDP well", adapter.layers.get("opt.frio_wells")!.featureCount === 449 && document.querySelector('[data-testid="feature-panel"]') === null);
+  fireEvent.click(screen.getByTestId("filters-clear-opt.frio_wells"));
+  adapter.view = null;
+  for (const id of ["opt.frio_leases", "opt.frio_units", "opt.frio_wells"]) fireEvent.click(screen.getByTestId(`layer-toggle-${id}`));
+  if (document.querySelector('[data-testid="clear-selection"]')) fireEvent.click(screen.getByTestId("clear-selection"));
 
   // Hidden/visible round trip keeps the map alive and relayouts it.
   fireEvent.click(screen.getAllByTestId("module-deal")[0]);
   const n = adapter.calls.filter((c) => c === "invalidateSize").length;
   fireEvent.click(screen.getAllByTestId("module-gis")[0]);
   check("returning to GIS keeps the mounted map and calls invalidateSize", adapter.mounted && adapter.calls.filter((c) => c === "invalidateSize").length > n);
+
+  // Filters persist with the other GIS preferences; a filter the registry no longer declares is dropped on load.
+  let st = initialGisState(LAYER_REGISTRY);
+  st = gisReducer(st, { type: "TOGGLE_FILTER", id: "opt.frio_leases", filter: "status", value: "PRM Term" });
+  st = gisReducer(st, { type: "TOGGLE_FILTER", id: "opt.frio_wells", filter: "category", value: "5LOC" });
+  saveGisState(st);
+  const raw = JSON.parse(globalThis.localStorage.getItem(GIS_STORAGE_KEY)!);
+  raw.filters["opt.frio_leases"].retired = ["x"]; raw.filters["opt.gone"] = { status: ["HBP"] };
+  globalThis.localStorage.setItem(GIS_STORAGE_KEY, JSON.stringify(raw));
+  const back = loadGisState(LAYER_REGISTRY);
+  check("filters survive a reload; unknown layers and filters are dropped", JSON.stringify(back.filters) === JSON.stringify({ "opt.frio_leases": { status: ["PRM Term"] }, "opt.frio_wells": { category: ["5LOC"] } }), JSON.stringify(back.filters));
+  check("toggling an option twice unticks it; clearing a layer drops its filters", gisReducer(gisReducer(st, { type: "TOGGLE_FILTER", id: "opt.frio_wells", filter: "category", value: "5LOC" }), { type: "CLEAR_FILTERS", id: "opt.frio_leases" }).filters["opt.frio_wells"].category.length === 0 && gisReducer(st, { type: "CLEAR_FILTERS", id: "opt.frio_leases" }).filters["opt.frio_leases"] === undefined);
+  globalThis.localStorage.removeItem(GIS_STORAGE_KEY);
 
   console.log(failures ? `\n${failures} GIS UI check(s) FAILED` : "\nGIS UI: all checks passed");
   process.exit(failures ? 1 : 0);

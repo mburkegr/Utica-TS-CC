@@ -26,6 +26,7 @@
   --gis-pos-lease-line:#123E9C;--gis-pos-lease-fill:#2F6FE0;--gis-pos-min-line:#8E1450;--gis-pos-min-fill:#D0388A;
   /* Frio leases: one orange family, darker as the lease is more firmly held; no other layer is orange. */
   --gis-frio-hbp-line:#7A2E00;--gis-frio-hbp-fill:#B5530F;--gis-frio-pthbp-line:#8F3F0A;--gis-frio-pthbp-fill:#D9752B;--gis-frio-ext-line:#9C5A12;--gis-frio-ext-fill:#EFA14A;--gis-frio-prm-line:#A0661F;--gis-frio-prm-fill:#F7C98B;
+  --gis-frio-named-line:#4E3592;--gis-frio-named-fill:#8E74D0;--gis-frio-upside-line:#6F6499;--gis-frio-upside-fill:#B9AED6;--gis-frio-well-pdp:#1E7F38;--gis-frio-well-duc:#1565C0;--gis-frio-well-perm:#00796B;--gis-frio-well-preperm:#AD1457;--gis-frio-well-loc:#3A3A3A;
   --gis-dc-line:#3A4A52;--gis-label-dc-text:#101820;--gis-label-dc-bg:rgba(255,255,255,.92);--gis-label-dc-ring:rgba(16,24,32,.35);
   --gis-dc-u500-fill:#075A23;
   --gis-dc-d500-fill:#1C8A36;
@@ -53,6 +54,7 @@
     --gis-geo-red-line:#F08A8F;--gis-geo-red-fill:#B8434A;--gis-geo-yellow-line:#F5E27A;--gis-geo-yellow-fill:#C9AE1E;--gis-geo-green-line:#8FD495;--gis-geo-green-fill:#3E8A45;
   --gis-pos-lease-line:#9CC0FF;--gis-pos-lease-fill:#3D7BEA;--gis-pos-min-line:#F7A6D0;--gis-pos-min-fill:#C23A86;
   --gis-frio-hbp-line:#FFB27A;--gis-frio-hbp-fill:#B5530F;--gis-frio-pthbp-line:#FFC48F;--gis-frio-pthbp-fill:#C8682A;--gis-frio-ext-line:#FFD3A1;--gis-frio-ext-fill:#D98A3A;--gis-frio-prm-line:#FFE2BE;--gis-frio-prm-fill:#E8A963;
+  --gis-frio-named-line:#C3B0FF;--gis-frio-named-fill:#7C5FD0;--gis-frio-upside-line:#ADA3D6;--gis-frio-upside-fill:#6E64A0;--gis-frio-well-pdp:#6FDC8C;--gis-frio-well-duc:#7FB6FF;--gis-frio-well-perm:#5FD3C4;--gis-frio-well-preperm:#F48FB1;--gis-frio-well-loc:#D6D6D6;
     --gis-dc-line:#C9D6DE;--gis-label-dc-text:#F2F7FA;--gis-label-dc-bg:rgba(10,14,20,.86);--gis-label-dc-ring:rgba(242,247,250,.35);
     --gis-dc-u500-fill:#16702E;
     --gis-dc-d500-fill:#34A84B;
@@ -80,6 +82,7 @@
   --gis-geo-red-line:#F08A8F;--gis-geo-red-fill:#B8434A;--gis-geo-yellow-line:#F5E27A;--gis-geo-yellow-fill:#C9AE1E;--gis-geo-green-line:#8FD495;--gis-geo-green-fill:#3E8A45;
   --gis-pos-lease-line:#9CC0FF;--gis-pos-lease-fill:#3D7BEA;--gis-pos-min-line:#F7A6D0;--gis-pos-min-fill:#C23A86;
   --gis-frio-hbp-line:#FFB27A;--gis-frio-hbp-fill:#B5530F;--gis-frio-pthbp-line:#FFC48F;--gis-frio-pthbp-fill:#C8682A;--gis-frio-ext-line:#FFD3A1;--gis-frio-ext-fill:#D98A3A;--gis-frio-prm-line:#FFE2BE;--gis-frio-prm-fill:#E8A963;
+  --gis-frio-named-line:#C3B0FF;--gis-frio-named-fill:#7C5FD0;--gis-frio-upside-line:#ADA3D6;--gis-frio-upside-fill:#6E64A0;--gis-frio-well-pdp:#6FDC8C;--gis-frio-well-duc:#7FB6FF;--gis-frio-well-perm:#5FD3C4;--gis-frio-well-preperm:#F48FB1;--gis-frio-well-loc:#D6D6D6;
   --gis-dc-line:#C9D6DE;--gis-label-dc-text:#F2F7FA;--gis-label-dc-bg:rgba(10,14,20,.86);--gis-label-dc-ring:rgba(242,247,250,.35);
   --gis-dc-u500-fill:#16702E;
   --gis-dc-d500-fill:#34A84B;
@@ -141,6 +144,17 @@
 .gis-filter-option input[type=checkbox]{accent-color:var(--sky-500);margin:0;flex:none}
 .gis-filter-operator{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gis-filter-count{color:var(--rail-muted);font-size:11px;font-variant-numeric:tabular-nums;flex:none}
+.gis-group{margin:6px 0 2px}
+.gis-group-head{display:flex;align-items:center;justify-content:space-between;width:calc(100% - 20px);margin:0 10px;box-sizing:border-box;padding:6px 9px;border-radius:7px;border:1px solid var(--rail-active);background:var(--rail-2);color:var(--rail-text);font-family:var(--font-sans);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+.gis-group-head:focus-visible{outline:none;border-color:var(--sky-500)}
+.gis-group-body{padding:2px 0 0 6px;border-left:2px solid var(--rail-active);margin:4px 0 0 12px}
+.gis-layer-filters .gis-filter{padding:2px 4px 2px 22px}
+.gis-layer-filters .gis-filter-toggle{padding:4px 8px;font-size:11.5px}
+.gis-filter-name{color:var(--rail-muted)}
+.gis-layer-filters .gis-filter-clear{margin-left:22px}
+.gis-totals{display:grid;grid-template-columns:1fr auto;gap:1px 8px;margin:4px 6px 4px 26px;font-size:11px;color:var(--rail-muted)}
+.gis-totals dt{margin:0}
+.gis-totals dd{margin:0;color:var(--rail-text);font-variant-numeric:tabular-nums;text-align:right}
 
 /* Rail layer panel */
 .gis-rail{display:flex;flex-direction:column;gap:2px;padding:4px 10px 8px;overflow:auto;min-height:0}

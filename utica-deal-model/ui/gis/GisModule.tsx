@@ -2,7 +2,7 @@ import React from "react";
 import { Logo } from "../components/Logo";
 import { Banner } from "../components/fields";
 import {
-  LAYER_REGISTRY, LayerStore, createLeafletAdapter, hitTest, popupHtml, popupSection, bboxOfGeometry, labelAnchor, unionBbox, padBbox, layersInDrawOrder, filterUnitsByOperators,
+  LAYER_REGISTRY, LayerStore, createLeafletAdapter, hitTest, pixelToleranceDeg, applyLayerFilters, popupHtml, popupSection, bboxOfGeometry, labelAnchor, unionBbox, padBbox, layersInDrawOrder, filterUnitsByOperators,
   toggleUnitId, unitAnalysisRows, type UnitAnalysisRow, type Feature,
   type LayerDefinition, type LayerData, type LayerStatus, type MapAdapterFactory, type MapView, type ManifestLike, type FetchLike, type Bbox, type Position,
 } from "../../gis/index";
@@ -87,7 +87,20 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
   // against the units view from before the layer loaded.
   const unitsViewRef = React.useRef<LayerData | null>(unitsView);
   unitsViewRef.current = unitsView;
-  const dataFor = (id: string): LayerData | null => (id === UNITS_LAYER ? unitsViewRef.current : store.data(id));
+  /**
+   * Layers with registry filters (the Frio layers), narrowed by what is ticked.
+   * Same rule as the units filter: everything reads through dataFor.
+   */
+  const filterDefs = React.useMemo(() => defs.filter((d) => d.filters?.length && d.id !== UNITS_LAYER), [defs]);
+  const filterRaw = filterDefs.map((d) => store.data(d.id));
+  const filteredViews = React.useMemo(() => {
+    const m = new Map<string, LayerData>();
+    filterDefs.forEach((d, i) => { const raw = filterRaw[i]; if (raw) m.set(d.id, applyLayerFilters(d, raw, state.filters[d.id])); });
+    return m;
+  }, [filterDefs, state.filters, ...filterRaw]);
+  const filteredRef = React.useRef(filteredViews);
+  filteredRef.current = filteredViews;
+  const dataFor = (id: string): LayerData | null => (id === UNITS_LAYER ? unitsViewRef.current : filteredRef.current.get(id) ?? store.data(id));
 
   /**
    * Analysis selection. Every layer in the "units" category keys its features
@@ -149,7 +162,9 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
     onError: (message: string) => setMapStatus({ state: "error", message }),
     onViewChange: (view: MapView) => dispatch({ type: "SET_VIEW", view }),
     onClick: (p: Position) => {
-      const hits = hitTest(p, visibleReady());
+      // Lines (Frio wells) are picked within 6 screen pixels at the current zoom.
+      const view = adapter.getView();
+      const hits = hitTest(p, visibleReady(), view ? pixelToleranceDeg(6, view.zoom, p[1]) : 0);
       if (stateRef.current.selectMode) {
         // Select mode: the top unit under the cursor toggles in or out; anything else is ignored.
         const unit = hits.find((h) => h.def.category === "units");
@@ -229,7 +244,7 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
           onToggle={(operator) => { dispatch({ type: "TOGGLE_UNIT_OPERATOR", operator }); dispatch({ type: "SET_VISIBLE", id: UNITS_LAYER, visible: true }); }}
           onClear={() => dispatch({ type: "SET_UNIT_OPERATORS", operators: [] })}
         />
-        <LayerPanel defs={defs} statusOf={statusOf} state={state} dispatch={dispatch} onZoom={zoomToLayer} onRetry={(id) => void store.retry(id).catch(() => undefined)} />
+        <LayerPanel defs={defs} statusOf={statusOf} viewOf={dataFor} state={state} dispatch={dispatch} onZoom={zoomToLayer} onRetry={(id) => void store.retry(id).catch(() => undefined)} />
         <div className="rail-foot">EPSG:4326 GeoJSON, vector only. Click the map to identify the township, county and phase window at that point.</div>
       </aside>
       <div className="main">
