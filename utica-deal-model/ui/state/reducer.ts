@@ -45,16 +45,24 @@ function renumber(slots: SlotInput[]): SlotInput[] {
 }
 
 /**
- * Drops the slots `drop` matches and renumbers the rest, carrying each kept
- * slot's include flag to its new number. Leaves one default slot if none remain.
+ * Sets the slot list and renumbers it. `includeSlot` is keyed by slot id, so
+ * each slot's include flag moves to its new number with it: `from` is the id
+ * the slot had before (a duplicate gives its source's), null for a new slot,
+ * which starts included. Flags of slots no longer in the list are dropped.
+ * Every action that adds, removes or reorders slots goes through here.
  */
+function placeSlots(state: AppState, next: { slot: SlotInput; from: number | null }[]): AppState {
+  const includeSlot: Record<number, boolean> = {};
+  next.forEach(({ from }, i) => { if (from !== null && from in state.ui.includeSlot) includeSlot[i + 1] = state.ui.includeSlot[from]; });
+  return { ...state, inputs: { ...state.inputs, slots: renumber(next.map((n) => n.slot)) }, ui: { ...state.ui, includeSlot } };
+}
+const keep = (s: SlotInput): { slot: SlotInput; from: number | null } => ({ slot: s, from: s.slotId });
+
+/** Drops the slots `drop` matches and renumbers the rest. Leaves one default slot if none remain. */
 function dropSlots(state: AppState, drop: (s: SlotInput) => boolean): AppState {
   const kept = state.inputs.slots.filter((s) => !drop(s));
   if (kept.length === state.inputs.slots.length) return state;
-  const renumbered = kept.length ? renumber(kept) : [defaultSlot(1, state.inputs.slots[0]?.drillingSpudMonth ?? state.inputs.deal.effectiveDate)];
-  const includeSlot: Record<number, boolean> = {};
-  kept.forEach((s, i) => { if (s.slotId in state.ui.includeSlot) includeSlot[i + 1] = state.ui.includeSlot[s.slotId]; });
-  return { ...state, inputs: { ...state.inputs, slots: renumbered }, ui: { ...state.ui, includeSlot } };
+  return placeSlots(state, kept.length ? kept.map(keep) : [{ slot: defaultSlot(1, state.inputs.slots[0]?.drillingSpudMonth ?? state.inputs.deal.effectiveDate), from: null }]);
 }
 
 /** Units no slot links to any more are dropped from the Frio setup. */
@@ -82,21 +90,22 @@ export function reducer(state: AppState, action: Action): AppState {
     case "SET_SLOT_COUNT": {
       const n = Math.max(1, Math.trunc(action.count));
       const cur = state.inputs.slots;
-      let slots = cur.slice(0, n);
+      const next = cur.slice(0, n).map(keep);
       const spud = cur[0]?.drillingSpudMonth ?? state.inputs.deal.effectiveDate;
-      for (let i = cur.length; i < n; i++) slots.push(defaultSlot(i + 1, spud));
-      return { ...state, inputs: { ...state.inputs, slots: renumber(slots) } };
+      for (let i = cur.length; i < n; i++) next.push({ slot: defaultSlot(i + 1, spud), from: null });
+      return placeSlots(state, next);
     }
     case "DUPLICATE_SLOT": {
       const idx = state.inputs.slots.findIndex((s) => s.slotId === action.slotId);
       if (idx < 0) return state;
-      const copy = { ...state.inputs.slots[idx] };
-      const slots = [...state.inputs.slots.slice(0, idx + 1), copy, ...state.inputs.slots.slice(idx + 1)];
-      return { ...state, inputs: { ...state.inputs, slots: renumber(slots) } };
+      const src = state.inputs.slots[idx];
+      const next = state.inputs.slots.map(keep);
+      next.splice(idx + 1, 0, { slot: { ...src }, from: src.slotId });
+      return placeSlots(state, next);
     }
     case "REMOVE_SLOT": {
       if (state.inputs.slots.length <= 1) return state;
-      return { ...state, inputs: { ...state.inputs, slots: renumber(state.inputs.slots.filter((s) => s.slotId !== action.slotId)) } };
+      return dropSlots(state, (s) => s.slotId === action.slotId);
     }
     case "SET_INCLUDE":
       return { ...state, ui: { ...state.ui, includeSlot: { ...state.ui.includeSlot, [action.slotId]: action.include } } };
