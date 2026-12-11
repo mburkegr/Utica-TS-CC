@@ -51,7 +51,7 @@ async function main() {
 
   render(<App data={data} initial={st} restoreDraft={false} archiveStore={store} />);
   const tabs = [...document.querySelectorAll(".rail nav .tab")].map((b) => b.textContent);
-  check("Archived Deals is a tab directly under Unit Analysis, last in the list", tabs[tabs.length - 1] === "Archived Deals" && tabs[tabs.length - 2] === "Unit Analysis", tabs.join(" | "));
+  check("Archived Deals is a tab directly under Frio Units (which follows Unit Analysis), last in the list", tabs[tabs.length - 1] === "Archived Deals" && tabs[tabs.length - 2] === "Frio Units" && tabs[tabs.length - 3] === "Unit Analysis", tabs.join(" | "));
 
   // ---- archive from the Development tab ----
   await act(async () => { fireEvent.click(screen.getByTestId("archive-deal")); });

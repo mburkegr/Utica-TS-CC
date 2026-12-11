@@ -389,7 +389,8 @@ lazy and canvas-drawn, each with its own filters and running totals:
 
 All three sit under Acreage Position (70) and over every other layer, and
 none is in the `units` category, so select mode ignores them (their unit ids
-are TenOaks' and do not match ODNR's).
+are TenOaks' and do not match ODNR's). Frio units reach the Deal Model through
+tag mode instead ("Frio units for the Deal Model", below).
 
 **Sources.** `Frio - Lease Shapefile` (the 2026-12-09 export, which carries the
 exporter's spatial join to the units: `Join_Count`, `Maj_UnitID`,
@@ -685,6 +686,28 @@ because it holds the layers. Session only: rows need the unit layers, which
 load when the GIS opens, and the GIS persists preferences, never feature data.
 Nothing here touches the engine.
 
+### Frio units for the Deal Model
+
+A **Tag Frio units** switch, exclusive with Select units (`tagMode`, not
+persisted), turns clicks on a Frio unit into tags: each tagged unit is a slot
+in the Deal Model, so tagging adds a slot and tagging again removes it.
+Turning it on shows Frio Units and loads Frio Wells and Type Curve Areas
+without drawing them, because a slot needs its wells' laterals and its area's
+curve. Tagged units share the magenta outline with picks.
+
+`gis/frioUnits.ts` (`frioUnitInfo`) reads one unit into the figures a slot
+needs from the unfiltered layers, so a Frio filter never changes them: TenOaks'
+gross and net acres, WI and NRI, well counts by reserve category, the average
+lateral of the unit's undeveloped wells, and the Type Curve Area under the
+unit's label point (`labelAnchor` + `pointInGeometry`), named through
+`tcCurveStats`. 56 of the 184 units sit in an area; the rest get no curve
+rather than a guess. The mapping to slot inputs and the statuses are in the
+README ("Frio units").
+
+The model owns the tags, since they are slots: the shell passes a clicked
+unit's figures down to the Deal Model (`frioToggle`, a new `n` per click) and
+the model reports the tagged ids back up (`onFrioUnitIds`) for the outline.
+
 ## 6. Asset, loading and caching strategy
 
 - All GIS data is served from the artifact's **asset store** (`/_blob/<id>`),
@@ -712,7 +735,7 @@ Nothing here touches the engine.
 
 `ui/gis/state/gisReducer.ts`: `visible`, `labels`, `view`, `unitOperators`,
 `filters` (per layer, per filter id, the ticked values), `selection`
-(`{at, hits[], primary}`), `detailOpen`, `selectMode` (not persisted). Persisted per browser under
+(`{at, hits[], primary}`), `detailOpen`, `selectMode` and `tagMode` (not persisted). Persisted per browser under
 `localStorage["utica-gis-v1"]` (visibility, labels, view, operator and layer filters; never data), and
 restored on top of registry defaults so a newly registered layer gets its
 default. The Deal Model draft key and schema are untouched.

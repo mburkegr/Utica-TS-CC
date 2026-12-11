@@ -20,6 +20,8 @@ export interface GisState {
   detailOpen: boolean;
   /** While on, a click on a unit adds it to or removes it from the analysis selection instead of identifying it. Not persisted. */
   selectMode: boolean;
+  /** While on, a click on a Frio unit tags it into the Deal Model or untags it. Exclusive with selectMode. Not persisted. */
+  tagMode: boolean;
 }
 
 export type GisAction =
@@ -36,12 +38,13 @@ export type GisAction =
   | { type: "CLEAR_SELECTION" }
   | { type: "SET_DETAIL_OPEN"; open: boolean }
   | { type: "SET_SELECT_MODE"; on: boolean }
+  | { type: "SET_TAG_MODE"; on: boolean }
   | { type: "RESET"; defs: readonly LayerDefinition[] };
 
 export function initialGisState(defs: readonly LayerDefinition[]): GisState {
   const visible: Record<string, boolean> = {}, labels: Record<string, boolean> = {};
   for (const d of defs) { visible[d.id] = d.defaultVisible; if (d.label) labels[d.id] = d.label.defaultOn; }
-  return { schemaVersion: GIS_SCHEMA_VERSION, visible, labels, view: null, unitOperators: [], filters: {}, selection: null, detailOpen: false, selectMode: false };
+  return { schemaVersion: GIS_SCHEMA_VERSION, visible, labels, view: null, unitOperators: [], filters: {}, selection: null, detailOpen: false, selectMode: false, tagMode: false };
 }
 
 export function gisReducer(s: GisState, a: GisAction): GisState {
@@ -67,7 +70,9 @@ export function gisReducer(s: GisState, a: GisAction): GisState {
     case "CLEAR_SELECTION": return { ...s, selection: null };
     case "SET_DETAIL_OPEN": return { ...s, detailOpen: a.open };
     // Entering select mode drops the identify selection, so its popup and drawer do not sit over the picks.
-    case "SET_SELECT_MODE": return a.on ? { ...s, selectMode: true, selection: null } : { ...s, selectMode: false };
+    case "SET_SELECT_MODE": return a.on ? { ...s, selectMode: true, tagMode: false, selection: null } : { ...s, selectMode: false };
+    // Same for tagging Frio units; one click mode at a time, so a click never both picks and tags.
+    case "SET_TAG_MODE": return a.on ? { ...s, tagMode: true, selectMode: false, selection: null } : { ...s, tagMode: false };
     case "RESET": return initialGisState(a.defs);
   }
 }

@@ -1,8 +1,9 @@
 import type { DealInputs, SlotInput, DealResult, FullCycleSummary, SensitivityGrid, ScenarioPoint, CarryType } from "../../engine/index";
+import type { FrioUnitInfo } from "../../gis/index";
 
 export const STATE_SCHEMA_VERSION = "utica-ui-v1";
 
-export type TabKey = "development" | "pricing" | "costs" | "carry" | "results" | "sensitivities" | "trade" | "units" | "archive";
+export type TabKey = "development" | "pricing" | "costs" | "carry" | "results" | "sensitivities" | "trade" | "units" | "frio" | "archive";
 
 /** Acreage trade setup (UI only; nothing here is an engine input). */
 export type TradeBasis = "net" | "nri";
@@ -29,6 +30,15 @@ export interface TradeSetup {
   /** Ratio vs. price table: their and our $/acre axes (null start = centred on the current values). */
   gridTheirStart: number | null; gridTheirStep: number; gridOurStart: number | null; gridOurStep: number;
 }
+/** Status of a Frio unit tagged into the model; see ui/adapters/frioUnits.ts for what each does to its slot. */
+export type FrioStatus = NonNullable<SlotInput["frioStatus"]>;
+/** Frio units tagged into the model (UI only). The slots carry the link and status; this keeps the factor and each unit's source figures. */
+export interface FrioSetup {
+  /** Type-curve risk (tcRisk) a Risked unit's slot runs at, decimal. */
+  riskedFactor: number;
+  /** The unit's figures as read from the Frio layers when it was tagged, by UnitID. */
+  units: Record<string, FrioUnitInfo>;
+}
 export type ChartWindowKey = "5Y" | "10Y" | "20Y" | "FULL";
 
 export interface UiState {
@@ -45,6 +55,7 @@ export interface UiState {
   carryPvStartPct: number; carryPvStepPct: number; carryPvMatchBid: number | null;
   productionView: "stacked" | "split";
   trade: TradeSetup;
+  frio: FrioSetup;
 }
 
 /** Everything the engine consumes lives in `inputs` and maps 1:1 to the engine schema. */

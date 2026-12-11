@@ -2,7 +2,7 @@ import React from "react";
 import type { EngineData } from "../../engine/index";
 import { App } from "../App";
 import type { AppState, TabKey } from "../state/types";
-import type { UnitAnalysisRow } from "../../gis/index";
+import type { UnitAnalysisRow, FrioUnitInfo } from "../../gis/index";
 import { setTcCurveStats } from "../../gis/index";
 import { tcAreaCurveStats } from "../adapters/tcAreaCurves";
 import { ModuleNav } from "./ModuleNav";
@@ -30,11 +30,17 @@ export function AppShell({ data, initial, restoreDraft = true, initialModule, gi
   const [unitRows, setUnitRows] = React.useState<UnitAnalysisRow[]>([]);
   const [focusTab, setFocusTab] = React.useState<{ tab: TabKey; n: number } | null>(null);
   const openUnitAnalysis = () => { change("deal"); setFocusTab((f) => ({ tab: "units", n: (f?.n ?? 0) + 1 })); };
+  // Frio units tagged on the map. Each is a slot in the Deal Model, so the model
+  // owns them: the GIS sends a clicked unit's figures down, the model reports the tagged ids back up.
+  const [frioIds, setFrioIds] = React.useState<string[]>([]);
+  const [frioToggle, setFrioToggle] = React.useState<{ unit: FrioUnitInfo; n: number } | null>(null);
+  const toggleFrioUnit = React.useCallback((unit: FrioUnitInfo) => setFrioToggle((t) => ({ unit, n: (t?.n ?? 0) + 1 })), []);
+  const openFrioUnits = () => { change("deal"); setFocusTab((f) => ({ tab: "frio", n: (f?.n ?? 0) + 1 })); };
   const unitAnalysis = React.useMemo(() => ({ rows: unitRows, onRemove: (id: string) => setUnitIds((ids) => ids.filter((x) => x !== id)), onClear: () => setUnitIds([]) }), [unitRows]);
   return (
     <>
-      <App data={data} initial={initial} restoreDraft={restoreDraft} moduleNav={nav} hidden={module !== "deal"} unitAnalysis={unitAnalysis} focusTab={focusTab} />
-      {gisOpened && <GisModule moduleNav={nav} hidden={module !== "gis"} selectedUnits={unitIds} onSelectedUnitsChange={setUnitIds} onUnitRows={setUnitRows} onOpenUnitAnalysis={openUnitAnalysis} {...gis} />}
+      <App data={data} initial={initial} restoreDraft={restoreDraft} moduleNav={nav} hidden={module !== "deal"} unitAnalysis={unitAnalysis} focusTab={focusTab} frioToggle={frioToggle} onFrioUnitIds={setFrioIds} />
+      {gisOpened && <GisModule moduleNav={nav} hidden={module !== "gis"} selectedUnits={unitIds} onSelectedUnitsChange={setUnitIds} onUnitRows={setUnitRows} onOpenUnitAnalysis={openUnitAnalysis} frioTagged={frioIds} onToggleFrioUnit={toggleFrioUnit} onOpenFrioUnits={openFrioUnits} {...gis} />}
     </>
   );
 }

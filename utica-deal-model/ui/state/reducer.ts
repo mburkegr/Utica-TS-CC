@@ -1,7 +1,9 @@
 import type { DealInputs, SlotInput, NglProfile } from "../../engine/index";
-import type { AppState, ModelInputs, UiState, GridResult, ScenarioResult, ResultsState, TradeSetup, TradeValuation } from "./types";
-import { defaultSlot, defaultUi, defaultInputs, defaultTrade, stripMonthsOf, flatStartFromStrip } from "./defaults";
+import type { AppState, ModelInputs, UiState, GridResult, ScenarioResult, ResultsState, TradeSetup, TradeValuation, FrioStatus } from "./types";
+import { defaultSlot, defaultUi, defaultInputs, defaultTrade, defaultFrio, stripMonthsOf, flatStartFromStrip } from "./defaults";
 import type { PriceDeck, DealResult } from "../../engine/index";
+import type { FrioUnitInfo } from "../../gis/index";
+import { slotFromFrioUnit, frioWells, isUntouchedDefaultSlot } from "../adapters/frioUnits";
 
 export type Action =
   | { type: "SET_DEAL"; patch: Partial<DealInputs> }
@@ -22,6 +24,11 @@ export type Action =
   | { type: "SET_TRADE"; patch: Partial<TradeSetup> }
   | { type: "REMOVE_TRADE_PACKAGE"; id: string }
   | { type: "SET_TRADE_RESULT"; result: TradeValuation }
+  | { type: "FRIO_TOGGLE"; unit: FrioUnitInfo }
+  | { type: "FRIO_SET_STATUS"; unitId: string; status: FrioStatus }
+  | { type: "FRIO_SET_RISKED_FACTOR"; factor: number }
+  | { type: "FRIO_REMOVE"; unitId: string }
+  | { type: "FRIO_CLEAR" }
   | { type: "LOAD_INPUTS"; inputs: ModelInputs; ui?: Partial<UiState> }
   | { type: "RESET_MODEL"; deck: PriceDeck | null };
 
@@ -35,6 +42,26 @@ function renumber(slots: SlotInput[]): SlotInput[] {
     const daleUnitId = wasDefaultUnit ? `UNIT-${id}` : s.daleUnitId;
     return { ...s, slotId: id, daleUnitId, dalePayoutGroup: wasDefaultGroup ? daleUnitId : s.dalePayoutGroup };
   });
+}
+
+/**
+ * Drops the slots `drop` matches and renumbers the rest, carrying each kept
+ * slot's include flag to its new number. Leaves one default slot if none remain.
+ */
+function dropSlots(state: AppState, drop: (s: SlotInput) => boolean): AppState {
+  const kept = state.inputs.slots.filter((s) => !drop(s));
+  if (kept.length === state.inputs.slots.length) return state;
+  const renumbered = kept.length ? renumber(kept) : [defaultSlot(1, state.inputs.slots[0]?.drillingSpudMonth ?? state.inputs.deal.effectiveDate)];
+  const includeSlot: Record<number, boolean> = {};
+  kept.forEach((s, i) => { if (s.slotId in state.ui.includeSlot) includeSlot[i + 1] = state.ui.includeSlot[s.slotId]; });
+  return { ...state, inputs: { ...state.inputs, slots: renumbered }, ui: { ...state.ui, includeSlot } };
+}
+
+/** Units no slot links to any more are dropped from the Frio setup. */
+function pruneFrio(state: AppState): AppState {
+  const linked = new Set(state.inputs.slots.map((s) => s.frioUnitId).filter(Boolean));
+  const units = Object.fromEntries(Object.entries(state.ui.frio.units).filter(([id]) => linked.has(id)));
+  return { ...state, ui: { ...state.ui, frio: { ...state.ui.frio, units } } };
 }
 
 /** Every branch returns new objects; engine inputs are never mutated in place. */
@@ -108,8 +135,39 @@ export function reducer(state: AppState, action: Action): AppState {
         ui: { ...state.ui, trade: { ...state.ui.trade, packages: state.ui.trade.packages.filter((p) => p.id !== action.id) } } };
     case "SET_TRADE_RESULT":
       return { ...state, results: { ...state.results, trade: action.result } };
+    case "FRIO_TOGGLE": {
+      // A tagged unit is untagged (its slot removed); otherwise it becomes a new slot at the end, Standard.
+      const id = action.unit.id;
+      if (state.inputs.slots.some((s) => s.frioUnitId === id)) return pruneFrio(dropSlots(state, (s) => s.frioUnitId === id));
+      const spud = state.inputs.slots[0]?.drillingSpudMonth ?? state.inputs.deal.effectiveDate;
+      const base = dropSlots(state, isUntouchedDefaultSlot);
+      const slots = base.inputs.slots.filter((s) => !isUntouchedDefaultSlot(s));
+      const slot = slotFromFrioUnit(action.unit, slots.length + 1, spud, "standard", state.ui.frio.riskedFactor);
+      return { ...base, inputs: { ...base.inputs, slots: [...slots, slot] },
+        ui: { ...base.ui, includeSlot: { ...base.ui.includeSlot, [slot.slotId]: true }, frio: { ...base.ui.frio, units: { ...base.ui.frio.units, [id]: action.unit } } } };
+    }
+    case "FRIO_SET_STATUS": {
+      const info = state.ui.frio.units[action.unitId];
+      if (!info) return state;
+      const grossWells = frioWells(action.status, info, state.ui.frio.riskedFactor);
+      return { ...state, inputs: { ...state.inputs, slots: state.inputs.slots.map((s) => (s.frioUnitId === action.unitId ? { ...s, frioStatus: action.status, grossWells } : s)) } };
+    }
+    case "FRIO_SET_RISKED_FACTOR": {
+      // Every Risked unit's wells follow the new factor.
+      const factor = Math.min(1, Math.max(0, action.factor));
+      const frio = { ...state.ui.frio, riskedFactor: factor };
+      const slots = state.inputs.slots.map((s) => {
+        const info = s.frioUnitId ? frio.units[s.frioUnitId] : undefined;
+        return info && s.frioStatus === "risked" ? { ...s, grossWells: frioWells("risked", info, factor) } : s;
+      });
+      return { ...state, inputs: { ...state.inputs, slots }, ui: { ...state.ui, frio } };
+    }
+    case "FRIO_REMOVE":
+      return pruneFrio(dropSlots(state, (s) => s.frioUnitId === action.unitId));
+    case "FRIO_CLEAR":
+      return pruneFrio(dropSlots(state, (s) => Boolean(s.frioUnitId)));
     case "LOAD_INPUTS":
-      return { ...state, inputs: action.inputs, ui: { ...state.ui, trade: defaultTrade(), ...(action.ui ?? {}) }, results: emptyResults() };
+      return { ...state, inputs: action.inputs, ui: { ...state.ui, trade: defaultTrade(), frio: defaultFrio(), ...(action.ui ?? {}) }, results: emptyResults() };
     case "RESET_MODEL":
       return { ...state, inputs: defaultInputs(action.deck), ui: { ...defaultUi(), tab: state.ui.tab }, results: emptyResults() };
     default:

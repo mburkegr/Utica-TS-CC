@@ -16,3 +16,4 @@ export { toggleUnitId, unitAnalysisRows, unitAnalysisSummary, type UnitAnalysisR
 export { buildUnitIndex, searchUnits, normalizeQuery, operatorOptions, filterUnitsByOperators, MIN_QUERY, DEFAULT_LIMIT, type SearchEntry, type SearchHit, type OperatorOption } from "./search";
 export { setTcCurveStats, tcCurveStats, curveForTcNumber, type TcCurveStats } from "./tcCurves";
 export { filterValue, filterOptions, optionLabel, applyLayerFilters, activeFilterCount, layerTotals, formatTotal, yearOf, type FilterSelection, type FilterOption } from "./filters";
+export { frioUnitInfo, type FrioUnitInfo, type FrioWellCounts } from "./frioUnits";

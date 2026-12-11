@@ -1,7 +1,7 @@
 import type { ModelInputs, UiState } from "./types";
 
 /** Fields on a slot that are UI labels or groupings only: never engine inputs, so changing one never marks results stale. */
-const LABEL_KEYS = new Set(["slotName", "tradePackageId"]);
+const LABEL_KEYS = new Set(["slotName", "tradePackageId", "frioUnitId", "frioStatus"]);
 
 /** Stable string hash (FNV-1a) of the engine inputs plus the include flags; sensitivity toggles are excluded like SENSITIVITY_ONLY_INPUT_KEYS, and slot names and trade packages (labels only) are excluded so a rename never marks results stale. */
 export function inputSignature(inputs: ModelInputs, includeSlot: UiState["includeSlot"]): string {
