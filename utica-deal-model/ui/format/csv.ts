@@ -192,6 +192,7 @@ export function dealLogCsv(x: DealLogInput): string {
   kv("Taxes", g.useSevTaxPct ? "Oil Severance (decimal)" : "Oil Severance ($/bbl)", g.oilSevTax);
   kv("Taxes", g.useSevTaxPct ? "Gas Severance (decimal)" : "Gas Severance ($/Mcf)", g.gasSevTax);
   kv("Taxes", "Ad Valorem (decimal of revenue)", g.adValTax);
+  kv("Gas and NGL costs", "Method", g.gasCostMethod === "split_fees" ? "Split fees: G&P and gas LOE per WI wellhead Mcf, transport per WI residue Mcf, NGL T&F per WI recovered bbl; gas diff is basis to HH" : "Combined diff: gas diff includes GP&T; gas opex per residue Mcf; NGL opex per pre-recovery bbl");
   kv("NGL", "Ethane Mode", g.ethaneRec ? "Recover ethane" : "Reject ethane");
   kv("Dale and Promote", "Dale Initial Interest (decimal)", r.settings.daleInitialInterestPct);
   kv("Dale and Promote", "Promote Enabled", r.settings.promoteEnabled);
@@ -229,7 +230,7 @@ export function dealLogCsv(x: DealLogInput): string {
     ["pct_unitized", (s) => s.pctUnitized], ["drilling_spud_month", (s) => s.drillingSpudMonth], ["flowback_delay", (s) => s.flowbackDelay], ["net_revenue_interest", (s) => s.netRevenueInterest],
     ["lateral_length", (s) => s.lateralLength], ["dc_costs", (s) => s.dcCosts], ["tc_risk", (s) => s.tcRisk], ["bid_per_acre", (s) => s.bidPerAcre],
     ["oil_diff", (s) => s.oilDiff], ["gas_diff", (s) => s.gasDiff], ["oil_opex_bbl", (s) => s.oilOpexBbl], ["gas_opex_mcf", (s) => s.gasOpexMcf],
-    ["ngl_opex", (s) => s.nglOpex], ["fixed_loe", (s) => s.fixedLoe], ["ngl_yield", (s) => s.nglYield],
+    ["ngl_opex", (s) => s.nglOpex], ["upstream_gp_fee", (s) => s.upstreamGpFee ?? 0], ["gas_transport_fee", (s) => s.gasTransportFee ?? 0], ["fixed_loe", (s) => s.fixedLoe], ["ngl_yield", (s) => s.nglYield],
     ["ngl_profile", (s) => r.slots.find((x) => x.prepared.slotId === s.slotId)?.prepared.ngl.profileName ?? ""],
   ];
   if (x.runInputs) { out.push(cols.map((c) => c[0])); for (const s of x.runInputs.slots) out.push(cols.map((c) => c[1](s))); }

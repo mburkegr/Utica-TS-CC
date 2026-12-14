@@ -228,7 +228,36 @@ included slots' total net acres, as the workbook does. With a Dale back-in on,
 the carried party's share is taken from the no-carry deal, so it ignores any
 shift in payout timing the carry itself would cause.
 
-## 13. PDP valuation (added 2026-12-14)
+## 13. Gas and NGL cost method: split fees (added 2026-12-14)
+
+The owner approved a second way to charge gas and NGL costs, following the
+"Gas & NGL production and expense flow" chart. It is a deal-level setting,
+`gasCostMethod`:
+- **`split_fees`** (new deals): the gas diff is basis to Henry Hub and hits
+  price only, on NRI residue gas. Upstream G&P and gas LOE are charged per
+  wellhead (pre-shrink) Mcf, gas transportation per residue Mcf, and NGL T&F
+  (the `nglOpex` field) per recovered NGL barrel (raw gas x recovered GPM / 42,
+  where recovered GPM sums content x recovery over the components). All are
+  8/8ths in `engine/well.ts` and borne at WI by the ownership layers, like
+  every LOE item, and all count toward the economic limit.
+- **`combined_diff`**, or no method (the original): the gas diff includes
+  GP&T, gas opex is per residue Mcf, NGL opex per theoretical NGL barrel, and
+  the two fee fields are not used. The golden fixtures carry no method, so the
+  reconciliation runs this path and no reconciled figure moves.
+
+An archived deal saved before the split loads with `combined_diff`, because
+its gas diff already includes GP&T: loading it with today's fee defaults would
+count G&P and transport twice (in the test case, IRR 35.6% falls to 14.7%).
+A working draft without the method also runs `combined_diff`.
+
+`tests/gas_cost_method.test.ts` runs the chart's own example through the full
+deal model (10% WI, 8% NRI, 100,000 Mcf, 20% shrink, 3.0 GPM recovered) and
+matches its revenue ($33,554.29), WI expenses ($22,385.71) and operating cash
+flow ($11,168.57) to the cent, then checks each fee's volume basis and that
+the original method ignores the new fields. `tests/ui_gas_cost_method.test.tsx`
+covers new and archived deals, the Costs & Taxes switch and a page run.
+
+## 14. PDP valuation (added 2026-12-14)
 
 `engine/pdp.ts` values producing wells from uploaded monthly gross volumes, at
 the owner's request. It is new code beside the reconciled engine: it changes no
@@ -236,16 +265,20 @@ existing function and no reconciled result, and there is no Python reference for
 it. It reuses the engine's own pricing (deck or flat, flat-start months, the
 parallel price shift), the deal's default NGL profile (shrink, GPM yield, NGL as
 % of WTI) and its severance and ad valorem, so a PDP well is priced and taxed as
-a development slot is. Revenue and taxes are at the well's NRI, LOE at its WI,
-no capex. Months before the effective date are dropped; each well stops at its
+a development slot is. Gas and NGL costs follow the deal's gas cost method
+(section 13) on the same volumes as `engine/well.ts`. Revenue and taxes are at
+the well's NRI, LOE and fees at its WI, no capex. Months before the effective date are dropped; each well stops at its
 first month of negative net operating cash flow (the engine's economic limit);
 discounting is the XNPV convention of section 12.
 
 `tests/pdp.test.ts` proves the consistency rather than assuming it: a PDP well
 fed a slot's own type-curve volumes, at 100% WI and the slot's NRI and costs,
 reproduces the engine's single-well operating cash flow and shut-in month for
-every default-profile slot of every golden case (max relative difference about
-2e-15). Planting a wrong gas severance basis in `pdp.ts` makes that check fail
-by 58%. The test also works one month by hand and checks WI/NRI scaling,
+every default-profile slot of every golden case, under both methods: combined
+diff (max relative difference about 2e-15) and split fees with G&P and
+transport on every slot (about 3e-14). Planting a wrong gas severance basis in
+`pdp.ts` makes the first fail by 58%; charging transport on wellhead gas makes
+the second fail. The chart's example as a PDP well (10% WI, 8% NRI) matches it
+to the cent. The test also works one month by hand and checks WI/NRI scaling,
 history, the limit, discounting, price shifts, the PV grid and IRR at a price.
 

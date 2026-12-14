@@ -12,7 +12,8 @@ export function pdpEffectiveDate(setup: PdpSetup, deal: DealInputs): string { re
 
 export function pdpAssumptions(setup: PdpSetup, deal: DealInputs): PdpAssumptions {
   return { effectiveMonth: parseMonth(pdpEffectiveDate(setup, deal)), oilDiff: setup.oilDiff, gasDiff: setup.gasDiff, nglYield: setup.nglYield,
-    oilOpexBbl: setup.oilOpexBbl, gasOpexMcf: setup.gasOpexMcf, nglOpex: setup.nglOpex, fixedLoe: setup.fixedLoe, applyEconomicLimit: setup.applyEconomicLimit };
+    oilOpexBbl: setup.oilOpexBbl, gasOpexMcf: setup.gasOpexMcf, nglOpex: setup.nglOpex, fixedLoe: setup.fixedLoe,
+    upstreamGpFee: setup.upstreamGpFee ?? 0, gasTransportFee: setup.gasTransportFee ?? 0, applyEconomicLimit: setup.applyEconomicLimit };
 }
 export function pdpWellInputs(wells: readonly PdpWellRow[]): PdpWellInput[] {
   return wells.map((w) => ({ id: w.id, name: w.name, wi: w.wi, nri: w.nri, firstMonth: parseMonth(w.start), oil: w.oil, gas: w.gas }));

@@ -24,47 +24,57 @@ const check = (n: string, ok: boolean, d = "") => { console.log(`  ${ok ? "PASS"
 const near = (a: number, b: number, tol = 1e-9) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
 console.log("\nPDP valuation");
 
-// ---- 1. consistency with the engine's single-well economics ----
+// ---- 1. consistency with the engine's single-well economics, under each gas cost method ----
 const CASES = ["C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C10", "C11", "C12"];
-let slotsCompared = 0, monthsCompared = 0, worst = 0, shutInMismatch = 0;
-const shutInSeen = { limit: 0, curveEnd: 0 };
-for (const c of CASES) {
-  const L0 = loadJson(c, "L00_inputs.json");
-  const deal: DealInputs = toDealInputs(L0.run_deal_inputs_after_app_preprocessing);
-  const slots = prepareSlotInputs(toSlotInputs(L0.model_slot_df_after_app_preprocessing as Frame), deal);
-  const g = prepareGlobalAssumptions(deal);
-  for (const s of slots) {
-    if (s.ngl.profileId !== null) continue; // PDP uses the deal's default NGL profile
-    const well = runSingleWell(s, lib, g, calcNglFactors(s, g), deck);
-    const prod = well.rows.filter((r) => r.period > 0);
-    // The engine's volumes before its economic limit; after shut-in it zeroes them, so rebuild from the curve.
-    const tc = lib.get(s.tcName.trim().toLowerCase().replace(/\s+/g, "_"))!;
-    const scale = s.tcRisk * (s.lateralLength / tc.baseLateral);
-    const pw: PdpWellInput = { id: "w", name: "w", wi: 1, nri: s.netRevenueInterest, firstMonth: well.productionStartMonth, oil: tc.oil.map((v) => v * scale), gas: tc.gas.map((v) => v * scale) };
-    const a: PdpAssumptions = { effectiveMonth: well.productionStartMonth, oilDiff: s.oilDiff, gasDiff: s.gasDiff, nglYield: s.nglYield, oilOpexBbl: s.oilOpexBbl, gasOpexMcf: s.gasOpexMcf, nglOpex: s.nglOpex, fixedLoe: s.fixedLoe, applyEconomicLimit: true };
-    const res = runPdp([pw], a, deal, deck).wells[0];
-    slotsCompared++;
-    const producing = prod.filter((r) => !r.wellShutIn);
-    if (producing.length !== res.rows.length) shutInMismatch++;
-    for (let i = 0; i < Math.min(producing.length, res.rows.length); i++) {
-      monthsCompared++;
-      const e = producing[i], p = res.rows[i];
-      const rel = Math.abs(e.operatingCf - p.operatingCf) / Math.max(1, Math.abs(e.operatingCf));
-      if (e.month !== p.month) worst = Infinity; else worst = Math.max(worst, rel);
+function crossCheck(split: boolean) {
+  let slotsCompared = 0, monthsCompared = 0, worst = 0, shutInMismatch = 0;
+  const shutInSeen = { limit: 0, curveEnd: 0 };
+  for (const c of CASES) {
+    const L0 = loadJson(c, "L00_inputs.json");
+    const base: DealInputs = toDealInputs(L0.run_deal_inputs_after_app_preprocessing);
+    // Split fees: the chart's G&P and transport on every slot, on top of the case's own opex.
+    const deal: DealInputs = split ? { ...base, gasCostMethod: "split_fees" } : base;
+    const inputs = toSlotInputs(L0.model_slot_df_after_app_preprocessing as Frame).map((x) => (split ? { ...x, upstreamGpFee: 1.40, gasTransportFee: 0.45 } : x));
+    const slots = prepareSlotInputs(inputs, deal);
+    const g = prepareGlobalAssumptions(deal);
+    for (const s of slots) {
+      if (s.ngl.profileId !== null) continue; // PDP uses the deal's default NGL profile
+      const well = runSingleWell(s, lib, g, calcNglFactors(s, g), deck);
+      const prod = well.rows.filter((r) => r.period > 0);
+      // The engine's volumes before its economic limit; after shut-in it zeroes them, so rebuild from the curve.
+      const tc = lib.get(s.tcName.trim().toLowerCase().replace(/\s+/g, "_"))!;
+      const scale = s.tcRisk * (s.lateralLength / tc.baseLateral);
+      const pw: PdpWellInput = { id: "w", name: "w", wi: 1, nri: s.netRevenueInterest, firstMonth: well.productionStartMonth, oil: tc.oil.map((v) => v * scale), gas: tc.gas.map((v) => v * scale) };
+      const a: PdpAssumptions = { effectiveMonth: well.productionStartMonth, oilDiff: s.oilDiff, gasDiff: s.gasDiff, nglYield: s.nglYield, oilOpexBbl: s.oilOpexBbl, gasOpexMcf: s.gasOpexMcf, nglOpex: s.nglOpex, fixedLoe: s.fixedLoe,
+        upstreamGpFee: s.upstreamGpFee, gasTransportFee: s.gasTransportFee, applyEconomicLimit: true };
+      const res = runPdp([pw], a, deal, deck).wells[0];
+      slotsCompared++;
+      const producing = prod.filter((r) => !r.wellShutIn);
+      if (producing.length !== res.rows.length) shutInMismatch++;
+      for (let i = 0; i < Math.min(producing.length, res.rows.length); i++) {
+        monthsCompared++;
+        const e = producing[i], p = res.rows[i];
+        const rel = Math.abs(e.operatingCf - p.operatingCf) / Math.max(1, Math.abs(e.operatingCf));
+        if (e.month !== p.month) worst = Infinity; else worst = Math.max(worst, rel);
+      }
+      const engineShut = well.shutInPeriod === null ? null : well.productionStartMonth + well.shutInPeriod - 1;
+      if (engineShut !== res.shutInMonth) shutInMismatch++;
+      if (engineShut === null) shutInSeen.curveEnd++; else shutInSeen.limit++;
     }
-    const engineShut = well.shutInPeriod === null ? null : well.productionStartMonth + well.shutInPeriod - 1;
-    if (engineShut !== res.shutInMonth) shutInMismatch++;
-    if (engineShut === null) shutInSeen.curveEnd++; else shutInSeen.limit++;
   }
+  return { slotsCompared, monthsCompared, worst, shutInMismatch, shutInSeen };
 }
-check("a PDP well on a slot's type curve gives the engine's operating cash flow, every month", slotsCompared > 0 && worst <= 1e-12, `${slotsCompared} slots, ${monthsCompared} months, max rel diff ${worst.toExponential(1)}`);
-check("and the same shut-in month (economic limit or end of volumes)", shutInMismatch === 0 && shutInSeen.limit > 0, `${shutInSeen.limit} hit the limit, ${shutInSeen.curveEnd} ran to curve end, ${shutInMismatch} mismatches`);
+for (const split of [false, true]) {
+  const x = crossCheck(split), tag = split ? "split fees" : "combined diff (original)";
+  check(`${tag}: a PDP well on a slot's type curve gives the engine's operating cash flow, every month`, x.slotsCompared > 0 && x.worst <= 1e-12, `${x.slotsCompared} slots, ${x.monthsCompared} months, max rel diff ${x.worst.toExponential(1)}`);
+  check(`${tag}: and the same shut-in month (economic limit or end of volumes)`, x.shutInMismatch === 0 && x.shutInSeen.limit > 0, `${x.shutInSeen.limit} hit the limit, ${x.shutInSeen.curveEnd} ran to curve end, ${x.shutInMismatch} mismatches`);
+}
 
 // ---- 2. hand-computed checks ----
 // Flat $70 / $3, percent severance, no NGL (GPM 0 means no shrink and no NGL).
 const deal: DealInputs = { ...defaultDeal(null), pricingMode: "flat", oilPrice: 70, gasPrice: 3, baseOilPrice: 70, baseGasPrice: 3, useSevTaxPct: true, oilSevTax: 4, gasSevTax: 2, adValTax: 0.02 };
 const jan = parseMonth("2027-01-01");
-const A: PdpAssumptions = { effectiveMonth: jan, oilDiff: -5, gasDiff: -0.5, nglYield: 0, oilOpexBbl: 2, gasOpexMcf: 0.3, nglOpex: 0, fixedLoe: 1000, applyEconomicLimit: true };
+const A: PdpAssumptions = { effectiveMonth: jan, oilDiff: -5, gasDiff: -0.5, nglYield: 0, oilOpexBbl: 2, gasOpexMcf: 0.3, nglOpex: 0, fixedLoe: 1000, upstreamGpFee: 0, gasTransportFee: 0, applyEconomicLimit: true };
 const one: PdpWellInput = { id: "a", name: "A 1H", wi: 1, nri: 0.8, firstMonth: jan, oil: [1000], gas: [3000] };
 const m = runPdp([one], A, deal, null).wells[0].rows[0];
 // Revenue: 800 bbl x $65 + 2,400 Mcf x $2.50 = 52,000 + 6,000. LOE: 1,000 x 2 + 3,000 x 0.3 + 1,000 fixed = 3,900.
@@ -106,6 +116,15 @@ const irr = pdpIrrAtPrice(base, pv10);
 check("buying at PV-10 returns 10%", irr !== null && Math.abs(irr - 0.10) < 1e-7, String(irr));
 const sumWells = base.wells.reduce((s, w) => s + w.totals.operatingCf, 0);
 check("the package total is the sum of its wells", near(base.totals.operatingCf, sumWells) && near(base.totals.netOil, base.wells.reduce((s, w) => s + w.totals.netOil, 0)));
+
+// The owner's gas and NGL expense-flow chart as a PDP well: 10% WI, 8% NRI, 100,000 Mcf wellhead gas.
+const one1 = { ethane: 0, propane: 1, isobutane: 0, butane: 0, pentanes: 0 }, zero5 = { ethane: 0, propane: 0, isobutane: 0, butane: 0, pentanes: 0 };
+const chartDeal: DealInputs = { ...deal, gasPrice: 3.5, baseGasPrice: 3.5, oilSevTax: 0, gasSevTax: 0, adValTax: 0, ethaneRec: true, gasCostMethod: "split_fees",
+  content: one1, recoverEthane: one1, rejectEthane: one1, nglShrink: { ...zero5, propane: 0.2 / 3 }, nglPrices: { ...zero5, propane: 24 / 42 } };
+const chart = runPdp([{ id: "x", name: "Chart", wi: 0.1, nri: 0.08, firstMonth: jan, oil: [0], gas: [100000] }],
+  { ...A, oilDiff: 0, gasDiff: -0.4, nglYield: 3.0, oilOpexBbl: 0, gasOpexMcf: 0.05, upstreamGpFee: 1.40, gasTransportFee: 0.45, nglOpex: 6.00, fixedLoe: 0 }, chartDeal, null).wells[0].rows[0];
+const cents = (x: number, y: number) => Math.abs(x - y) < 0.005;
+check("the expense-flow chart as a PDP well: revenue $33,554.29, WI expenses ($22,385.71), cash flow $11,168.57", cents(chart.revenue, 33554.29) && cents(chart.loe, -22385.71) && cents(chart.operatingCf, 11168.57), `${chart.revenue.toFixed(2)} ${chart.loe.toFixed(2)} ${chart.operatingCf.toFixed(2)}`);
 
 if (failures) { console.log(`\n${failures} PDP check(s) failed.`); process.exit(1); }
 console.log("\nPDP valuation: all checks passed.");

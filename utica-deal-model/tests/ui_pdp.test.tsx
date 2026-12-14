@@ -64,6 +64,9 @@ async function main() {
   fireEvent.click(screen.getByTestId("pdp-replace"));
   await waitFor(() => screen.getByTestId("pdp-grid"));
   check("loading lists each well", document.querySelectorAll("[data-pdp-well]").length === 2);
+  const labels = () => [...document.querySelectorAll("label.field .field-label")].map((l) => l.textContent ?? "");
+  check("a new deal's PDP costs are the split fees: G&P, gas opex and transport by volume, NGL T&F, basis-only diff",
+    ["Upstream G&P ($/WI wellhead Mcf)", "Gas opex ($/WI wellhead Mcf)", "Gas transport ($/WI residue Mcf)", "NGL T&F ($/WI recovered bbl)", "Gas diff to HH ($/Mcf)"].every((l) => labels().includes(l)), labels().filter((l) => /Gas|NGL|G&P/.test(l)).join(" | "));
 
   // The page's figures are the engine's, for the same setup.
   const loaded = { ...defaultPdp(), wells: wellsFromUpload(parsePdpVolumes(lines.join("\n")).wells, defaultPdp()) };

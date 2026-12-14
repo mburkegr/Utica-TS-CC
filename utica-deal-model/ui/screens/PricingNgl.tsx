@@ -73,7 +73,9 @@ export function PricingNgl() {
   const slotCols: SlotColumn[] = [
     { key: "tcName", label: "Type Curve", kind: "select", options: tcOptions, readOnly: true },
     { key: "oilDiff", label: "Oil Diff ($/bbl)", kind: "number", step: 0.25, decimals: 2, prefix: "$", help: "Additive to WTI" },
-    { key: "gasDiff", label: "Gas Diff incl. GP&T ($/Mcf, residue)", kind: "number", step: 0.05, decimals: 2, prefix: "$", help: "Basis and GP&T combined; additive to the gas index; applied to residue (post-shrink) gas" },
+    d.gasCostMethod === "split_fees"
+      ? { key: "gasDiff", label: "Gas Diff to HH ($/Mcf)", kind: "number", step: 0.05, decimals: 2, prefix: "$", help: "Basis to Henry Hub only; additive to the gas price, so it hits the NRI residue gas. G&P, transport and NGL T&F are WI costs on Costs & Taxes." }
+      : { key: "gasDiff", label: "Gas Diff incl. GP&T ($/Mcf, residue)", kind: "number", step: 0.05, decimals: 2, prefix: "$", help: "Basis and GP&T combined; additive to the gas index; applied to residue (post-shrink) gas" },
     { key: "nglYield", label: "NGL Yield (GPM on raw gas)", kind: "number", step: 0.1, min: 0, decimals: 2 },
   ];
   const nglFactors = state.results.base?.slots.map((s) => ({ slotId: s.prepared.slotId, ...s.ngl }));

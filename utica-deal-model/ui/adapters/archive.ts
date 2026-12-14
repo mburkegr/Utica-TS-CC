@@ -60,7 +60,8 @@ export function inputsFromArchive(d: ArchivedDeal, deck: PriceDeck | null): Mode
   const base = defaultInputs(deck, 0);
   const spud = nextMonthStartIso();
   return {
-    deal: { ...base.deal, ...d.inputs.deal },
+    // A deal saved before the split gas and NGL fees has a gas diff that includes GP&T: it keeps the original method.
+    deal: { ...base.deal, gasCostMethod: "combined_diff", ...d.inputs.deal },
     slots: d.inputs.slots.map((s) => ({ ...defaultSlot(s.slotId, spud), ...s })),
   };
 }

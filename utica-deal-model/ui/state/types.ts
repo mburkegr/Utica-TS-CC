@@ -48,6 +48,8 @@ export interface PdpSetup {
   effectiveDate: string | null;
   oilDiff: number; gasDiff: number; nglYield: number;
   oilOpexBbl: number; gasOpexMcf: number; nglOpex: number; fixedLoe: number;
+  /** Split fees only (the deal's gas cost method): upstream G&P per wellhead Mcf, gas transportation per residue Mcf. */
+  upstreamGpFee: number; gasTransportFee: number;
   applyEconomicLimit: boolean;
   /** WI and NRI for uploaded wells whose rows carry none, decimal. */
   defaultWi: number; defaultNri: number;
