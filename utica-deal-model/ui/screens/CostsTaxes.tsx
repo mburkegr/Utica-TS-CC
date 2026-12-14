@@ -17,18 +17,38 @@ export function CostsTaxes() {
     const use = pct ? next.pct : next.unit;
     set({ useSevTaxPct: pct, oilSevTax: use.oil, gasSevTax: use.gas });
   };
+  const split = d.gasCostMethod === "split_fees";
+  // Switching method: slots saved before the fee fields existed get zero fees, so every column shows a number.
+  const setMethod = (on: boolean) => {
+    set({ gasCostMethod: on ? "split_fees" : "combined_diff" });
+    if (on) for (const s of state.inputs.slots) if (s.upstreamGpFee === undefined || s.gasTransportFee === undefined)
+      dispatch({ type: "SET_SLOT", slotId: s.slotId, patch: { upstreamGpFee: s.upstreamGpFee ?? 0, gasTransportFee: s.gasTransportFee ?? 0 } });
+  };
+  const gasCols: SlotColumn[] = split ? [
+    { key: "upstreamGpFee", label: "Upstream G&P ($/WI wellhead Mcf)", kind: "number", step: 0.05, min: 0, decimals: 2, prefix: "$", help: "Gathering and processing, on WI pre-shrink gas" },
+    { key: "gasOpexMcf", label: "Gas Opex ($/WI wellhead Mcf)", kind: "number", step: 0.01, min: 0, decimals: 2, prefix: "$", help: "Gas LOE, on WI pre-shrink gas" },
+    { key: "gasTransportFee", label: "Gas Transport ($/WI residue Mcf)", kind: "number", step: 0.05, min: 0, decimals: 2, prefix: "$", help: "Gas transportation, on WI post-shrink (residue) gas" },
+    { key: "nglOpex", label: "NGL T&F ($/WI recovered bbl)", kind: "number", step: 0.25, min: 0, decimals: 2, prefix: "$", help: "NGL transportation and fractionation, on WI recovered NGL barrels" },
+  ] : [
+    { key: "gasOpexMcf", label: "Gas Opex ($/residue Mcf)", kind: "number", step: 0.01, min: 0, decimals: 2, prefix: "$" },
+    { key: "nglOpex", label: "NGL Opex ($/bbl, pre-recovery)", kind: "number", step: 0.05, min: 0, decimals: 2, prefix: "$" },
+  ];
   const cols: SlotColumn[] = [
     { key: "tcName", label: "Type Curve", kind: "select", options: tcOptions, readOnly: true },
     { key: "oilOpexBbl", label: "Oil Opex ($/bbl)", kind: "number", step: 0.05, min: 0, decimals: 2, prefix: "$" },
-    { key: "gasOpexMcf", label: "Gas Opex ($/residue Mcf)", kind: "number", step: 0.01, min: 0, decimals: 2, prefix: "$" },
-    { key: "nglOpex", label: "NGL Opex ($/bbl, pre-recovery)", kind: "number", step: 0.05, min: 0, decimals: 2, prefix: "$" },
+    ...gasCols,
     { key: "fixedLoe", label: "Fixed LOE ($/well/mo)", kind: "number", step: 50, min: 0, decimals: 0, prefix: "$" },
     { key: "dcCosts", label: "D&C ($/ft)", kind: "number", step: 25, min: 0, decimals: 0, prefix: "$" },
     { key: "bidPerAcre", label: "$/Acre Bid", kind: "number", step: 250, min: 1, decimals: 0, prefix: "$" },
   ];
   return (
     <>
-      <Section title="Operating costs, D&C and acquisition (per slot)" note="Variable LOE applies to gross volumes and fixed LOE per gross well per month; both scale by net wells. D&C = $/ft x lateral, 100% at spud. Acquisition = net acres x $/acre at the effective date.">
+      <Section title="Gas and NGL costs" note={split
+        ? "Split fees, per the gas and NGL expense flow: upstream G&P and gas LOE are charged on WI wellhead (pre-shrink) gas, gas transportation on WI residue gas, and NGL T&F on WI recovered NGL barrels. The gas diff on Pricing & NGL is basis to Henry Hub and hits price only, on NRI volumes."
+        : "Combined diff (the original method): the gas diff on Pricing & NGL includes GP&T and is taken in price; gas opex is per residue Mcf and NGL opex per pre-recovery barrel. Switching to split fees: re-enter the gas diff as basis only, since G&P and transport become their own costs."}>
+        <Row><Toggle label="Split G&P, transport and NGL T&F out of the gas diff" checked={split} onChange={setMethod} help="On: fees are WI costs on their own volumes. Off: the original method, gas diff includes GP&T." /></Row>
+      </Section>
+      <Section title="Operating costs, D&C and acquisition (per slot)" note="Variable LOE and fees apply to gross volumes and fixed LOE per gross well per month; all scale by net wells (WI). D&C = $/ft x lateral, 100% at spud. Acquisition = net acres x $/acre at the effective date.">
         <SlotTable slots={state.inputs.slots} columns={cols} include={state.ui.includeSlot} onChange={(id, patch) => dispatch({ type: "SET_SLOT", slotId: id, patch })} />
       </Section>
       <Section title="Deal-level overrides" note="When enabled, an override replaces the slot value on every included slot for the base case and sensitivities.">

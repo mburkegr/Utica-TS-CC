@@ -36,7 +36,7 @@ export function defaultDeal(deck: PriceDeck | null): DealInputs {
     effectiveDate, pricingMode: deck ? "file" : "flat", oilPrice: 70.0, gasPrice: 3.75,
     baseOilPrice: 70.0, baseGasPrice: 3.75, oilFlatStartDate: flat, gasFlatStartDate: flat,
     useDcOverride: false, dcOverride: 750.0, useBidOverride: false, bidOverride: 8000.0, useCarryOverride: false, carryOverridePct: 20.0,
-    useSevTaxPct: false, oilSevTax: 0.10, gasSevTax: 0.025, adValTax: 0.025,
+    useSevTaxPct: false, oilSevTax: 0.10, gasSevTax: 0.025, adValTax: 0.025, gasCostMethod: "split_fees",
     ethaneRec: false,
     content: { ethane: 0.50, propane: 0.25, isobutane: 0.065, butane: 0.065, pentanes: 0.12 },
     recoverEthane: { ethane: 0.90, propane: 0.98, isobutane: 0.99, butane: 0.99, pentanes: 0.995 },
@@ -55,7 +55,9 @@ export function defaultSlot(slotId: number, spud: string): SlotInput {
   return {
     slotId, tcName: "", grossWells: 1.0, netAcres: 25.0, unitAcres: 200.0, useCalcUnitAcres: false, pctUnitized: 1.0,
     drillingSpudMonth: spud, flowbackDelay: 4, netRevenueInterest: 0.80, lateralLength: 15000, dcCosts: 750.0, tcRisk: 1.00,
-    bidPerAcre: 8000.0, oilDiff: -10.00, gasDiff: -2.75, oilOpexBbl: 1.78, gasOpexMcf: 0.25, nglOpex: 2.50, fixedLoe: 3534.0, nglYield: 4.2,
+    bidPerAcre: 8000.0, oilDiff: -10.00, gasDiff: -0.40, oilOpexBbl: 1.78, gasOpexMcf: 0.05, nglOpex: 6.00, fixedLoe: 3534.0, nglYield: 4.2,
+    // Split gas and NGL fees (the owner's expense-flow chart rates): basis-only gas diff, G&P and gas LOE per wellhead Mcf, transport per residue Mcf, NGL T&F per recovered bbl.
+    upstreamGpFee: 1.40, gasTransportFee: 0.45,
     dalePromote: false, daleUnitId: `UNIT-${slotId}`, dalePayoutGroup: `UNIT-${slotId}`, daleFirstWellCarry: false,
     carryEnabled: false, carryWiReversionPct: 0.0, carryType: "cost", sellerNetAcres: 0.0,
   };
