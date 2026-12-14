@@ -64,6 +64,14 @@ export interface DealInputs {
   oilSevTax: number;
   gasSevTax: number;
   adValTax: number; // decimal share of total net revenue
+  /**
+   * How gas and NGL costs are charged (owner-approved 2026-12-14, per the "Gas & NGL production and expense flow"
+   * chart). "split_fees": the gas diff is basis to Henry Hub and hits price only; upstream G&P and gas opex are per
+   * wellhead (pre-shrink) Mcf, gas transportation per residue Mcf, NGL T&F (nglOpex) per recovered NGL bbl, all on
+   * WI volumes. "combined_diff" (also when absent, the original method): the gas diff includes GP&T, gas opex is per
+   * residue Mcf and NGL opex per theoretical (pre-recovery) NGL bbl; the two fee fields are not used.
+   */
+  gasCostMethod?: GasCostMethod;
 
   ethaneRec: boolean;
   content: NglComponents;
@@ -126,12 +134,16 @@ export interface SlotInput {
   tcRisk: number; // decimal multiplier
   bidPerAcre: number; // $/acre
   oilDiff: number; // $/bbl additive
-  gasDiff: number; // $/Mcf additive, includes GP&T, applied to residue gas
+  gasDiff: number; // $/Mcf additive to the gas index, on residue gas: basis to HH (split fees), or basis plus GP&T (combined diff)
   oilOpexBbl: number;
-  gasOpexMcf: number; // per residue Mcf
-  nglOpex: number; // per theoretical NGL bbl
+  gasOpexMcf: number; // per wellhead Mcf (split fees) or per residue Mcf (combined diff)
+  nglOpex: number; // NGL T&F per recovered NGL bbl (split fees), or NGL opex per theoretical NGL bbl (combined diff)
   fixedLoe: number; // $/well/month
   nglYield: number; // GPM on raw gas
+  /** Split-fees method only: upstream gathering & processing, $ per wellhead (pre-shrink) Mcf. */
+  upstreamGpFee?: number;
+  /** Split-fees method only: gas transportation, $ per residue (post-shrink) Mcf. */
+  gasTransportFee?: number;
   /** Optional NGL profile id; undefined or null uses the deal default profile. */
   nglProfileId?: string | null;
   /** Optional display name for the slot (UI label only; the engine never reads it). */
@@ -164,6 +176,7 @@ export interface SlotInput {
 }
 
 export type CarryType = "cost" | "wi_given_up";
+export type GasCostMethod = "split_fees" | "combined_diff";
 
 // ---------------------------------------------------------------------------
 // Prepared inputs (output of prepare.ts; mirrors model.prepare_* outputs)
@@ -190,6 +203,7 @@ export interface GlobalAssumptions {
   oilSevTax: number; // decimal in pct mode, $/bbl in per-unit mode
   gasSevTax: number;
   adValTax: number;
+  gasCostMethod: GasCostMethod;
   ethaneRec: 0 | 1;
   contentPercentages: NglComponents;
   recoverEthanePercentages: NglComponents;
@@ -220,6 +234,8 @@ export interface PreparedSlot {
   nglOpex: number;
   fixedLoe: number;
   nglYield: number;
+  upstreamGpFee: number;
+  gasTransportFee: number;
   ngl: NglComponentSet;
   dalePromote: boolean;
   daleUnitId: string;

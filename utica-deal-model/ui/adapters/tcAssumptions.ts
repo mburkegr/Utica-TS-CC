@@ -21,6 +21,7 @@ export function buildTcAssumptions(r: DealResult, eur: SlotEur[], perSlot: Recor
   const money = (d: number) => (x: V) => fmtNumber(x as number | null, d, "$", "", false);
   const num = (d: number) => (x: V) => fmtNumber(x as number | null, d, "", "", false);
   const pct = (d: number) => (x: V) => fmtPct(x as number | null, d);
+  const split = r.globals.gasCostMethod === "split_fees";
   const rows: TcAssumptionRow[] = [
     { group: "Development" },
     { label: "Type Curve", values: r.slots.map((s) => s.prepared.tcName), show: (v) => String(v) },
@@ -47,11 +48,13 @@ export function buildTcAssumptions(r: DealResult, eur: SlotEur[], perSlot: Recor
     { label: "D&C ($/ft)", values: r.slots.map((s) => s.prepared.dcCosts), show: money(0) },
     { label: "$/Acre Bid", values: r.slots.map((s) => s.ownership.bidPriceFinal), show: money(0) },
     { label: "Oil Diff ($/bbl)", values: r.slots.map((s) => s.prepared.oilDiff), show: money(2) },
-    { label: "Gas Diff ($/Mcf)", values: r.slots.map((s) => s.prepared.gasDiff), show: money(2) },
+    { label: split ? "Gas Diff to HH ($/Mcf)" : "Gas Diff incl. GP&T ($/Mcf)", values: r.slots.map((s) => s.prepared.gasDiff), show: money(2) },
     { group: "Operating Costs" },
     { label: "Oil Opex ($/bbl)", values: r.slots.map((s) => s.prepared.oilOpexBbl), show: money(2) },
-    { label: "Gas Opex ($/Mcf)", values: r.slots.map((s) => s.prepared.gasOpexMcf), show: money(2) },
-    { label: "NGL Opex ($/bbl)", values: r.slots.map((s) => s.prepared.nglOpex), show: money(2) },
+    ...(split ? [{ label: "Upstream G&P ($/wellhead Mcf)", values: r.slots.map((s) => s.prepared.upstreamGpFee), show: money(2) }] : []),
+    { label: split ? "Gas Opex ($/wellhead Mcf)" : "Gas Opex ($/residue Mcf)", values: r.slots.map((s) => s.prepared.gasOpexMcf), show: money(2) },
+    ...(split ? [{ label: "Gas Transport ($/residue Mcf)", values: r.slots.map((s) => s.prepared.gasTransportFee), show: money(2) }] : []),
+    { label: split ? "NGL T&F ($/recovered bbl)" : "NGL Opex ($/bbl, pre-recovery)", values: r.slots.map((s) => s.prepared.nglOpex), show: money(2) },
     { label: "Fixed LOE ($/well/month)", values: r.slots.map((s) => s.prepared.fixedLoe), show: money(0) },
   ];
   const heads = r.slots.map((s) => ({ id: s.prepared.slotId, unit: names(s.prepared.slotId, s.prepared.daleUnitId) }));

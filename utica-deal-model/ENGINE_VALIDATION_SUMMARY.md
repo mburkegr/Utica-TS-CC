@@ -227,3 +227,33 @@ one-well PV25 by hand and matches the table. Per-acre figures divide by the
 included slots' total net acres, as the workbook does. With a Dale back-in on,
 the carried party's share is taken from the no-carry deal, so it ignores any
 shift in payout timing the carry itself would cause.
+
+## 13. Gas and NGL cost method: split fees (added 2026-12-14)
+
+The owner approved a second way to charge gas and NGL costs, following the
+"Gas & NGL production and expense flow" chart. It is a deal-level setting,
+`gasCostMethod`:
+- **`split_fees`** (new deals): the gas diff is basis to Henry Hub and hits
+  price only, on NRI residue gas. Upstream G&P and gas LOE are charged per
+  wellhead (pre-shrink) Mcf, gas transportation per residue Mcf, and NGL T&F
+  (the `nglOpex` field) per recovered NGL barrel (raw gas x recovered GPM / 42,
+  where recovered GPM sums content x recovery over the components). All are
+  8/8ths in `engine/well.ts` and borne at WI by the ownership layers, like
+  every LOE item, and all count toward the economic limit.
+- **`combined_diff`**, or no method (the original): the gas diff includes
+  GP&T, gas opex is per residue Mcf, NGL opex per theoretical NGL barrel, and
+  the two fee fields are not used. The golden fixtures carry no method, so the
+  reconciliation runs this path and no reconciled figure moves.
+
+An archived deal saved before the split loads with `combined_diff`, because
+its gas diff already includes GP&T: loading it with today's fee defaults would
+count G&P and transport twice (in the test case, IRR 35.6% falls to 14.7%).
+A working draft without the method also runs `combined_diff`.
+
+`tests/gas_cost_method.test.ts` runs the chart's own example through the full
+deal model (10% WI, 8% NRI, 100,000 Mcf, 20% shrink, 3.0 GPM recovered) and
+matches its revenue ($33,554.29), WI expenses ($22,385.71) and operating cash
+flow ($11,168.57) to the cent, then checks each fee's volume basis and that
+the original method ignores the new fields. `tests/ui_gas_cost_method.test.tsx`
+covers new and archived deals, the Costs & Taxes switch and a page run.
+

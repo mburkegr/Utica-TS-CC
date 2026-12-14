@@ -10,6 +10,16 @@
  *  - period p >= 1 is dated spudMonth + flowbackDelay + (p - 1);
  *  - flowbackDelay = 0 puts period 1 in the spud month (two rows, same month).
  *
+ * Gas and NGL costs follow the deal's gasCostMethod (owner-approved 2026-12-14):
+ *  - "combined_diff" (the original, reconciled method): variable LOE is oil opex
+ *    on oil, gas opex on residue gas, NGL opex on theoretical NGL barrels; the
+ *    gas diff carries GP&T in price;
+ *  - "split_fees": oil opex on oil; gas opex and upstream G&P on wellhead
+ *    (pre-shrink) gas; gas transportation on residue gas; NGL T&F (the nglOpex
+ *    field) on recovered NGL barrels (raw gas x recovered GPM / 42). The gas
+ *    diff is basis only. All of these are 8/8ths here and borne at WI by the
+ *    ownership layers, like every LOE item.
+ *
  * Economic limit (preserved): the first period >= 1 whose operating cash flow
  * (NRI revenue + 8/8ths LOE + taxes) is negative permanently shuts the well
  * in from that month; volumes, revenues, LOE and taxes are zeroed thereafter,
@@ -93,6 +103,9 @@ export function runSingleWell(
   const shrink = ngl.shrink;
   const nglPctOfWti = ngl.nglPctOfWti;
   const llScale = lateralLength / tc.baseLateral;
+  const splitFees = g.gasCostMethod === "split_fees";
+  let recoveredGpm = 0.0;
+  for (const d of ngl.detail) recoveredGpm += d.salesVolumeFactor;
 
   const n = tc.months.length;
   const periods = tc.months; // 1..n
@@ -135,7 +148,10 @@ export function runSingleWell(
     const nglRev = localNgl * eqNgl;
     const totalRev = oilRev + gasRev + nglRev;
 
-    const variableLoe = -(grossOil * slot.oilOpexBbl + grossGas * slot.gasOpexMcf + grossNgl * slot.nglOpex);
+    const variableLoe = splitFees
+      ? -(grossOil * slot.oilOpexBbl + baseGasScaled * (slot.gasOpexMcf + slot.upstreamGpFee) + grossGas * slot.gasTransportFee
+          + ((baseGasScaled * recoveredGpm) / GALLONS_PER_BARREL) * slot.nglOpex)
+      : -(grossOil * slot.oilOpexBbl + grossGas * slot.gasOpexMcf + grossNgl * slot.nglOpex);
     const fixedLoeMonthly = -slot.fixedLoe;
     const totalLoe = variableLoe + fixedLoeMonthly;
 
