@@ -5,8 +5,8 @@
  *   month  (month, date, prod date, prod mth, ...)      required
  *   oil    (oil, oil bbl, gross oil, ...)               bbl/month, gross 8/8ths
  *   gas    (gas, gas mcf, gross gas, ...)               Mcf/month, gross 8/8ths, raw wellhead
- *   wi, nri (wi, nri, or any name ending in them, e.g.  optional, decimal or whole percent
- *           GR_TOTAL_WI and GR_TOTAL_NRI)
+ *   wi, nri (wi, nri, or any name ending in them, e.g.  required, decimal or whole percent;
+ *           GR_TOTAL_WI and GR_TOTAL_NRI)               each well needs them on at least one row
  * At least one of oil and gas is required. Months may be 2027-01-01, 2027-01,
  * 1/1/2027, 1/2027 or Jan-27. Numbers may carry thousands commas. Other
  * columns (Propnum, API10, Operator, ...) are ignored.
@@ -20,7 +20,8 @@
  * kept, however long the forecast runs.
  */
 
-export interface PdpUploadWell { name: string; wi: number | null; nri: number | null; start: string; oil: number[]; gas: number[] }
+/** WI and NRI are the file's own, decimal: there are no default interests. */
+export interface PdpUploadWell { name: string; wi: number; nri: number; start: string; oil: number[]; gas: number[] }
 export interface PdpUploadResult { wells: PdpUploadWell[]; errors: string[]; warnings: string[]; rows: number }
 
 const ALIASES: Record<"well" | "month" | "oil" | "gas" | "wi" | "nri", string[]> = {
@@ -103,6 +104,8 @@ export function parsePdpVolumes(text: string): PdpUploadResult {
   if (c.well < 0) errors.push("No well column: name one 'Well' (or Well Name, Lease, API).");
   if (c.month < 0) errors.push("No month column: name one 'Month' (or Date, Prod Date).");
   if (c.oil < 0 && c.gas < 0) errors.push("No volume columns: name them 'Oil' (bbl) and 'Gas' (Mcf).");
+  if (c.wi < 0) errors.push("No WI column: name one 'WI' (or any name ending in WI, e.g. GR_TOTAL_WI). Each well's WI comes from the file.");
+  if (c.nri < 0) errors.push("No NRI column: name one 'NRI' (or any name ending in NRI, e.g. GR_TOTAL_NRI). Each well's NRI comes from the file.");
   if (errors.length) return { wells: [], errors, warnings, rows: 0 };
 
   const byWell = new Map<string, { name: string; wi: number | null; nri: number | null; vols: Map<number, { oil: number; gas: number }> }>();
@@ -130,6 +133,12 @@ export function parsePdpVolumes(text: string): PdpUploadResult {
   }
   if (errors.length) return { wells: [], errors: errors.slice(0, 12).concat(errors.length > 12 ? [`...and ${errors.length - 12} more.`] : []), warnings, rows };
 
+  for (const w of byWell.values()) {
+    const missing = [w.wi === null ? "WI" : "", w.nri === null ? "NRI" : ""].filter(Boolean);
+    if (missing.length) errors.push(`${w.name}: no ${missing.join(" or ")} on any row. Each well's interests come from the file.`);
+  }
+  if (errors.length) return { wells: [], errors: errors.slice(0, 12).concat(errors.length > 12 ? [`...and ${errors.length - 12} more.`] : []), warnings, rows };
+
   const wells: PdpUploadWell[] = [];
   const trimmed: string[] = [], empty: string[] = [];
   for (const w of byWell.values()) {
@@ -146,7 +155,7 @@ export function parsePdpVolumes(text: string): PdpUploadResult {
     for (let k = start; k <= end; k++) { const v = w.vols.get(k); oil.push(v?.oil ?? 0); gas.push(v?.gas ?? 0); }
     const gaps = end - start + 1 - ks.length;
     if (gaps) warnings.push(`${w.name}: ${gaps} month${gaps === 1 ? "" : "s"} missing between ${isoOf(start).slice(0, 7)} and ${isoOf(end).slice(0, 7)}, read as zero volume (a zero month can trip the economic limit).`);
-    wells.push({ name: w.name, wi: w.wi, nri: w.nri, start: isoOf(start), oil, gas });
+    wells.push({ name: w.name, wi: w.wi as number, nri: w.nri as number, start: isoOf(start), oil, gas });
   }
   if (trimmed.length) warnings.unshift(`${trimmed.length} well${trimmed.length === 1 ? "" : "s"} start at first production: zero months before the first month with volume (or after the last) were dropped.`);
   if (empty.length) warnings.unshift(`${empty.length === 1 ? `${empty[0]} has` : `${empty.length} wells have`} no volume in any month and ${empty.length === 1 ? "was" : "were"} left out${empty.length > 1 ? `: ${empty.slice(0, 5).join(", ")}${empty.length > 5 ? ", ..." : ""}` : ""}.`);

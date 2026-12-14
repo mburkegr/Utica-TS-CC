@@ -33,14 +33,17 @@ async function main() {
   const p = parsePdpVolumes(csv);
   const smith = p.wells.find((w) => w.name === "Smith, 1H");
   check("CSV: quoted names and thousands commas, header aliases, WI in percent", p.errors.length === 0 && p.wells.length === 2 && !!smith && smith.oil[0] === 1200 && smith.wi === 0.5 && smith.nri === 0.4 && smith.start === "2027-01-01", JSON.stringify(p.errors));
-  const tsv = parsePdpVolumes("Well\tMonth\tOil\tGas\nA\t1/2027\t10\t20\nA\t3/2027\t8\t16\n");
+  const tsv = parsePdpVolumes("Well\tMonth\tOil\tGas\tWI\tNRI\nA\t1/2027\t10\t20\t0.5\t0.4\nA\t3/2027\t8\t16\t\t\n");
   check("pasted from Excel (tabs); a missing month is zero, with a warning", tsv.errors.length === 0 && tsv.wells[0].oil.join() === "10,0,8" && tsv.warnings.some((w) => /1 month missing/.test(w)), tsv.warnings.join(" | "));
-  check("WI and NRI left out of the file are null (the defaults apply)", tsv.wells[0].wi === null && tsv.wells[0].nri === null);
+  const noCols = parsePdpVolumes("Well,Month,Oil,Gas\nA,2027-01,10,20\n");
+  check("a file without WI and NRI columns is refused, naming both: there are no default interests", noCols.wells.length === 0 && /No WI column/.test(noCols.errors.join()) && /No NRI column/.test(noCols.errors.join()), noCols.errors.join(" | "));
+  const blank = parsePdpVolumes("Well,Month,Oil,Gas,WI,NRI\nA,2027-01,10,20,0.5,0.4\nB,2027-01,10,20,,0.4\nC,2027-01,10,20,,\n");
+  check("a well with no WI or NRI on any row is refused by name", blank.wells.length === 0 && blank.errors.length === 2 && /^B: no WI on any row/.test(blank.errors[0]) && /^C: no WI or NRI on any row/.test(blank.errors[1]), blank.errors.join(" | "));
   check("a file without a month column is refused, saying what to name it", /No month column/.test(parsePdpVolumes("Well,Oil,Gas\nA,1,2\n").errors.join()));
-  const bad = parsePdpVolumes("Well,Month,Oil,Gas\nA,2027-01,5,5\nA,2027-01,6,6\nB,someday,1,1\nC,2027-01,-4,0\n");
+  const bad = parsePdpVolumes("Well,Month,Oil,Gas,WI,NRI\nA,2027-01,5,5,1,0.8\nA,2027-01,6,6,1,0.8\nB,someday,1,1,1,0.8\nC,2027-01,-4,0,1,0.8\n");
   check("duplicate months, unreadable months and negative volumes are each refused by row", bad.wells.length === 0 && bad.errors.length === 3 && /Row 3/.test(bad.errors[0]) && /Row 4/.test(bad.errors[1]) && /Row 5/.test(bad.errors[2]), bad.errors.join(" | "));
-  const rows = wellsFromUpload(tsv.wells, { ...defaultPdp(), defaultWi: 0.25, defaultNri: 0.2 });
-  check("uploaded wells without interests take the default WI and NRI", rows[0].wi === 0.25 && rows[0].nri === 0.2);
+  const rows = wellsFromUpload(tsv.wells);
+  check("loaded wells carry the file's WI and NRI (a blank row takes the well's value from its other rows)", rows[0].wi === 0.5 && rows[0].nri === 0.4);
 
   // ---- the tab ----
   const st0 = initialState(deck);
@@ -56,7 +59,7 @@ async function main() {
   const lines = ["Well\tMonth\tOil\tGas\tWI\tNRI"];
   const a = decline(3000, 0.04, 120), b = decline(1500, 0.03, 120);
   a.forEach((x, i) => lines.push(`Alpha 1H\t${2026 + Math.floor((i + 10) / 12)}-${String(((i + 10) % 12) + 1).padStart(2, "0")}\t${x.toFixed(2)}\t${(x * 12).toFixed(2)}\t0.5\t0.4`));
-  b.forEach((x, i) => lines.push(`Beta 2H\t${2027 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}\t${x.toFixed(2)}\t${(x * 20).toFixed(2)}\t\t`));
+  b.forEach((x, i) => lines.push(`Beta 2H\t${2027 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}\t${x.toFixed(2)}\t${(x * 20).toFixed(2)}\t75%\t60%`));
   fireEvent.change(screen.getByTestId("pdp-paste"), { target: { value: lines.join("\n") } });
   fireEvent.click(screen.getByTestId("pdp-read-paste"));
   await waitFor(() => screen.getByTestId("pdp-parsed"));
@@ -69,7 +72,7 @@ async function main() {
     ["Upstream G&P ($/WI wellhead Mcf)", "Gas opex ($/WI wellhead Mcf)", "Gas transport ($/WI residue Mcf)", "NGL T&F ($/WI recovered bbl)", "Gas diff to HH ($/Mcf)"].every((l) => labels().includes(l)), labels().filter((l) => /Gas|NGL|G&P/.test(l)).join(" | "));
 
   // The page's figures are the engine's, for the same setup.
-  const loaded = { ...defaultPdp(), wells: wellsFromUpload(parsePdpVolumes(lines.join("\n")).wells, defaultPdp()) };
+  const loaded = { ...defaultPdp(), wells: wellsFromUpload(parsePdpVolumes(lines.join("\n")).wells) };
   const expected = valuePdp(loaded, st.inputs.deal, deck);
   const pv10 = screen.getByTestId("pdp-pv-selected").textContent;
   check("the headline PV-10 is the engine's", pv10 === fmtThousands(expected.pvSelected, 0) && expected.pvSelected > 0, `${pv10} vs ${fmtThousands(expected.pvSelected, 0)}`);
@@ -78,14 +81,18 @@ async function main() {
   check("the PV-12 row shows the engine's grid, five price cases", gridRow(12).length === 5 && gridRow(12).join("|") === expected.grid[i12].map((x) => fmtThousands(x, 0)).join("|"), gridRow(12).join(" | "));
   check("history before the effective date is not valued: Alpha starts 2026-11, valued from 2027-01", expected.base.wells[0].rows[0].month === ym(2027, 1));
   const beta = expected.base.wells[1];
-  check("a well with no WI/NRI in the file uses the defaults (100% WI, 80% NRI)", beta.wi === 1 && beta.nri === 0.8);
+  const betaRow = document.querySelector("[data-pdp-well='Beta 2H']")!;
+  check("each well's WI and NRI are the file's, shown read-only (no input to override them)", beta.wi === 0.75 && beta.nri === 0.6
+    && betaRow.querySelector("[data-pdp-wi]")?.textContent === "75.0000%" && betaRow.querySelector("[data-pdp-nri]")?.textContent === "60.0000%" && !betaRow.querySelector("[data-pdp-wi] input"),
+    `${betaRow.querySelector("[data-pdp-wi]")?.textContent} / ${betaRow.querySelector("[data-pdp-nri]")?.textContent}`);
+  check("no default WI or NRI fields on the tab", ![...document.querySelectorAll("label.field .field-label")].some((l) => /Default (WI|NRI)/.test(l.textContent ?? "")));
 
   // Edits move the value.
-  const wiBox = document.querySelector("[data-pdp-well='Alpha 1H'] input") as HTMLInputElement;
-  fireEvent.focus(wiBox); fireEvent.change(wiBox, { target: { value: "100" } }); fireEvent.blur(wiBox);
+  const loeBox = [...document.querySelectorAll("label.field")].find((l) => /Fixed LOE/.test(l.textContent ?? ""))!.querySelector("input")!;
+  fireEvent.focus(loeBox); fireEvent.change(loeBox, { target: { value: "6000" } }); fireEvent.blur(loeBox);
   await waitFor(() => { if (screen.getByTestId("pdp-pv-selected").textContent === pv10) throw new Error("not yet"); });
-  const afterWi = valuePdp({ ...loaded, wells: loaded.wells.map((w, i) => (i === 0 ? { ...w, wi: 1 } : w)) }, st.inputs.deal, deck);
-  check("raising a well's WI (more LOE, same revenue) lowers the PV to the engine's figure", screen.getByTestId("pdp-pv-selected").textContent === fmtThousands(afterWi.pvSelected, 0) && afterWi.pvSelected < expected.pvSelected);
+  const afterWi = valuePdp({ ...loaded, fixedLoe: 6000 }, st.inputs.deal, deck);
+  check("raising fixed LOE lowers the PV to the engine's figure", screen.getByTestId("pdp-pv-selected").textContent === fmtThousands(afterWi.pvSelected, 0) && afterWi.pvSelected < expected.pvSelected);
   const offer = [...document.querySelectorAll("label.field")].find((l) => /Purchase price/.test(l.textContent ?? ""))!.querySelector("input")!;
   fireEvent.focus(offer); fireEvent.change(offer, { target: { value: String(Math.round(afterWi.pvSelected)) } }); fireEvent.blur(offer);
   await waitFor(() => { if (screen.getByTestId("pdp-offer-irr").textContent === "-") throw new Error("not yet"); });

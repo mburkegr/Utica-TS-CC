@@ -2,7 +2,7 @@ import React from "react";
 import { useApp } from "../state/context";
 import { NumberField, TextField, MonthField, Toggle, Section, Row, Banner, ConfirmButton } from "../components/fields";
 import { ExportButtons } from "../components/ExportButtons";
-import type { PdpSetup, PdpWellRow } from "../state/types";
+import type { PdpSetup } from "../state/types";
 import { parsePdpVolumes, type PdpUploadResult } from "../adapters/pdpUpload";
 import { valuePdp, pdpAnnual, pdpEffectiveDate, wellsFromUpload, pdpGridCsv, pdpMonthlyCsv, pdpAnnualCsv, pdpWellsCsv } from "../adapters/pdp";
 import { fmtNumber, fmtPct, fmtThousands, fmtMonth, fmtMultiple, fmtTimestamp } from "../format/format";
@@ -15,6 +15,8 @@ import type { ArchivedPdpSummary } from "../adapters/pdpArchive";
 const EXAMPLE = "Well,Month,Oil,Gas,WI,NRI\nSmith 1H,2027-01-01,4200,61000,0.5,0.4\nSmith 1H,2027-02-01,3900,57500,,\nJones 2H,2027-01-01,2800,48000,,";
 const k = (x: number) => fmtThousands(x, 0);
 const vol = (x: number) => fmtNumber(x, 0);
+/** An interest as the file gave it: a percent to 4 decimals (0.01469757 -> 1.4698%). */
+const pct = (x: number) => `${fmtNumber(x * 100, 4)}%`;
 
 /**
  * PDP valuation: producing wells from uploaded monthly gross volumes, valued
@@ -35,10 +37,9 @@ export function Pdp() {
   const load = (mode: "replace" | "add") => {
     if (!parsed || parsed.errors.length || !parsed.wells.length) return;
     const keep = mode === "add" ? setup.wells : [];
-    set({ wells: [...keep, ...wellsFromUpload(parsed.wells, setup, keep)] });
+    set({ wells: [...keep, ...wellsFromUpload(parsed.wells, keep)] });
     setParsed(null); setPaste("");
   };
-  const setWell = (id: string, patch: Partial<PdpWellRow>) => set({ wells: setup.wells.map((w) => (w.id === id ? { ...w, ...patch } : w)) });
 
   const val = React.useMemo(() => {
     if (!setup.wells.length) return null;
@@ -58,11 +59,9 @@ export function Pdp() {
     <>
       <PdpPackage setup={setup} onLoad={(s) => set(s)} onName={(name) => set({ name })} />
       <Section title="Wells and volumes"
-        note="Upload a CSV, or copy the rows from Excel and paste them below. One row per well per month, with a header row: Well, Month, Oil (bbl), Gas (Mcf), and optionally WI and NRI (an ARIES export with Well, Prod_Mth, Gross_Oil_Bbls, Gross_Gas_Mcf, GR_TOTAL_WI and GR_TOTAL_NRI reads as is). Volumes are gross 8/8ths; gas is raw wellhead gas, as in the type-curve library. Wells are listed by well name and run from first production through the last month of the forecast, with no 360-month cutoff. Wells without WI or NRI in the file take the defaults here.">
+        note="Upload a CSV, or copy the rows from Excel and paste them below. One row per well per month, with a header row: Well, Month, Oil (bbl), Gas (Mcf), WI and NRI (an ARIES export with Well, Prod_Mth, Gross_Oil_Bbls, Gross_Gas_Mcf, GR_TOTAL_WI and GR_TOTAL_NRI reads as is). Volumes are gross 8/8ths; gas is raw wellhead gas, as in the type-curve library. Wells are listed by well name and run from first production through the last month of the forecast, with no 360-month cutoff. Each well's WI and NRI are the file's: there are no default interests, and a well without them is refused by name. To change an interest, change the file and load it again.">
         <Row>
           <label className="btn secondary file-pick">Choose CSV file<input type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" data-testid="pdp-file" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
-          <NumberField label="Default WI" value={setup.defaultWi * 100} onChange={(x) => set({ defaultWi: x / 100 })} min={0} max={100} step={1} decimals={2} suffix="%" width={130} />
-          <NumberField label="Default NRI" value={setup.defaultNri * 100} onChange={(x) => set({ defaultNri: x / 100 })} min={0} max={100} step={1} decimals={2} suffix="%" width={130} />
         </Row>
         <textarea className="pdp-paste" data-testid="pdp-paste" rows={5} value={paste} placeholder={EXAMPLE} onChange={(e) => setPaste(e.target.value)} spellCheck={false} />
         <Row><button className="btn secondary" data-testid="pdp-read-paste" disabled={!paste.trim()} onClick={() => read(paste, "pasted rows")}>Read pasted rows</button></Row>
@@ -88,8 +87,8 @@ export function Pdp() {
                   return (
                     <tr key={w.id} data-pdp-well={w.name}>
                       <td>{w.name}</td>
-                      <td className="num"><NumberField value={w.wi * 100} onChange={(x) => setWell(w.id, { wi: x / 100 })} min={0} max={100} step={1} decimals={2} suffix="%" width={110} /></td>
-                      <td className="num"><NumberField value={w.nri * 100} onChange={(x) => setWell(w.id, { nri: x / 100 })} min={0} max={100} step={1} decimals={2} suffix="%" width={110} /></td>
+                      <td className="num" data-pdp-wi>{pct(w.wi)}</td>
+                      <td className="num" data-pdp-nri>{pct(w.nri)}</td>
                       <td>{fmtMonth(w.start)}</td><td className="num">{w.oil.length}</td>
                       <td className="num">{vol(w.oil.reduce((s, x) => s + x, 0))}</td><td className="num">{vol(w.gas.reduce((s, x) => s + x, 0))}</td>
                       <td className="num">{r ? vol(r.totals.netBoe) : ""}</td>
