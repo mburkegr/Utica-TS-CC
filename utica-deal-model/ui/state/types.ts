@@ -43,6 +43,8 @@ export interface FrioSetup {
 export interface PdpWellRow { id: string; name: string; wi: number; nri: number; start: string; oil: number[]; gas: number[] }
 /** PDP valuation setup. Pricing, NGL and taxes come from the deal's inputs; everything else is here. */
 export interface PdpSetup {
+  /** Package name (e.g. FRIO): the wells loaded here are one package, archived under this name. */
+  name: string;
   wells: PdpWellRow[];
   /** Valuation date; null follows the deal's effective date. */
   effectiveDate: string | null;

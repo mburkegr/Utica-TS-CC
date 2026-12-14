@@ -14,7 +14,7 @@ reference geography with a registry-driven Layer Library). See
 | `ui/` | React interface. Imports the engine only through `engine/index`. `ui/shell/` is the master `Deal Model | GIS` navigation; `ui/gis/` the GIS module. |
 | `gis/` | Framework-free GIS library: layer registry, loaders, geometry, map adapter. No engine or React imports. |
 | `gis-data/` | Browser-ready GeoJSON (`base/` reference layers, `layers/` optional datasets), `manifest.json` with published asset ids, maintenance script. |
-| `tests/` | 50 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized and NRI sensitivities, standalone carry sensitivity, carry value per acre, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, archived deals, slot names, slot include flags across Del/Dup/slot count, acreage trade, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI, Type Curve Areas from the workbook, Frio units tagged into the model, gas and NGL cost method (split fees vs combined diff), PDP valuation (engine and tab). |
+| `tests/` | 51 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized and NRI sensitivities, standalone carry sensitivity, carry value per acre, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, archived deals, slot names, slot include flags across Del/Dup/slot count, acreage trade, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI, Type Curve Areas from the workbook, Frio units tagged into the model, gas and NGL cost method (split fees vs combined diff), PDP valuation (engine and tab), PDP packages (ARIES forecast upload, full-length forecasts, archive). |
 | `data/` | Type-curve libraries and price decks as JSON. `price_file_library.json` and `type_curve_library.json` are the live deck and curves the app bundles, generated from the tracked rows in `source/price_deck.csv` and `source/type_curves.csv` by `scripts/build_price_deck.py` and `scripts/build_type_curves.py`; `validation_price_deck.json` and `validation_type_curve_library.json` are the frozen copies the reconciliation suite reads (ENGINE_VALIDATION_SUMMARY.md section 9). |
 | `diagnostics/` | `compare_inputs.ts`: runs a deal in full-life and 360-month parity mode and diffs the monthly cash flows against a Python audit export. |
 | `harness/` | Python harness that generated the golden fixtures from the pinned reference model. |
@@ -62,6 +62,16 @@ row naming `Well`, `Month`, `Oil` (bbl) and `Gas` (Mcf, raw wellhead), and
 optionally `WI` and `NRI` (decimal or percent; wells without them take the tab's
 defaults). The reader (`ui/adapters/pdpUpload.ts`) accepts common header
 spellings and month formats and refuses a file row by row rather than guessing.
+An ARIES forecast export (`Propnum, Well, API10, ..., GR_TOTAL_WI, GR_TOTAL_NRI,
+Prod_Mth, Gross_Oil_Bbls, Gross_Gas_Mcf`) reads as is: wells are named by the
+`Well` column and listed in well-name order, other columns are ignored.
+
+Every month of a forecast is valued, however long it runs: PDP has no 360-month
+cutoff (that cutoff is the development model's master calendar). Each well runs
+from its first month with volume to its last; the zero months a forecast export
+puts before first production are dropped, because a zero month carries fixed LOE
+and no revenue, so with the economic limit on it would shut the well in before
+it produced.
 
 Pricing, the NGL profile, taxes and the gas and NGL cost method (split fees or
 combined diff) come from the Pricing & NGL and Costs & Taxes tabs; differentials,
@@ -70,7 +80,17 @@ development slot. The tab shows PV
 at a headline rate, a PV table by discount rate and price case, the IRR at a
 purchase price, and annual cash flow, each with a CSV. The calculation is
 `engine/pdp.ts` (ENGINE_VALIDATION_SUMMARY.md section 14). The setup is kept in
-the browser's working draft; it is not yet saved with archived deals.
+the browser's working draft.
+
+The wells on the tab are one **PDP package**, named at the top of the tab (e.g.
+FRIO). **Archive Package** saves it, wells, every month of their volumes and the
+tab's assumptions, to the page's `db` beside the archived deals, and the list
+below it opens or deletes saved packages. Pricing, NGL and taxes are not saved
+with a package; they come from the deal on screen. A package's volumes are larger
+than one db document (256 KiB), so `ui/adapters/pdpArchive.ts` stores a header at
+`archived_pdp/<name>` and the volumes in about 180 KB chunks under
+`archived_pdp/<name>/volumes/`, each stamped with its save; a package whose chunks
+don't match its header is refused rather than half loaded.
 
 ## Refreshing the type-curve library
 
