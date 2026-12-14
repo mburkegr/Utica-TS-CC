@@ -84,7 +84,7 @@ export function defaultFrio(): FrioSetup { return { riskedFactor: DEFAULT_RISKED
 /** PDP defaults: the same LOE, fees and differentials a new development slot starts with (split gas and NGL fees). */
 export function defaultPdp(): PdpSetup {
   return { name: "", wells: [], effectiveDate: null, oilDiff: -10.0, gasDiff: -0.40, nglYield: 4.2, oilOpexBbl: 1.78, gasOpexMcf: 0.05, nglOpex: 6.00, fixedLoe: 3534.0, upstreamGpFee: 1.40, gasTransportFee: 0.45,
-    applyEconomicLimit: true, defaultWi: 1.0, defaultNri: 0.80, rates: [0, 5, 8, 10, 12, 15, 20], oilStep: 5.0, gasStep: 0.5, selectedRate: 10, offerPrice: null };
+    applyEconomicLimit: true, rates: [0, 5, 8, 10, 12, 15, 20], oilStep: 5.0, gasStep: 0.5, selectedRate: 10, offerPrice: null };
 }
 
 export function defaultUi(): UiState {

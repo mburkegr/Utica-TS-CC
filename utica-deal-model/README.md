@@ -58,9 +58,10 @@ after a rebuild and a republish.
 
 The **PDP Valuation** tab values producing wells from monthly gross volumes.
 Upload a CSV or paste rows from Excel: one row per well per month, with a header
-row naming `Well`, `Month`, `Oil` (bbl) and `Gas` (Mcf, raw wellhead), and
-optionally `WI` and `NRI` (decimal or percent; wells without them take the tab's
-defaults). The reader (`ui/adapters/pdpUpload.ts`) accepts common header
+row naming `Well`, `Month`, `Oil` (bbl), `Gas` (Mcf, raw wellhead), `WI` and
+`NRI` (decimal or percent). Each well's WI and NRI are the file's own: there are
+no default interests, a file or well without them is refused, and the tab shows
+them read-only (change the file and load it again to change one). The reader (`ui/adapters/pdpUpload.ts`) accepts common header
 spellings and month formats and refuses a file row by row rather than guessing.
 An ARIES forecast export (`Propnum, Well, API10, ..., GR_TOTAL_WI, GR_TOTAL_NRI,
 Prod_Mth, Gross_Oil_Bbls, Gross_Gas_Mcf`) reads as is: wells are named by the

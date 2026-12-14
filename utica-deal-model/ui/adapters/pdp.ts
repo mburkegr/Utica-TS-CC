@@ -19,15 +19,15 @@ export function pdpWellInputs(wells: readonly PdpWellRow[]): PdpWellInput[] {
   return wells.map((w) => ({ id: w.id, name: w.name, wi: w.wi, nri: w.nri, firstMonth: parseMonth(w.start), oil: w.oil, gas: w.gas }));
 }
 
-/** Uploaded wells into rows: WI/NRI from the file, else the defaults; ids unique against `existing`. */
-export function wellsFromUpload(up: readonly PdpUploadWell[], setup: PdpSetup, existing: readonly PdpWellRow[] = []): PdpWellRow[] {
+/** Uploaded wells into rows, with each well's WI and NRI from the file; ids unique against `existing`. */
+export function wellsFromUpload(up: readonly PdpUploadWell[], existing: readonly PdpWellRow[] = []): PdpWellRow[] {
   const used = new Set(existing.map((w) => w.id));
   let n = existing.length;
   return up.map((u) => {
     let id: string;
     do { id = `pdp-${++n}`; } while (used.has(id));
     used.add(id);
-    return { id, name: u.name, wi: u.wi ?? setup.defaultWi, nri: u.nri ?? setup.defaultNri, start: u.start, oil: u.oil, gas: u.gas };
+    return { id, name: u.name, wi: u.wi, nri: u.nri, start: u.start, oil: u.oil, gas: u.gas };
   });
 }
 

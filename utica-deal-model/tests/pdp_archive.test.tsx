@@ -77,14 +77,14 @@ async function main() {
   check("the ARIES headers read as is: Well, Prod_Mth, Gross_Oil_Bbls, Gross_Gas_Mcf, GR_TOTAL_WI, GR_TOTAL_NRI", p.errors.length === 0 && p.wells.length === 2 && w2.wi === 0.01469757 && w2.nri === 0.0117581, p.errors.join(" | "));
   check("wells are named by the Well column, not Propnum or API10, and listed in well-name order (2A before 10A)", w2.name === "BISHOP TML 2A" && w10.name === "BISHOP TML 10A");
   check("each well starts at its first month with volume; the zero months before it are dropped and reported", w2.start === "2026-05-01" && w10.start === "2026-11-01" && w2.oil[0] > 0 && w2.oil.length === 476 && w10.oil.length === 470 && /2 wells start at first production/.test(p.warnings.join()), `${w2.start} ${w2.oil.length} / ${w10.start} ${w10.oil.length}`);
-  check("a header naming the API first still takes the well name from Well", parsePdpVolumes("API,Well,Month,Oil,Gas\n123,Smith 1H,2027-01,10,20\n").wells[0]?.name === "Smith 1H");
-  const allZero = parsePdpVolumes("Well,Month,Oil,Gas\nDry 1,2027-01,0,0\nWet 1,2027-01,5,5\n");
+  check("a header naming the API first still takes the well name from Well", parsePdpVolumes("API,Well,Month,Oil,Gas,WI,NRI\n123,Smith 1H,2027-01,10,20,0.5,0.4\n").wells[0]?.name === "Smith 1H");
+  const allZero = parsePdpVolumes("Well,Month,Oil,Gas,WI,NRI\nDry 1,2027-01,0,0,1,0.8\nWet 1,2027-01,5,5,1,0.8\n");
   check("a well with no volume at all is left out, by name", allZero.wells.length === 1 && /Dry 1 has no volume/.test(allZero.warnings.join()), allZero.warnings.join(" | "));
 
   // ---- every month is valued ----
   const st0 = initialState(deck);
   const deal = { ...st0.inputs.deal, effectiveDate: "2026-01-01" };
-  const setup: PdpSetup = { ...defaultPdp(), name: "FRIO", wells: wellsFromUpload(p.wells, defaultPdp()), fixedLoe: 50 };
+  const setup: PdpSetup = { ...defaultPdp(), name: "FRIO", wells: wellsFromUpload(p.wells), fixedLoe: 50 };
   const v = valuePdp(setup, deal, deck);
   const r2 = v.base.wells[0];
   check("a 476-month forecast is valued month by month to its end, with no 360-month cutoff", r2.rows.length === 476 && monthToIso(r2.rows[r2.rows.length - 1].month) === "2065-12-01" && r2.shutInMonth === null, `${r2.rows.length} rows to ${monthToIso(r2.rows[r2.rows.length - 1].month)}`);

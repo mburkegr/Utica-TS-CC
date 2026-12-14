@@ -53,8 +53,6 @@ export interface PdpSetup {
   /** Split fees only (the deal's gas cost method): upstream G&P per wellhead Mcf, gas transportation per residue Mcf. */
   upstreamGpFee: number; gasTransportFee: number;
   applyEconomicLimit: boolean;
-  /** WI and NRI for uploaded wells whose rows carry none, decimal. */
-  defaultWi: number; defaultNri: number;
   /** Discount rates for the PV table, whole percent. */
   rates: number[];
   /** Price case steps: each column moves oil and gas together by this much. */
