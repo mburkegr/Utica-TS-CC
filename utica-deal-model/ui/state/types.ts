@@ -3,7 +3,7 @@ import type { FrioUnitInfo } from "../../gis/index";
 
 export const STATE_SCHEMA_VERSION = "utica-ui-v1";
 
-export type TabKey = "development" | "pricing" | "costs" | "carry" | "results" | "sensitivities" | "trade" | "units" | "frio" | "archive";
+export type TabKey = "development" | "pricing" | "costs" | "carry" | "results" | "sensitivities" | "trade" | "pdp" | "units" | "frio" | "archive";
 
 /** Acreage trade setup (UI only; nothing here is an engine input). */
 export type TradeBasis = "net" | "nri";
@@ -39,6 +39,27 @@ export interface FrioSetup {
   /** The unit's figures as read from the Frio layers when it was tagged, by UnitID. */
   units: Record<string, FrioUnitInfo>;
 }
+/** A producing well on the PDP tab: monthly gross volumes from `start` (UI state; ui/adapters/pdp.ts turns it into engine input). */
+export interface PdpWellRow { id: string; name: string; wi: number; nri: number; start: string; oil: number[]; gas: number[] }
+/** PDP valuation setup. Pricing, NGL and taxes come from the deal's inputs; everything else is here. */
+export interface PdpSetup {
+  wells: PdpWellRow[];
+  /** Valuation date; null follows the deal's effective date. */
+  effectiveDate: string | null;
+  oilDiff: number; gasDiff: number; nglYield: number;
+  oilOpexBbl: number; gasOpexMcf: number; nglOpex: number; fixedLoe: number;
+  applyEconomicLimit: boolean;
+  /** WI and NRI for uploaded wells whose rows carry none, decimal. */
+  defaultWi: number; defaultNri: number;
+  /** Discount rates for the PV table, whole percent. */
+  rates: number[];
+  /** Price case steps: each column moves oil and gas together by this much. */
+  oilStep: number; gasStep: number;
+  /** Rate (whole %) for the headline, per-well and annual figures. */
+  selectedRate: number;
+  /** Purchase price to test, $; null for none. */
+  offerPrice: number | null;
+}
 export type ChartWindowKey = "5Y" | "10Y" | "20Y" | "FULL";
 
 export interface UiState {
@@ -56,6 +77,7 @@ export interface UiState {
   productionView: "stacked" | "split";
   trade: TradeSetup;
   frio: FrioSetup;
+  pdp: PdpSetup;
 }
 
 /** Everything the engine consumes lives in `inputs` and maps 1:1 to the engine schema. */

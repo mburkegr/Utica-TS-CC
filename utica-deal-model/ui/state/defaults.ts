@@ -1,6 +1,6 @@
 import type { DealInputs, SlotInput, PriceDeck } from "../../engine/index";
 import { monthToIso, parseMonth } from "../../engine/index";
-import type { AppState, ModelInputs, UiState, TradeSetup, FrioSetup } from "./types";
+import type { AppState, ModelInputs, UiState, TradeSetup, FrioSetup, PdpSetup } from "./types";
 import { STATE_SCHEMA_VERSION } from "./types";
 
 /** UI-only date helpers (the engine never reads the clock). */
@@ -79,8 +79,14 @@ export function defaultTrade(): TradeSetup {
 export const DEFAULT_RISKED_FACTOR = 0.5;
 export function defaultFrio(): FrioSetup { return { riskedFactor: DEFAULT_RISKED_FACTOR, units: {} }; }
 
+/** PDP defaults: the same LOE and differentials a new development slot starts with. */
+export function defaultPdp(): PdpSetup {
+  return { wells: [], effectiveDate: null, oilDiff: -10.0, gasDiff: -2.75, nglYield: 4.2, oilOpexBbl: 1.78, gasOpexMcf: 0.25, nglOpex: 2.50, fixedLoe: 3534.0,
+    applyEconomicLimit: true, defaultWi: 1.0, defaultNri: 0.80, rates: [0, 5, 8, 10, 12, 15, 20], oilStep: 5.0, gasStep: 0.5, selectedRate: 10, offerPrice: null };
+}
+
 export function defaultUi(): UiState {
-  return { tab: "development", trade: defaultTrade(), frio: defaultFrio(), includeSlot: {}, opportunityName: "", chartWindow: "10Y", useTcRiskAsMain: false, useDcPctSteps: false,
+  return { tab: "development", trade: defaultTrade(), frio: defaultFrio(), pdp: defaultPdp(), includeSlot: {}, opportunityName: "", chartWindow: "10Y", useTcRiskAsMain: false, useDcPctSteps: false,
     carryStartPct: 10.0, carryStepPct: 5.0, bidStart: null, bidStep: 500.0, productionView: "stacked",
     carrySensType: "cost", carrySensSellerMultiple: 1.0, carryPvStartPct: 5.0, carryPvStepPct: 2.5, carryPvMatchBid: null };
 }

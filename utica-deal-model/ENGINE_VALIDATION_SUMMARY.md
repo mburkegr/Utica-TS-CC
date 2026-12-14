@@ -227,3 +227,25 @@ one-well PV25 by hand and matches the table. Per-acre figures divide by the
 included slots' total net acres, as the workbook does. With a Dale back-in on,
 the carried party's share is taken from the no-carry deal, so it ignores any
 shift in payout timing the carry itself would cause.
+
+## 13. PDP valuation (added 2026-12-14)
+
+`engine/pdp.ts` values producing wells from uploaded monthly gross volumes, at
+the owner's request. It is new code beside the reconciled engine: it changes no
+existing function and no reconciled result, and there is no Python reference for
+it. It reuses the engine's own pricing (deck or flat, flat-start months, the
+parallel price shift), the deal's default NGL profile (shrink, GPM yield, NGL as
+% of WTI) and its severance and ad valorem, so a PDP well is priced and taxed as
+a development slot is. Revenue and taxes are at the well's NRI, LOE at its WI,
+no capex. Months before the effective date are dropped; each well stops at its
+first month of negative net operating cash flow (the engine's economic limit);
+discounting is the XNPV convention of section 12.
+
+`tests/pdp.test.ts` proves the consistency rather than assuming it: a PDP well
+fed a slot's own type-curve volumes, at 100% WI and the slot's NRI and costs,
+reproduces the engine's single-well operating cash flow and shut-in month for
+every default-profile slot of every golden case (max relative difference about
+2e-15). Planting a wrong gas severance basis in `pdp.ts` makes that check fail
+by 58%. The test also works one month by hand and checks WI/NRI scaling,
+history, the limit, discounting, price shifts, the PV grid and IRR at a price.
+

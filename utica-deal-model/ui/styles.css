@@ -256,3 +256,8 @@ svg.tchart{width:100%;height:auto;max-height:340px;background:var(--chart-bg);bo
 .mini th.split,.mini td.split{border-left:2px solid var(--head-accent)}
 .trade-grid th.trade-grid-title{position:static;text-align:center;font-size:13.5px;font-weight:700;letter-spacing:.01em;box-shadow:inset 0 -1px 0 rgba(255,255,255,.12)}
 .trade-grid td.trade-current{background:var(--accent-fill)!important;font-weight:700;box-shadow:inset 0 0 0 2px var(--hm-base-ring)}
+/* PDP valuation */
+.file-pick{position:relative;overflow:hidden;cursor:pointer}.file-pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.pdp-paste{display:block;width:100%;max-width:90ch;box-sizing:border-box;font-family:var(--font-mono,ui-monospace,monospace);font-size:12px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--card);color:var(--text);margin:6px 0}
+.pdp-msgs{margin:6px 0 4px;padding-left:20px}
+.stat.pdp-offer{background:var(--card);border-color:var(--line-strong)}.stat.pdp-offer span{color:var(--muted)}
