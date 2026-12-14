@@ -22,6 +22,8 @@ import { Pdp } from "./screens/Pdp";
 import type { FrioUnitInfo } from "../gis/index";
 import { ArchiveContext, useArchiveValue } from "./state/archiveContext";
 import type { ArchiveStore } from "./adapters/archive";
+import type { PdpArchiveStore } from "./adapters/pdpArchive";
+import { PdpArchiveStoreContext } from "./state/pdpArchiveContext";
 import { safeFileStem } from "./format/csv";
 import { compareCurveNames } from "./format/curveOrder";
 import { curveOptionLabel } from "./format/curveLabel";
@@ -53,12 +55,14 @@ const NO_UNITS: UnitAnalysisProps = { rows: [], onRemove: () => undefined, onCle
  * click), and `onFrioUnitIds` reports the tagged units, which live in the
  * model's slots, so the map can outline them.
  */
-export function App({ data, initial, restoreDraft = true, moduleNav, hidden = false, brand = DEFAULT_BRAND, unitAnalysis = NO_UNITS, focusTab = null, frioToggle = null, onFrioUnitIds, archiveStore }: {
+export function App({ data, initial, restoreDraft = true, moduleNav, hidden = false, brand = DEFAULT_BRAND, unitAnalysis = NO_UNITS, focusTab = null, frioToggle = null, onFrioUnitIds, archiveStore, pdpArchiveStore }: {
   data: EngineData; initial?: AppState; restoreDraft?: boolean; moduleNav?: React.ReactNode; hidden?: boolean; brand?: AppBrand;
   unitAnalysis?: UnitAnalysisProps; focusTab?: { tab: TabKey; n: number } | null;
   frioToggle?: { unit: FrioUnitInfo; n: number } | null; onFrioUnitIds?: (ids: string[]) => void;
   /** Archive store for the Archived Deals tab: omit to use the published page's db; null for none (tests pass their own). */
   archiveStore?: ArchiveStore | null;
+  /** Store for archived PDP packages, the same way: omit for the page's db, null for none. */
+  pdpArchiveStore?: PdpArchiveStore | null;
 }) {
   const archive = useArchiveValue(archiveStore);
   const [state, dispatch] = React.useReducer(reducer, undefined, () => {
@@ -154,7 +158,7 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
             {state.ui.tab === "results" && <Results />}
             {state.ui.tab === "sensitivities" && <Sensitivities />}
             {state.ui.tab === "trade" && <AcreageTrade />}
-            {state.ui.tab === "pdp" && <Pdp />}
+            {state.ui.tab === "pdp" && <PdpArchiveStoreContext.Provider value={pdpArchiveStore}><Pdp /></PdpArchiveStoreContext.Provider>}
             {state.ui.tab === "units" && <UnitAnalysis {...unitAnalysis} stem={safeFileStem(state.ui.opportunityName)} />}
             {state.ui.tab === "frio" && <FrioUnits />}
             {state.ui.tab === "archive" && <ArchivedDeals />}

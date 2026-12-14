@@ -2,12 +2,22 @@
  * Reads PDP well volumes from a CSV file or rows pasted from Excel (tab-separated).
  * One row per well per month, a header row first. Columns, in any order and case:
  *   well   (well, well name, name, lease, api)          required
- *   month  (month, date, prod date, production month)   required
+ *   month  (month, date, prod date, prod mth, ...)      required
  *   oil    (oil, oil bbl, gross oil, ...)               bbl/month, gross 8/8ths
  *   gas    (gas, gas mcf, gross gas, ...)               Mcf/month, gross 8/8ths, raw wellhead
- *   wi, nri                                             optional, decimal or whole percent
+ *   wi, nri (wi, nri, or any name ending in them, e.g.  optional, decimal or whole percent
+ *           GR_TOTAL_WI and GR_TOTAL_NRI)
  * At least one of oil and gas is required. Months may be 2027-01-01, 2027-01,
- * 1/1/2027, 1/2027 or Jan-27. Numbers may carry thousands commas.
+ * 1/1/2027, 1/2027 or Jan-27. Numbers may carry thousands commas. Other
+ * columns (Propnum, API10, Operator, ...) are ignored.
+ *
+ * Wells are keyed and listed by well name, in name order. When several
+ * columns could name the well, the earliest alias wins, so "Well" is used
+ * before "API". Each well runs from its first month with volume to its last:
+ * zero months before first production or after the last are dropped (a
+ * forecast file often starts every well on the same date), so they carry no
+ * fixed LOE and cannot trip the economic limit. Every month in between is
+ * kept, however long the forecast runs.
  */
 
 export interface PdpUploadWell { name: string; wi: number | null; nri: number | null; start: string; oil: number[]; gas: number[] }
@@ -15,7 +25,7 @@ export interface PdpUploadResult { wells: PdpUploadWell[]; errors: string[]; war
 
 const ALIASES: Record<"well" | "month" | "oil" | "gas" | "wi" | "nri", string[]> = {
   well: ["well", "wellname", "name", "lease", "leasename", "api", "apinumber", "uwi"],
-  month: ["month", "date", "proddate", "productiondate", "productionmonth", "period"],
+  month: ["month", "date", "proddate", "productiondate", "productionmonth", "prodmonth", "prodmth", "productionmth", "mth", "period"],
   oil: ["oil", "oilbbl", "oilbbls", "grossoil", "grossoilbbl", "grossoilbbls", "oilvolume"],
   gas: ["gas", "gasmcf", "grossgas", "grossgasmcf", "gasvolume", "rawgas", "wellheadgas"],
   wi: ["wi", "workinginterest"],
@@ -82,7 +92,13 @@ export function parsePdpVolumes(text: string): PdpUploadResult {
   const grid = splitDelimited(text, delim);
   if (grid.length < 2) return { wells: [], errors: ["Expected a header row and at least one row of volumes."], warnings, rows: 0 };
   const head = grid[0].map(norm);
-  const col = (k: keyof typeof ALIASES) => head.findIndex((h) => ALIASES[k].includes(h));
+  // The earliest alias that is present wins (Well before API); WI and NRI also match a name ending in them.
+  const col = (k: keyof typeof ALIASES) => {
+    for (const a of ALIASES[k]) { const i = head.indexOf(a); if (i >= 0) return i; }
+    if (k === "nri") return head.findIndex((h) => h.endsWith("nri"));
+    if (k === "wi") return head.findIndex((h) => h.endsWith("wi") && !h.endsWith("nri"));
+    return -1;
+  };
   const c = { well: col("well"), month: col("month"), oil: col("oil"), gas: col("gas"), wi: col("wi"), nri: col("nri") };
   if (c.well < 0) errors.push("No well column: name one 'Well' (or Well Name, Lease, API).");
   if (c.month < 0) errors.push("No month column: name one 'Month' (or Date, Prod Date).");
@@ -115,8 +131,16 @@ export function parsePdpVolumes(text: string): PdpUploadResult {
   if (errors.length) return { wells: [], errors: errors.slice(0, 12).concat(errors.length > 12 ? [`...and ${errors.length - 12} more.`] : []), warnings, rows };
 
   const wells: PdpUploadWell[] = [];
+  const trimmed: string[] = [], empty: string[] = [];
   for (const w of byWell.values()) {
-    const ks = [...w.vols.keys()].sort((a, b) => a - b);
+    const all = [...w.vols.keys()].sort((a, b) => a - b);
+    const has = (k: number) => { const v = w.vols.get(k); return !!v && (v.oil > 0 || v.gas > 0); };
+    const first = all.findIndex(has);
+    let last = all.length - 1;
+    while (last >= 0 && !has(all[last])) last--;
+    const ks = first < 0 ? [] : all.slice(first, last + 1);
+    if (!ks.length) { empty.push(w.name); continue; }
+    if (ks.length < all.length) trimmed.push(w.name);
     const start = ks[0], end = ks[ks.length - 1];
     const oil: number[] = [], gas: number[] = [];
     for (let k = start; k <= end; k++) { const v = w.vols.get(k); oil.push(v?.oil ?? 0); gas.push(v?.gas ?? 0); }
@@ -124,5 +148,8 @@ export function parsePdpVolumes(text: string): PdpUploadResult {
     if (gaps) warnings.push(`${w.name}: ${gaps} month${gaps === 1 ? "" : "s"} missing between ${isoOf(start).slice(0, 7)} and ${isoOf(end).slice(0, 7)}, read as zero volume (a zero month can trip the economic limit).`);
     wells.push({ name: w.name, wi: w.wi, nri: w.nri, start: isoOf(start), oil, gas });
   }
+  if (trimmed.length) warnings.unshift(`${trimmed.length} well${trimmed.length === 1 ? "" : "s"} start at first production: zero months before the first month with volume (or after the last) were dropped.`);
+  if (empty.length) warnings.unshift(`${empty.length === 1 ? `${empty[0]} has` : `${empty.length} wells have`} no volume in any month and ${empty.length === 1 ? "was" : "were"} left out${empty.length > 1 ? `: ${empty.slice(0, 5).join(", ")}${empty.length > 5 ? ", ..." : ""}` : ""}.`);
+  wells.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" }));
   return { wells, errors, warnings, rows };
 }

@@ -5,9 +5,12 @@ import { ExportButtons } from "../components/ExportButtons";
 import type { PdpSetup, PdpWellRow } from "../state/types";
 import { parsePdpVolumes, type PdpUploadResult } from "../adapters/pdpUpload";
 import { valuePdp, pdpAnnual, pdpEffectiveDate, wellsFromUpload, pdpGridCsv, pdpMonthlyCsv, pdpAnnualCsv, pdpWellsCsv } from "../adapters/pdp";
-import { fmtNumber, fmtPct, fmtThousands, fmtMonth, fmtMultiple } from "../format/format";
+import { fmtNumber, fmtPct, fmtThousands, fmtMonth, fmtMultiple, fmtTimestamp } from "../format/format";
 import { safeFileStem } from "../format/csv";
 import { monthToIso } from "../../engine/index";
+import { usePdpArchive } from "../state/pdpArchiveContext";
+import { archiveId } from "../adapters/archive";
+import type { ArchivedPdpSummary } from "../adapters/pdpArchive";
 
 const EXAMPLE = "Well,Month,Oil,Gas,WI,NRI\nSmith 1H,2027-01-01,4200,61000,0.5,0.4\nSmith 1H,2027-02-01,3900,57500,,\nJones 2H,2027-01-01,2800,48000,,";
 const k = (x: number) => fmtThousands(x, 0);
@@ -22,7 +25,7 @@ export function Pdp() {
   const setup = state.ui.pdp;
   const deal = state.inputs.deal;
   const set = (patch: Partial<PdpSetup>) => dispatch({ type: "SET_PDP", patch });
-  const stem = safeFileStem(state.ui.opportunityName);
+  const stem = safeFileStem(setup.name.trim() || state.ui.opportunityName);
   const split = deal.gasCostMethod === "split_fees";
 
   const [paste, setPaste] = React.useState("");
@@ -53,8 +56,9 @@ export function Pdp() {
 
   return (
     <>
+      <PdpPackage setup={setup} onLoad={(s) => set(s)} onName={(name) => set({ name })} />
       <Section title="Wells and volumes"
-        note="Upload a CSV, or copy the rows from Excel and paste them below. One row per well per month, with a header row: Well, Month, Oil (bbl), Gas (Mcf), and optionally WI and NRI. Volumes are gross 8/8ths; gas is raw wellhead gas, as in the type-curve library. Wells without WI or NRI in the file take the defaults here.">
+        note="Upload a CSV, or copy the rows from Excel and paste them below. One row per well per month, with a header row: Well, Month, Oil (bbl), Gas (Mcf), and optionally WI and NRI (an ARIES export with Well, Prod_Mth, Gross_Oil_Bbls, Gross_Gas_Mcf, GR_TOTAL_WI and GR_TOTAL_NRI reads as is). Volumes are gross 8/8ths; gas is raw wellhead gas, as in the type-curve library. Wells are listed by well name and run from first production through the last month of the forecast, with no 360-month cutoff. Wells without WI or NRI in the file take the defaults here.">
         <Row>
           <label className="btn secondary file-pick">Choose CSV file<input type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" data-testid="pdp-file" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
           <NumberField label="Default WI" value={setup.defaultWi * 100} onChange={(x) => set({ defaultWi: x / 100 })} min={0} max={100} step={1} decimals={2} suffix="%" width={130} />
@@ -193,5 +197,80 @@ export function Pdp() {
         </>
       )}
     </>
+  );
+}
+
+/**
+ * The package on screen: its name, Archive Package, and the archived packages
+ * to open or delete. Opening replaces the wells and every PDP assumption on
+ * screen with the saved ones; pricing, NGL and taxes still come from the deal.
+ */
+function PdpPackage({ setup, onLoad, onName }: { setup: PdpSetup; onLoad: (s: PdpSetup) => void; onName: (name: string) => void }) {
+  const archive = usePdpArchive();
+  const [selected, setSelected] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<{ text: string; ok: boolean } | null>(null);
+  const name = setup.name.trim();
+  const existing = archive.packages.find((p) => p.id === archiveId(name));
+  const sel = archive.packages.find((p) => p.id === selected) ?? null;
+  const months = (p: ArchivedPdpSummary) => p.wells.reduce((m, w) => Math.max(m, w.months), 0);
+
+  const save = async () => {
+    if (!archiveId(name)) { setNotice({ text: "Name the package first; it is archived under that name.", ok: false }); return; }
+    if (!setup.wells.length) { setNotice({ text: "Load wells first; there is nothing to archive.", ok: false }); return; }
+    setBusy("save");
+    const err = await archive.save(name, setup);
+    setBusy(null);
+    setNotice(err ? { text: err, ok: false } : { text: `Archived "${name}": ${setup.wells.length} wells, every month of their volumes, and the assumptions on this tab.`, ok: true });
+  };
+  const open = async (p: ArchivedPdpSummary) => {
+    setBusy("open");
+    const r = await archive.open(p);
+    setBusy(null);
+    if ("error" in r) { setNotice({ text: r.error, ok: false }); return; }
+    onLoad(r.setup);
+    setNotice({ text: `Opened "${p.name}": ${r.setup.wells.length} wells.`, ok: true });
+  };
+  const remove = async (p: ArchivedPdpSummary) => {
+    const err = await archive.remove(p);
+    if (!err && selected === p.id) setSelected(null);
+    setNotice(err ? { text: err, ok: false } : { text: `Deleted "${p.name}" from the archive.`, ok: true });
+  };
+
+  return (
+    <Section title="PDP package" note="Name the package (e.g. FRIO); the wells loaded below are that package. Archive Package saves the wells with every month of their volumes and the assumptions on this tab, for everyone who can open this page. Pricing, NGL and taxes are not saved with it: they come from the deal on screen.">
+      <Row>
+        <TextField label="Package name" value={setup.name} onChange={onName} placeholder="e.g. FRIO" width={260} />
+        {archive.available === true && (existing
+          ? <ConfirmButton label="Archive Package" confirmLabel={`Replace the archived "${existing.name}"`} testId="pdp-archive" onConfirm={save} />
+          : <button className="btn secondary" data-testid="pdp-archive" disabled={busy !== null} onClick={save}>{busy === "save" ? "Archiving..." : "Archive Package"}</button>)}
+      </Row>
+      {notice && <Banner kind={notice.ok ? "info" : "error"}><span data-testid="pdp-archive-status">{notice.text}</span></Banner>}
+      {archive.available === false && <p className="muted" data-testid="pdp-archive-off">The PDP archive works on the published page, where packages are kept with the page through updates.</p>}
+      {archive.listError && <Banner kind="error">{archive.listError}</Banner>}
+      {archive.available === true && archive.packages.length > 0 && (
+        <>
+          <div className="table-wrap"><table className="mini" data-testid="pdp-archive-table">
+            <thead><tr><th></th><th>Package</th><th>Archived</th><th className="num">Wells</th><th>First volumes</th><th className="num">Longest forecast (months)</th></tr></thead>
+            <tbody>{archive.packages.map((p) => (
+              <tr key={p.id} data-pdp-archive-row={p.id} onClick={() => setSelected(p.id)} style={{ cursor: "pointer" }}>
+                <td><input type="radio" name="archived-pdp" aria-label={`Select ${p.name}`} checked={selected === p.id} onChange={() => setSelected(p.id)} /></td>
+                <td>{p.name}</td>
+                <td>{p.savedAt ? fmtTimestamp(new Date(p.savedAt)) : "-"}</td>
+                <td className="num">{p.wells.length}</td>
+                <td>{p.wells.length ? fmtMonth(p.wells.reduce((a, w) => (w.start < a ? w.start : a), p.wells[0].start)) : "-"}</td>
+                <td className="num">{months(p)}</td>
+              </tr>))}
+            </tbody>
+          </table></div>
+          <Row>
+            {sel
+              ? <ConfirmButton key={`open-${sel.id}`} label={busy === "open" ? "Opening..." : "Open Package"} className="btn primary" confirmLabel={`Open "${sel.name}" (replaces the wells and assumptions on this tab)`} testId="pdp-open" onConfirm={() => open(sel)} />
+              : <button className="btn primary" data-testid="pdp-open" disabled>Open Package</button>}
+            {sel && <ConfirmButton key={`del-${sel.id}`} label="Delete" confirmLabel={`Delete "${sel.name}" from the archive`} testId="pdp-delete" onConfirm={() => remove(sel)} />}
+          </Row>
+        </>
+      )}
+    </Section>
   );
 }
