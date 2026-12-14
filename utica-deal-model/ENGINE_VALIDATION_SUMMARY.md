@@ -257,3 +257,28 @@ flow ($11,168.57) to the cent, then checks each fee's volume basis and that
 the original method ignores the new fields. `tests/ui_gas_cost_method.test.tsx`
 covers new and archived deals, the Costs & Taxes switch and a page run.
 
+## 14. PDP valuation (added 2026-12-14)
+
+`engine/pdp.ts` values producing wells from uploaded monthly gross volumes, at
+the owner's request. It is new code beside the reconciled engine: it changes no
+existing function and no reconciled result, and there is no Python reference for
+it. It reuses the engine's own pricing (deck or flat, flat-start months, the
+parallel price shift), the deal's default NGL profile (shrink, GPM yield, NGL as
+% of WTI) and its severance and ad valorem, so a PDP well is priced and taxed as
+a development slot is. Gas and NGL costs follow the deal's gas cost method
+(section 13) on the same volumes as `engine/well.ts`. Revenue and taxes are at
+the well's NRI, LOE and fees at its WI, no capex. Months before the effective date are dropped; each well stops at its
+first month of negative net operating cash flow (the engine's economic limit);
+discounting is the XNPV convention of section 12.
+
+`tests/pdp.test.ts` proves the consistency rather than assuming it: a PDP well
+fed a slot's own type-curve volumes, at 100% WI and the slot's NRI and costs,
+reproduces the engine's single-well operating cash flow and shut-in month for
+every default-profile slot of every golden case, under both methods: combined
+diff (max relative difference about 2e-15) and split fees with G&P and
+transport on every slot (about 3e-14). Planting a wrong gas severance basis in
+`pdp.ts` makes the first fail by 58%; charging transport on wellhead gas makes
+the second fail. The chart's example as a PDP well (10% WI, 8% NRI) matches it
+to the cent. The test also works one month by hand and checks WI/NRI scaling,
+history, the limit, discounting, price shifts, the PV grid and IRR at a price.
+

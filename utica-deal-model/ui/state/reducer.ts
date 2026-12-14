@@ -1,5 +1,5 @@
 import type { DealInputs, SlotInput, NglProfile } from "../../engine/index";
-import type { AppState, ModelInputs, UiState, GridResult, ScenarioResult, ResultsState, TradeSetup, TradeValuation, FrioStatus } from "./types";
+import type { AppState, ModelInputs, UiState, GridResult, ScenarioResult, ResultsState, TradeSetup, TradeValuation, FrioStatus, PdpSetup } from "./types";
 import { defaultSlot, defaultUi, defaultInputs, defaultTrade, defaultFrio, stripMonthsOf, flatStartFromStrip } from "./defaults";
 import type { PriceDeck, DealResult } from "../../engine/index";
 import type { FrioUnitInfo } from "../../gis/index";
@@ -22,6 +22,7 @@ export type Action =
   | { type: "SET_GRID"; key: string; result: GridResult; baseSignature: string }
   | { type: "SET_SCENARIO"; result: ScenarioResult; baseSignature: string }
   | { type: "SET_TRADE"; patch: Partial<TradeSetup> }
+  | { type: "SET_PDP"; patch: Partial<PdpSetup> }
   | { type: "REMOVE_TRADE_PACKAGE"; id: string }
   | { type: "SET_TRADE_RESULT"; result: TradeValuation }
   | { type: "FRIO_TOGGLE"; unit: FrioUnitInfo }
@@ -135,6 +136,8 @@ export function reducer(state: AppState, action: Action): AppState {
     case "SET_SCENARIO":
       if (action.baseSignature !== state.results.signature) return state;
       return { ...state, results: { ...state.results, scenario: action.result } };
+    case "SET_PDP":
+      return { ...state, ui: { ...state.ui, pdp: { ...state.ui.pdp, ...action.patch } } };
     case "SET_TRADE":
       return { ...state, ui: { ...state.ui, trade: { ...state.ui.trade, ...action.patch } } };
     case "REMOVE_TRADE_PACKAGE":

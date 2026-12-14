@@ -18,6 +18,7 @@ import { AcreageTrade } from "./screens/AcreageTrade";
 import { UnitAnalysis, type UnitAnalysisProps } from "./screens/UnitAnalysis";
 import { ArchivedDeals } from "./screens/ArchivedDeals";
 import { FrioUnits } from "./screens/FrioUnits";
+import { Pdp } from "./screens/Pdp";
 import type { FrioUnitInfo } from "../gis/index";
 import { ArchiveContext, useArchiveValue } from "./state/archiveContext";
 import type { ArchiveStore } from "./adapters/archive";
@@ -31,7 +32,7 @@ import { fmtPct, fmtMultiple } from "./format/format";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "development", label: "Development" }, { key: "pricing", label: "Pricing & NGL" },
-  { key: "costs", label: "Costs & Taxes" }, { key: "carry", label: "Carry & Dale" }, { key: "results", label: "Results" }, { key: "sensitivities", label: "Sensitivities" }, { key: "trade", label: "Acreage Trade" },
+  { key: "costs", label: "Costs & Taxes" }, { key: "carry", label: "Carry & Dale" }, { key: "results", label: "Results" }, { key: "sensitivities", label: "Sensitivities" }, { key: "trade", label: "Acreage Trade" }, { key: "pdp", label: "PDP Valuation" },
   { key: "units", label: "Unit Analysis" }, { key: "frio", label: "Frio Units" }, { key: "archive", label: "Archived Deals" },
 ];
 
@@ -65,7 +66,7 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
     if (initial || !restoreDraft) return base;
     const d = loadDraft();
     // A draft saved before a trade field existed takes today's default for it.
-    return d ? { ...base, inputs: d.inputs, ui: { ...base.ui, ...d.ui, trade: { ...base.ui.trade, ...(d.ui.trade ?? {}) }, frio: { ...base.ui.frio, ...(d.ui.frio ?? {}) } } } : base;
+    return d ? { ...base, inputs: d.inputs, ui: { ...base.ui, ...d.ui, trade: { ...base.ui.trade, ...(d.ui.trade ?? {}) }, frio: { ...base.ui.frio, ...(d.ui.frio ?? {}) }, pdp: { ...base.ui.pdp, ...(d.ui.pdp ?? {}) } } } : base;
   });
   const [restored] = React.useState(() => !initial && restoreDraft && loadDraft() !== null);
 
@@ -78,7 +79,7 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
   React.useEffect(() => {
     const t = setTimeout(() => saveDraft(state), DRAFT_DEBOUNCE_MS);
     return () => clearTimeout(t);
-  }, [state.inputs, state.ui.includeSlot, state.ui.opportunityName, state.ui.chartWindow, state.ui.trade, state.ui.frio]);
+  }, [state.inputs, state.ui.includeSlot, state.ui.opportunityName, state.ui.chartWindow, state.ui.trade, state.ui.frio, state.ui.pdp]);
 
   // Dropdown shows base lateral and the curve's EURs so a mis-picked curve is visible before running.
   const tcOptions = React.useMemo(() => [...data.typeCurves.values()].map((c) => ({
@@ -115,7 +116,7 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
   };
 
   const r = state.results.base;
-  const visited = (k: TabKey) => (k === "results" || k === "sensitivities" ? Boolean(r) : k === "units" ? unitAnalysis.rows.length > 0 : k === "frio" ? frioIds !== "" : k === "archive" ? archive.deals.length > 0 : k === "trade" ? Boolean(state.results.trade) : true);
+  const visited = (k: TabKey) => (k === "results" || k === "sensitivities" ? Boolean(r) : k === "units" ? unitAnalysis.rows.length > 0 : k === "pdp" ? state.ui.pdp.wells.length > 0 : k === "frio" ? frioIds !== "" : k === "archive" ? archive.deals.length > 0 : k === "trade" ? Boolean(state.results.trade) : true);
   return (
     <AppContext.Provider value={{ state, dispatch, data, tcOptions, busy, setBusy, runModel }}>
     <ArchiveContext.Provider value={archive}>
@@ -153,6 +154,7 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
             {state.ui.tab === "results" && <Results />}
             {state.ui.tab === "sensitivities" && <Sensitivities />}
             {state.ui.tab === "trade" && <AcreageTrade />}
+            {state.ui.tab === "pdp" && <Pdp />}
             {state.ui.tab === "units" && <UnitAnalysis {...unitAnalysis} stem={safeFileStem(state.ui.opportunityName)} />}
             {state.ui.tab === "frio" && <FrioUnits />}
             {state.ui.tab === "archive" && <ArchivedDeals />}

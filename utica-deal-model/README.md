@@ -14,7 +14,7 @@ reference geography with a registry-driven Layer Library). See
 | `ui/` | React interface. Imports the engine only through `engine/index`. `ui/shell/` is the master `Deal Model | GIS` navigation; `ui/gis/` the GIS module. |
 | `gis/` | Framework-free GIS library: layer registry, loaders, geometry, map adapter. No engine or React imports. |
 | `gis-data/` | Browser-ready GeoJSON (`base/` reference layers, `layers/` optional datasets), `manifest.json` with published asset ids, maintenance script. |
-| `tests/` | 48 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized and NRI sensitivities, standalone carry sensitivity, carry value per acre, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, archived deals, slot names, slot include flags across Del/Dup/slot count, acreage trade, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI, Type Curve Areas from the workbook, Frio units tagged into the model, gas and NGL cost method (split fees vs combined diff). |
+| `tests/` | 50 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized and NRI sensitivities, standalone carry sensitivity, carry value per acre, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, archived deals, slot names, slot include flags across Del/Dup/slot count, acreage trade, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI, Type Curve Areas from the workbook, Frio units tagged into the model, gas and NGL cost method (split fees vs combined diff), PDP valuation (engine and tab). |
 | `data/` | Type-curve libraries and price decks as JSON. `price_file_library.json` and `type_curve_library.json` are the live deck and curves the app bundles, generated from the tracked rows in `source/price_deck.csv` and `source/type_curves.csv` by `scripts/build_price_deck.py` and `scripts/build_type_curves.py`; `validation_price_deck.json` and `validation_type_curve_library.json` are the frozen copies the reconciliation suite reads (ENGINE_VALIDATION_SUMMARY.md section 9). |
 | `diagnostics/` | `compare_inputs.ts`: runs a deal in full-life and 360-month parity mode and diffs the monthly cash flows against a Python audit export. |
 | `harness/` | Python harness that generated the golden fixtures from the pinned reference model. |
@@ -53,6 +53,24 @@ without one. It ships in the deck JSON as `as_of`, and the Pricing tab shows
 it ("Price file strip as of 12/8/26"). The deck is bundled into
 `dist/index.html` rather than fetched, so the artifact shows new prices only
 after a rebuild and a republish.
+
+## PDP valuation
+
+The **PDP Valuation** tab values producing wells from monthly gross volumes.
+Upload a CSV or paste rows from Excel: one row per well per month, with a header
+row naming `Well`, `Month`, `Oil` (bbl) and `Gas` (Mcf, raw wellhead), and
+optionally `WI` and `NRI` (decimal or percent; wells without them take the tab's
+defaults). The reader (`ui/adapters/pdpUpload.ts`) accepts common header
+spellings and month formats and refuses a file row by row rather than guessing.
+
+Pricing, the NGL profile, taxes and the gas and NGL cost method (split fees or
+combined diff) come from the Pricing & NGL and Costs & Taxes tabs; differentials,
+NGL yield, LOE and fees are set on the PDP tab, on the same volume basis as a
+development slot. The tab shows PV
+at a headline rate, a PV table by discount rate and price case, the IRR at a
+purchase price, and annual cash flow, each with a CSV. The calculation is
+`engine/pdp.ts` (ENGINE_VALIDATION_SUMMARY.md section 14). The setup is kept in
+the browser's working draft; it is not yet saved with archived deals.
 
 ## Refreshing the type-curve library
 

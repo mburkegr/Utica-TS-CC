@@ -1,0 +1,107 @@
+/**
+ * PDP Valuation tab: reading uploaded volumes, and the tab end to end. The
+ * calculation itself is checked in tests/pdp.test.ts; here the page must show
+ * the engine's numbers for what was loaded, react to edits, keep its setup in
+ * the working draft, and leave the development run's signature alone.
+ */
+import "global-jsdom/register";
+import React from "react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { App } from "../ui/App";
+import { initialState, defaultPdp } from "../ui/state/defaults";
+import { inputSignature } from "../ui/state/signature";
+import { reducer } from "../ui/state/reducer";
+import { DRAFT_KEY, saveDraft } from "../ui/state/draft";
+import { parsePdpVolumes, parseUploadMonth } from "../ui/adapters/pdpUpload";
+import { valuePdp, wellsFromUpload } from "../ui/adapters/pdp";
+import { fmtThousands } from "../ui/format/format";
+import { deck, lib } from "./adapters";
+
+const data = { typeCurves: lib, priceDeck: deck };
+let failures = 0;
+const check = (n: string, ok: boolean, d = "") => { console.log(`  ${ok ? "PASS" : "FAIL"}  ${n}${d ? "  (" + d + ")" : ""}`); if (!ok) failures++; };
+const navTab = (label: string) => [...document.querySelectorAll(".rail nav .tab")].find((b) => b.textContent === label) as HTMLElement;
+
+async function main() {
+  console.log("\nPDP Valuation tab");
+
+  // ---- reading volumes ----
+  const ym = (y: number, m: number) => y * 12 + m - 1;
+  check("months in the usual spellings", parseUploadMonth("2027-03-01") === ym(2027, 3) && parseUploadMonth("2027-03") === ym(2027, 3) && parseUploadMonth("3/1/2027") === ym(2027, 3)
+    && parseUploadMonth("3/2027") === ym(2027, 3) && parseUploadMonth("Mar-27") === ym(2027, 3) && parseUploadMonth("March 2027") === ym(2027, 3) && parseUploadMonth("13/2027") === null && parseUploadMonth("soon") === null);
+  const csv = 'Well Name,Prod Date,Gross Oil (bbl),Gross Gas (Mcf),WI,NRI\n"Smith, 1H",2027-01-01,"1,200",30000,50%,0.4\n"Smith, 1H",2027-02-01,1100,28000,,\nJones 2H,2027-03-01,900,0,1,0.8\n';
+  const p = parsePdpVolumes(csv);
+  const smith = p.wells.find((w) => w.name === "Smith, 1H");
+  check("CSV: quoted names and thousands commas, header aliases, WI in percent", p.errors.length === 0 && p.wells.length === 2 && !!smith && smith.oil[0] === 1200 && smith.wi === 0.5 && smith.nri === 0.4 && smith.start === "2027-01-01", JSON.stringify(p.errors));
+  const tsv = parsePdpVolumes("Well\tMonth\tOil\tGas\nA\t1/2027\t10\t20\nA\t3/2027\t8\t16\n");
+  check("pasted from Excel (tabs); a missing month is zero, with a warning", tsv.errors.length === 0 && tsv.wells[0].oil.join() === "10,0,8" && tsv.warnings.some((w) => /1 month missing/.test(w)), tsv.warnings.join(" | "));
+  check("WI and NRI left out of the file are null (the defaults apply)", tsv.wells[0].wi === null && tsv.wells[0].nri === null);
+  check("a file without a month column is refused, saying what to name it", /No month column/.test(parsePdpVolumes("Well,Oil,Gas\nA,1,2\n").errors.join()));
+  const bad = parsePdpVolumes("Well,Month,Oil,Gas\nA,2027-01,5,5\nA,2027-01,6,6\nB,someday,1,1\nC,2027-01,-4,0\n");
+  check("duplicate months, unreadable months and negative volumes are each refused by row", bad.wells.length === 0 && bad.errors.length === 3 && /Row 3/.test(bad.errors[0]) && /Row 4/.test(bad.errors[1]) && /Row 5/.test(bad.errors[2]), bad.errors.join(" | "));
+  const rows = wellsFromUpload(tsv.wells, { ...defaultPdp(), defaultWi: 0.25, defaultNri: 0.2 });
+  check("uploaded wells without interests take the default WI and NRI", rows[0].wi === 0.25 && rows[0].nri === 0.2);
+
+  // ---- the tab ----
+  const st0 = initialState(deck);
+  const st = { ...st0, inputs: { ...st0.inputs, deal: { ...st0.inputs.deal, effectiveDate: "2027-01-01" } } };
+  const sig0 = inputSignature(st.inputs, st.ui.includeSlot);
+  globalThis.localStorage?.removeItem(DRAFT_KEY);
+  render(<App data={data} initial={st} restoreDraft={false} />);
+  navTab("PDP Valuation").click();
+  await waitFor(() => screen.getByTestId("pdp-empty"));
+  check("an empty tab says how to start", !!screen.getByTestId("pdp-empty"));
+
+  const decline = (q0: number, d: number, n: number) => Array.from({ length: n }, (_, i) => q0 * Math.pow(1 - d, i));
+  const lines = ["Well\tMonth\tOil\tGas\tWI\tNRI"];
+  const a = decline(3000, 0.04, 120), b = decline(1500, 0.03, 120);
+  a.forEach((x, i) => lines.push(`Alpha 1H\t${2026 + Math.floor((i + 10) / 12)}-${String(((i + 10) % 12) + 1).padStart(2, "0")}\t${x.toFixed(2)}\t${(x * 12).toFixed(2)}\t0.5\t0.4`));
+  b.forEach((x, i) => lines.push(`Beta 2H\t${2027 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}\t${x.toFixed(2)}\t${(x * 20).toFixed(2)}\t\t`));
+  fireEvent.change(screen.getByTestId("pdp-paste"), { target: { value: lines.join("\n") } });
+  fireEvent.click(screen.getByTestId("pdp-read-paste"));
+  await waitFor(() => screen.getByTestId("pdp-parsed"));
+  check("pasted rows are read and summarised before loading", /2 wells, 240 monthly rows/.test(screen.getByTestId("pdp-parsed").textContent ?? ""), screen.getByTestId("pdp-parsed").textContent ?? "");
+  fireEvent.click(screen.getByTestId("pdp-replace"));
+  await waitFor(() => screen.getByTestId("pdp-grid"));
+  check("loading lists each well", document.querySelectorAll("[data-pdp-well]").length === 2);
+  const labels = () => [...document.querySelectorAll("label.field .field-label")].map((l) => l.textContent ?? "");
+  check("a new deal's PDP costs are the split fees: G&P, gas opex and transport by volume, NGL T&F, basis-only diff",
+    ["Upstream G&P ($/WI wellhead Mcf)", "Gas opex ($/WI wellhead Mcf)", "Gas transport ($/WI residue Mcf)", "NGL T&F ($/WI recovered bbl)", "Gas diff to HH ($/Mcf)"].every((l) => labels().includes(l)), labels().filter((l) => /Gas|NGL|G&P/.test(l)).join(" | "));
+
+  // The page's figures are the engine's, for the same setup.
+  const loaded = { ...defaultPdp(), wells: wellsFromUpload(parsePdpVolumes(lines.join("\n")).wells, defaultPdp()) };
+  const expected = valuePdp(loaded, st.inputs.deal, deck);
+  const pv10 = screen.getByTestId("pdp-pv-selected").textContent;
+  check("the headline PV-10 is the engine's", pv10 === fmtThousands(expected.pvSelected, 0) && expected.pvSelected > 0, `${pv10} vs ${fmtThousands(expected.pvSelected, 0)}`);
+  const gridRow = (r: number) => [...document.querySelectorAll(`[data-pdp-rate='${r}'] td.num`)].map((td) => td.textContent);
+  const i12 = expected.rates.indexOf(12);
+  check("the PV-12 row shows the engine's grid, five price cases", gridRow(12).length === 5 && gridRow(12).join("|") === expected.grid[i12].map((x) => fmtThousands(x, 0)).join("|"), gridRow(12).join(" | "));
+  check("history before the effective date is not valued: Alpha starts 2026-11, valued from 2027-01", expected.base.wells[0].rows[0].month === ym(2027, 1));
+  const beta = expected.base.wells[1];
+  check("a well with no WI/NRI in the file uses the defaults (100% WI, 80% NRI)", beta.wi === 1 && beta.nri === 0.8);
+
+  // Edits move the value.
+  const wiBox = document.querySelector("[data-pdp-well='Alpha 1H'] input") as HTMLInputElement;
+  fireEvent.focus(wiBox); fireEvent.change(wiBox, { target: { value: "100" } }); fireEvent.blur(wiBox);
+  await waitFor(() => { if (screen.getByTestId("pdp-pv-selected").textContent === pv10) throw new Error("not yet"); });
+  const afterWi = valuePdp({ ...loaded, wells: loaded.wells.map((w, i) => (i === 0 ? { ...w, wi: 1 } : w)) }, st.inputs.deal, deck);
+  check("raising a well's WI (more LOE, same revenue) lowers the PV to the engine's figure", screen.getByTestId("pdp-pv-selected").textContent === fmtThousands(afterWi.pvSelected, 0) && afterWi.pvSelected < expected.pvSelected);
+  const offer = [...document.querySelectorAll("label.field")].find((l) => /Purchase price/.test(l.textContent ?? ""))!.querySelector("input")!;
+  fireEvent.focus(offer); fireEvent.change(offer, { target: { value: String(Math.round(afterWi.pvSelected)) } }); fireEvent.blur(offer);
+  await waitFor(() => { if (screen.getByTestId("pdp-offer-irr").textContent === "-") throw new Error("not yet"); });
+  check("paying PV-10 for the wells returns about 10%", screen.getByTestId("pdp-offer-irr").textContent === "10.0%", screen.getByTestId("pdp-offer-irr").textContent ?? "");
+
+  // State: the development run is untouched; the setup survives a reload.
+  let s = reducer(st, { type: "SET_PDP", patch: { wells: loaded.wells, oilDiff: -7 } });
+  check("PDP changes never mark the development run stale", inputSignature(s.inputs, s.ui.includeSlot) === sig0);
+  saveDraft(s);
+  const saved = JSON.parse(globalThis.localStorage?.getItem(DRAFT_KEY) ?? "{}");
+  check("the working draft keeps the PDP wells and assumptions", saved.ui?.pdp?.wells?.length === 2 && saved.ui.pdp.oilDiff === -7);
+  s = reducer(s, { type: "RESET_MODEL", deck });
+  check("Reset model clears the PDP setup with everything else", s.ui.pdp.wells.length === 0);
+  globalThis.localStorage?.removeItem(DRAFT_KEY);
+
+  if (failures) { console.log(`\n${failures} check(s) failed.`); process.exit(1); }
+  console.log("\nPDP Valuation tab: all checks passed.");
+}
+main().then(() => process.exit(failures ? 1 : 0), (e) => { console.error(e); process.exit(1); });
