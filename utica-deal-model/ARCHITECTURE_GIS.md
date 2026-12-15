@@ -435,6 +435,19 @@ are geographic WGS 84. None of the sources is tracked; rebuild from them with
   scheduled extension payments on the primary-term ones (`PRM_EXT_PMT`,
   $19,254,370 over all units). A tract counts toward one unit only, the one
   it mostly lies in; 41 units have no tract mostly inside them.
+- Units also split their Frio net acres into held by production
+  (`HBP_NET_AC`: `HBP` and `PT HBP`, 2,374.03) and not held, and the not-held
+  acres by the year the term ends (`EXP_<year>`, one field per year in which
+  any open tract's `EXP_DATE` falls, zero where the unit has none: 2026 to
+  2032 and 2035, listed in the registry as `FRIO_EXP_YEARS`). The years add
+  back to `OPEN_NET_AC`, and held plus not held to `FRIO_NET_AC`, on every
+  unit. `EXP_DATE` is the end of the term as filed (lease date plus primary
+  term on 969 of 978 dated tracts), before any extension the lease allows;
+  an open tract without one stops the build. These fields, like the others
+  that come from the tracts, are written by `tract_fields` in
+  `build_frio.py`, and `build_frio.py units gis-data/layers` recomputes them
+  in place from the tracked leases layer, so they can be rebuilt without the
+  VDR sources (it rewrites the units file byte for byte apart from them).
 
 TenOaks' `TractIDs` (`L<lease>-R<row>`) are not used as a join: the lease
 numbers match, but the row numbers follow another version of the schedule
@@ -465,14 +478,16 @@ typed as `build_frio_leases.py` describes (asterisk nulls, line-per-well
   combine with AND. Options and counts come from the loaded data, and the
   counts are faceted: each option counts what the layer's other filters keep.
   Leases: status, expiration year, named or upside, payment owed at
-  unitization, unit operator, county. Units: named or upside, earliest open
-  expiration year, operator, county. Wells: reserve category, named or upside,
+  unitization, unit operator, county. Units: PDP (has a producing well) or
+  not, named or upside, earliest open expiration year, operator, county. Wells: reserve category, named or upside,
   operator, county.
 - `totals: [{ key, label, format }]`, summed over what is drawn. Leases: net
   and NRI net acres, scheduled extension and unitization payments (the sums
   are as scheduled; filter to Primary term for payments still to come).
-  Units: gross acres, Point Pleasant net acres, Frio net acres, wells,
-  primary-term extension payments. Wells: lateral feet.
+  Units: gross acres, Point Pleasant net acres, Frio net acres, held and not
+  held, not held by the year the term ends (one line per `FRIO_EXP_YEARS`),
+  wells, PDP wells, primary-term extension payments. Filter to "No producing
+  wells" to read how the non-PDP acreage rolls off by year. Wells: lateral feet.
 
 The module reads every filtered layer through `dataFor`, as it does the units
 operator filter, so the map, the hit test, the highlight, zoom to layer, the

@@ -1,6 +1,6 @@
 /** Layer registry: consistent definitions, every asset key resolves through the manifest, every style token is defined for light and dark, legend order covers the phase classes. */
 import * as fs from "node:fs"; import * as path from "node:path";
-import { LAYER_REGISTRY, REFERENCE_LAYERS, OPTIONAL_LAYERS, PHASE_ORDER, UNIT_STATUS_ORDER, UNIT_STATUS_LABELS, OPERATOR_ALIASES, getLayer, validateRegistry, styleTokens, layersInDrawOrder, legendFor, phaseOf, regionOf, unitStatusLabel, operatorOf, dcPerFt, lateralFt, hearingDate, dcBand, DC_BANDS, resolveSourceUrl, GEO_ZONE_ORDER, GEO_ZONE_LABELS, zoneLabel, geoRiskLabel, FRIO_STATUS_ORDER, FRIO_ATTRIBUTE_LABELS, frioStatusLabel, attributesCsv, FRIO_UNIT_TYPE_ORDER, frioUnitTypeLabel, FRIO_RESCAT_ORDER, frioRescatLabel, FRIO_UNIT_ATTRIBUTE_LABELS, FRIO_WELL_ATTRIBUTE_LABELS, frioWellMix, filterValue, filterOptions, applyLayerFilters, layerTotals, formatTotal, yearOf, hitTest, distanceToLines, pixelToleranceDeg, indexCollection } from "../gis/index";
+import { LAYER_REGISTRY, REFERENCE_LAYERS, OPTIONAL_LAYERS, PHASE_ORDER, UNIT_STATUS_ORDER, UNIT_STATUS_LABELS, OPERATOR_ALIASES, getLayer, validateRegistry, styleTokens, layersInDrawOrder, legendFor, phaseOf, regionOf, unitStatusLabel, operatorOf, dcPerFt, lateralFt, hearingDate, dcBand, DC_BANDS, resolveSourceUrl, GEO_ZONE_ORDER, GEO_ZONE_LABELS, zoneLabel, geoRiskLabel, FRIO_STATUS_ORDER, FRIO_ATTRIBUTE_LABELS, frioStatusLabel, attributesCsv, FRIO_UNIT_TYPE_ORDER, frioUnitTypeLabel, FRIO_RESCAT_ORDER, frioRescatLabel, FRIO_UNIT_ATTRIBUTE_LABELS, FRIO_WELL_ATTRIBUTE_LABELS, frioWellMix, FRIO_EXP_YEARS, frioExpiryByYear, frioPdpOption, frioPdpLabel, filterValue, filterOptions, applyLayerFilters, layerTotals, formatTotal, yearOf, hitTest, distanceToLines, pixelToleranceDeg, indexCollection } from "../gis/index";
 import manifest from "../gis-data/manifest.json";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -67,7 +67,16 @@ check("unit popup: well mix leaves out zero counts", frioWellMix({ WELLS: 5, WEL
 check("unit popup: earliest expiration as m/d/yy, or none open", fu.popup.fields.find((f) => f.key === "NEXT_EXP")!.derive!({ NEXT_EXP: "2030-05-01" }) === "5/1/30" && fu.popup.fields.find((f) => f.key === "NEXT_EXP")!.derive!({ NEXT_EXP: null }) === "none open");
 check("Frio unit and well attribute labels are their own tables", fu.attributeLabels === FRIO_UNIT_ATTRIBUTE_LABELS && fw.attributeLabels === FRIO_WELL_ATTRIBUTE_LABELS);
 check("lease filters: status, expiration year, unit type, unit payment, operator, county", (frio.filters ?? []).map((f) => f.id).join(",") === "status,expires,unit_type,unit_payment,operator,county");
-check("unit filters: type, earliest expiration year, operator, county", (fu.filters ?? []).map((f) => f.id).join(",") === "unit_type,next_exp,operator,county");
+check("unit filters: PDP, type, earliest expiration year, operator, county", (fu.filters ?? []).map((f) => f.id).join(",") === "pdp,unit_type,next_exp,operator,county");
+const pdpF = fu.filters!.find((f) => f.id === "pdp")!;
+check("PDP filter: a unit with a producing well is PDP; none, zero or missing is not; PDP listed first",
+  filterValue(pdpF, { WELLS_PDP: 3 }) === "PDP" && filterValue(pdpF, { WELLS_PDP: 0 }) === "NOT_PDP" && filterValue(pdpF, {}) === "NOT_PDP" && frioPdpOption({ WELLS_PDP: 1 }) === "PDP"
+  && pdpF.order!.join(",") === "PDP,NOT_PDP" && frioPdpLabel("PDP") === "Has producing wells (PDP)" && frioPdpLabel("NOT_PDP") === "No producing wells");
+check("unit popup: not-held net acres by the year the term ends, in year order, years with none left out",
+  frioExpiryByYear({ EXP_2031: 1.5, EXP_2027: 12.3, EXP_2028: 0, OPEN_NET_AC: 13.8, NEXT_EXP: "2027-01-01" }) === "2027: 12.30 · 2031: 1.50" && frioExpiryByYear({ EXP_2030: 0 }) === "none"
+  && fu.popup.fields.find((f) => /by year/.test(f.label))!.derive!({ EXP_2030: 2 }) === "2030: 2.00" && fu.popup.fields.some((f) => f.key === "HBP_NET_AC"));
+check("unit totals: held, not held, one line per expiration year, and PDP wells", ["HBP_NET_AC", "OPEN_NET_AC", ...FRIO_EXP_YEARS.map((y) => `EXP_${y}`), "WELLS_PDP"].every((k) => fu.totals!.some((t) => t.key === k))
+  && FRIO_EXP_YEARS.every((y) => FRIO_UNIT_ATTRIBUTE_LABELS[`EXP_${y}`]?.includes(y)));
 check("well filters: reserve category, unit type, operator, county", (fw.filters ?? []).map((f) => f.id).join(",") === "category,unit_type,operator,county");
 check("yearOf: leading ISO year, else null", yearOf("2030-11-24") === "2030" && yearOf("NA") === null && yearOf(null) === null);
 check("a duplicate filter id is rejected", validateRegistry([{ ...frio, filters: [frio.filters![0], frio.filters![0]] }], manifest as any).some((i) => /duplicate filter id/.test(i)));

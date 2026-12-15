@@ -10,6 +10,11 @@ ties them to each other.
 
 writes Frio_Leases_EPSG4326.geojson, Frio_Units_EPSG4326.geojson and
 Frio_Wells_EPSG4326.geojson into the output directory and prints the tie-out.
+
+    python3 gis-data/scripts/build_frio.py units gis-data/layers
+
+recomputes only the units' lease-derived fields (tract_fields) from the
+tracked leases layer, in place, without the VDR sources.
 Needs openpyxl for the two workbooks; everything else is standard library.
 All three shapefiles are geographic WGS 84 and are used as they are.
 
@@ -58,6 +63,42 @@ from build_frio_leases import read_dbf, number, text  # noqa: E402
 RESCATS = ["1PDP", "2DUC", "3PERM", "4PREPERM", "5LOC"]
 RESCAT_FIELD = {"1PDP": "WELLS_PDP", "2DUC": "WELLS_DUC", "3PERM": "WELLS_PERM", "4PREPERM": "WELLS_PREPERM", "5LOC": "WELLS_LOC"}
 OPEN_STATUS = ("PRM Term", "EXT Term")
+HELD_STATUS = ("HBP", "PT HBP")
+TRACT_FIELDS = ("FRIO_TRACTS", "FRIO_LEASES", "FRIO_NET_AC", "OPEN_NET_AC", "NEXT_EXP", "PRM_EXT_PMT")
+
+
+def expiry_years(leases):
+    """Every year in which an open (primary or extended term) tract expires. A unit gets an
+    EXP_<year> field for each, zero where none of its tracts expires that year, so every
+    unit has the same fields. An open tract with no expiration date stops the build."""
+    years = set()
+    for p in leases:
+        if p.get("LEASE_STAT") in OPEN_STATUS:
+            if not p.get("EXP_DATE"):
+                raise SystemExit(f"lease tract {p['FRIO_ID']}: {p['LEASE_STAT']} with no EXP_DATE")
+            years.add(p["EXP_DATE"][:4])
+    return sorted(years)
+
+
+def tract_fields(t, years):
+    """A unit's fields from the Frio tracts whose majority unit it is: counts, net acres,
+    net acres held by production (HBP, PT HBP), net acres not held (primary or extended
+    term) with the earliest expiration among them and how they split by the year they
+    expire (EXP_<year>: the end of the term as filed, before any extension), and the
+    extension payments on the primary-term tracts."""
+    open_t = [p for p in t if p.get("LEASE_STAT") in OPEN_STATUS]
+    props = {}
+    props["FRIO_TRACTS"] = len(t)
+    props["FRIO_LEASES"] = len({p["LEASE_NO"] for p in t})
+    props["FRIO_NET_AC"] = round(sum(p.get("NET_AC") or 0 for p in t), 4)
+    props["OPEN_NET_AC"] = round(sum(p.get("NET_AC") or 0 for p in open_t), 4)
+    exps = sorted(p["EXP_DATE"] for p in open_t if p.get("EXP_DATE"))
+    props["NEXT_EXP"] = exps[0] if exps else None
+    props["PRM_EXT_PMT"] = round(sum(p.get("EXT_PMT") or 0 for p in t if p.get("LEASE_STAT") == "PRM Term"), 2)
+    props["HBP_NET_AC"] = round(sum(p.get("NET_AC") or 0 for p in t if p.get("LEASE_STAT") in HELD_STATUS), 4)
+    for y in years:
+        props[f"EXP_{y}"] = round(sum(p.get("NET_AC") or 0 for p in open_t if p["EXP_DATE"][:4] == y), 4)
+    return props
 
 
 def require_wgs84(shp):
@@ -287,6 +328,7 @@ def build(lease_shp, units_shp, wells_shp, assess_xlsx, sched_xlsx, out_dir):
         if f["properties"].get("Maj_UnitID"):
             tracts_in[f["properties"]["Maj_UnitID"]].append(f["properties"])
 
+    years = expiry_years(f["properties"] for f in leases)
     units = []
     for shape_row in urows:
         uid = shape_row["UnitID"]
@@ -304,15 +346,7 @@ def build(lease_shp, units_shp, wells_shp, assess_xlsx, sched_xlsx, out_dir):
         props["WELLS"] = sum(c.values())
         for rc in RESCATS:
             props[RESCAT_FIELD[rc]] = c.get(rc, 0)
-        t = tracts_in.get(uid, [])
-        open_t = [p for p in t if p.get("LEASE_STAT") in OPEN_STATUS]
-        props["FRIO_TRACTS"] = len(t)
-        props["FRIO_LEASES"] = len({p["LEASE_NO"] for p in t})
-        props["FRIO_NET_AC"] = round(sum(p.get("NET_AC") or 0 for p in t), 4)
-        props["OPEN_NET_AC"] = round(sum(p.get("NET_AC") or 0 for p in open_t), 4)
-        exps = sorted(p["EXP_DATE"] for p in open_t if p.get("EXP_DATE"))
-        props["NEXT_EXP"] = exps[0] if exps else None
-        props["PRM_EXT_PMT"] = round(sum(p.get("EXT_PMT") or 0 for p in t if p.get("LEASE_STAT") == "PRM Term"), 2)
+        props.update(tract_fields(tracts_in.get(uid, []), years))
         units.append({"type": "Feature", "properties": props, "geometry": ugeom[uid]})
 
     # ---- checks reported, not enforced ----
@@ -325,8 +359,7 @@ def build(lease_shp, units_shp, wells_shp, assess_xlsx, sched_xlsx, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     for name, feats in (("Frio_Leases", leases), ("Frio_Units", units), ("Frio_Wells", wells)):
         path = os.path.join(out_dir, f"{name}_EPSG4326.geojson")
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps({"type": "FeatureCollection", "name": name, "features": feats}, separators=(",", ":"), ensure_ascii=False) + "\n")
+        write_layer(path, name, feats)
         print(f"wrote {path}: {len(feats)} features")
 
     types = collections.Counter(u["properties"]["Unit Type"] for u in units)
@@ -340,8 +373,42 @@ def build(lease_shp, units_shp, wells_shp, assess_xlsx, sched_xlsx, out_dir):
     print(f"unit summary NA_ppls = WI_ppls x GrossAcres on {na_ok} of {len(summary)} units")
 
 
+def write_layer(path, name, feats):
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "FeatureCollection", "name": name, "features": feats}, separators=(",", ":"), ensure_ascii=False) + "\n")
+
+
+def units(layer_dir):
+    """Recompute every unit field that comes from the lease tracts (tract_fields) from the
+    tracked Frio_Leases layer, in place in the tracked Frio_Units layer. Needs none of the
+    VDR sources: the leases layer already carries each tract's majority unit."""
+    lpath = os.path.join(layer_dir, "Frio_Leases_EPSG4326.geojson")
+    upath = os.path.join(layer_dir, "Frio_Units_EPSG4326.geojson")
+    leases = [f["properties"] for f in json.load(open(lpath, encoding="utf-8"))["features"]]
+    ulayer = json.load(open(upath, encoding="utf-8"))
+    ids = {f["properties"]["UnitID"] for f in ulayer["features"]}
+    tracts_in = collections.defaultdict(list)
+    for p in leases:
+        u = p.get("Maj_UnitID")
+        if u and u not in ids:
+            raise SystemExit(f"lease tract {p['FRIO_ID']}: majority unit {u} is not a Frio unit")
+        if u:
+            tracts_in[u].append(p)
+    years = expiry_years(leases)
+    for f in ulayer["features"]:
+        props = f["properties"]
+        for k in [k for k in props if k in TRACT_FIELDS or k == "HBP_NET_AC" or k.startswith("EXP_")]:
+            del props[k]
+        props.update(tract_fields(tracts_in.get(props["UnitID"], []), years))
+    write_layer(upath, ulayer.get("name", "Frio_Units"), ulayer["features"])
+    tot = {k: round(sum(f["properties"][k] for f in ulayer["features"]), 4) for k in ["FRIO_NET_AC", "HBP_NET_AC", "OPEN_NET_AC"] + [f"EXP_{y}" for y in years]}
+    print(f"wrote {upath}: {len(ulayer['features'])} units; net acres {tot}")
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 8 and sys.argv[1] == "build":
         build(*sys.argv[2:])
+    elif len(sys.argv) == 3 and sys.argv[1] == "units":
+        units(sys.argv[2])
     else:
         raise SystemExit(__doc__)
