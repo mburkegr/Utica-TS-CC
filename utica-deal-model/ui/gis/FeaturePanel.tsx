@@ -6,7 +6,11 @@ import type { GisSelection, GisAction } from "./state/gisReducer";
 export interface ResolvedHit { def: LayerDefinition; featureId: string; feature: Feature }
 
 /** Detail drawer: every layer under the click as a tab; the active tab shows the full attribute set. */
-export function FeaturePanel({ selection, hits, dispatch, onZoomFeature }: { selection: GisSelection; hits: ResolvedHit[]; dispatch: React.Dispatch<GisAction>; onZoomFeature: (h: ResolvedHit) => void }) {
+export function FeaturePanel({ selection, hits, dispatch, onZoomFeature, actions }: {
+  selection: GisSelection; hits: ResolvedHit[]; dispatch: React.Dispatch<GisAction>; onZoomFeature: (h: ResolvedHit) => void;
+  /** Extra controls for the active feature, shown under its summary (e.g. a Frio unit's risk color). */
+  actions?: (h: ResolvedHit) => React.ReactNode;
+}) {
   const active = hits[Math.min(selection.primary, hits.length - 1)];
   if (!active) return null;
   const props = active.feature.properties ?? {};
@@ -25,6 +29,7 @@ export function FeaturePanel({ selection, hits, dispatch, onZoomFeature }: { sel
       <div className="gis-detail-body">
         <div className="kicker">{active.def.name}</div>
         <h4 data-testid="selection-title">{title}</h4>
+        {actions?.(active)}
         {/* Layers that identify by name alone have no summary rows; the full list below still has everything. */}
         {active.def.popup.fields.length > 0 && (
           <table className="gis-attrs"><tbody>

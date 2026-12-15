@@ -23,6 +23,7 @@ import type { FrioUnitInfo } from "../gis/index";
 import { ArchiveContext, useArchiveValue } from "./state/archiveContext";
 import type { ArchiveStore } from "./adapters/archive";
 import type { PdpArchiveStore } from "./adapters/pdpArchive";
+import type { RiskColorMap } from "./adapters/frioRisk";
 import { PdpArchiveStoreContext } from "./state/pdpArchiveContext";
 import { safeFileStem } from "./format/csv";
 import { compareCurveNames } from "./format/curveOrder";
@@ -55,7 +56,7 @@ const NO_UNITS: UnitAnalysisProps = { rows: [], onRemove: () => undefined, onCle
  * click), and `onFrioUnitIds` reports the tagged units, which live in the
  * model's slots, so the map can outline them.
  */
-export function App({ data, initial, restoreDraft = true, moduleNav, hidden = false, brand = DEFAULT_BRAND, unitAnalysis = NO_UNITS, focusTab = null, frioToggle = null, onFrioUnitIds, archiveStore, pdpArchiveStore }: {
+export function App({ data, initial, restoreDraft = true, moduleNav, hidden = false, brand = DEFAULT_BRAND, unitAnalysis = NO_UNITS, focusTab = null, frioToggle = null, onFrioUnitIds, archiveStore, pdpArchiveStore, frioRisk }: {
   data: EngineData; initial?: AppState; restoreDraft?: boolean; moduleNav?: React.ReactNode; hidden?: boolean; brand?: AppBrand;
   unitAnalysis?: UnitAnalysisProps; focusTab?: { tab: TabKey; n: number } | null;
   frioToggle?: { unit: FrioUnitInfo; n: number } | null; onFrioUnitIds?: (ids: string[]) => void;
@@ -63,6 +64,8 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
   archiveStore?: ArchiveStore | null;
   /** Store for archived PDP packages, the same way: omit for the page's db, null for none. */
   pdpArchiveStore?: PdpArchiveStore | null;
+  /** Frio risk colors set on the map; each tagged unit's slot runs at its color's TC risk once they have loaded. */
+  frioRisk?: { loaded: boolean; colors: RiskColorMap };
 }) {
   const archive = useArchiveValue(archiveStore);
   const [state, dispatch] = React.useReducer(reducer, undefined, () => {
@@ -78,6 +81,9 @@ export function App({ data, initial, restoreDraft = true, moduleNav, hidden = fa
   React.useEffect(() => { if (frioToggle) dispatch({ type: "FRIO_TOGGLE", unit: frioToggle.unit }); }, [frioToggle?.n]);
   const frioIds = state.inputs.slots.flatMap((s) => (s.frioUnitId ? [s.frioUnitId] : [])).join("\n");
   React.useEffect(() => { onFrioUnitIds?.(frioIds ? frioIds.split("\n") : []); }, [frioIds]);
+  // A colored unit's slot follows its color: re-applied when the colors change, a unit is tagged, or its TC risk is edited.
+  const frioRiskKey = state.inputs.slots.map((s) => (s.frioUnitId ? `${s.frioUnitId}:${s.tcRisk}` : "")).join("|");
+  React.useEffect(() => { if (frioRisk?.loaded) dispatch({ type: "FRIO_APPLY_COLORS", colors: frioRisk.colors }); }, [frioRisk?.loaded, frioRisk?.colors, frioRiskKey]);
 
   // Debounced working-draft autosave of the canonical inputs.
   React.useEffect(() => {

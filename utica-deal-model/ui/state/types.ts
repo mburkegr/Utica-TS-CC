@@ -32,10 +32,16 @@ export interface TradeSetup {
 }
 /** Status of a Frio unit tagged into the model; see ui/adapters/frioUnits.ts for what each does to its slot. */
 export type FrioStatus = NonNullable<SlotInput["frioStatus"]>;
-/** Frio units tagged into the model (UI only). The slots carry the link and status; this keeps the factor and each unit's source figures. */
+/** Risk color set on a Frio unit from the GIS map; see ui/adapters/frioRisk.ts. */
+export type FrioRiskColor = "green" | "yellow" | "red";
+/** Frio units tagged into the model (UI only). The slots carry the link and status; this keeps the factors and each unit's source figures. */
 export interface FrioSetup {
-  /** Type-curve risk (tcRisk) a Risked unit's slot runs at, decimal. */
+  /** Share of a Risked unit's wells to drill that its slot drills, decimal. */
   riskedFactor: number;
+  /** TC risk (the slot's tcRisk) a tagged unit runs at for each risk color, decimal. */
+  riskFactors: Record<FrioRiskColor, number>;
+  /** The color each tagged unit's slot was last given, by UnitID (set from the map's colors; see applyRiskColors). */
+  riskColors: Record<string, FrioRiskColor>;
   /** The unit's figures as read from the Frio layers when it was tagged, by UnitID. */
   units: Record<string, FrioUnitInfo>;
 }

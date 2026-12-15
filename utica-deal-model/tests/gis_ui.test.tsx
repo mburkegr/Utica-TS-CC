@@ -33,6 +33,7 @@ class FakeAdapter implements MapAdapter {
   setHighlight(_d: LayerDefinition | null, _data: LayerData | null, sel: Selection | null) { this.highlight = sel; }
   marked: string[] = [];
   setMarked(features: readonly { id?: string | number }[]) { this.marked = features.map((f) => String(f.id)); }
+  setTinted() {}
   view: { center: Position; zoom: number } | null = null;
   fitBbox(b: Bbox) { this.fits.push(b); } getView() { return this.view; }
   openPopup(_p: Position, html: string) { this.popup = html; } closePopup() { this.popup = null; } refreshTheme() {}

@@ -171,6 +171,8 @@ class FakeAdapter implements MapAdapter {
   setLayer(def: LayerDefinition, d: LayerData | null) { this.layers.set(def.id, d); }
   setLabels() {} setHighlight(_d: LayerDefinition | null, _x: LayerData | null, _s: Selection | null) {}
   setMarked(features: readonly { properties?: Record<string, unknown> | null }[]) { this.marked = features.map((f) => String(f.properties?.UnitID ?? f.properties?.UNIT_ID)); }
+  tinted: Record<string, string[]> = {};
+  setTinted(groups: readonly { tone: string; features: readonly { properties?: Record<string, unknown> | null }[] }[]) { this.tinted = Object.fromEntries(groups.map((g) => [g.tone, g.features.map((f) => String(f.properties?.UnitID))])); }
   fitBbox(_b: Bbox) {} getView() { return null; }
   openPopup(_p: Position, html: string) { this.popup = html; } closePopup() { this.popup = null; } refreshTheme() {}
   click(p: Position) { this.events.onClick(p); }

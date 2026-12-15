@@ -10,6 +10,9 @@ import type { Bbox } from "../geo/geometry";
 export interface MapView { center: Position; zoom: number }
 export interface Selection { layerId: LayerId; featureId: string }
 
+/** Features filled in one tone by `setTinted`. */
+export interface TintGroup { tone: string; features: readonly Feature[] }
+
 export interface MapAdapterEvents {
   onClick(lonLat: Position): void;
   onViewChange(view: MapView): void;
@@ -30,6 +33,12 @@ export interface MapAdapter {
   setHighlight(def: LayerDefinition | null, data: LayerData | null, sel: Selection | null): void;
   /** Outline a set of features picked for analysis (independent of the single click highlight); empty clears. Idempotent. */
   setMarked(features: readonly Feature[]): void;
+  /**
+   * Fill groups of features in a named tone, drawn under the marked outline and
+   * the click highlight. Each tone reads the tokens `--gis-tint-<tone>-line` and
+   * `--gis-tint-<tone>-fill`. Empty clears. Idempotent.
+   */
+  setTinted(groups: readonly TintGroup[]): void;
   fitBbox(bbox: Bbox, paddingPx?: number): void;
   getView(): MapView | null;
   openPopup(lonLat: Position, html: string): void;

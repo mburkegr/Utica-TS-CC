@@ -12,6 +12,8 @@
   --gis-highlight-line:var(--navy-500);--gis-highlight-fill:var(--sky-500);
   /* Units picked for analysis: magenta, a hue no unit status or D&C band uses. */
   --gis-marked-line:#B0166E;--gis-marked-fill:#E25AA8;
+  /* Frio risk colors set on the map (setTinted tones green, yellow, red). */
+  --gis-tint-green-line:#1B7A35;--gis-tint-green-fill:#2FA84F;--gis-tint-yellow-line:#A68A00;--gis-tint-yellow-fill:#F2D21B;--gis-tint-red-line:#A3201B;--gis-tint-red-fill:#E0413A;
   --gis-tc-line:var(--navy-600);--gis-tc-fill:var(--navy-300);--gis-label-tc-text:#FFFFFF;--gis-label-tc-bg:var(--navy-600);--gis-label-tc-ring:rgba(255,255,255,.85);
   --gis-unit-eff-line:#1F6F4A;--gis-unit-eff-fill:#4FA97D;
   --gis-unit-pen-line:#9A6A16;--gis-unit-pen-fill:#DDA83C;
@@ -44,6 +46,7 @@
     --gis-township-line:var(--sky-500);--gis-township-fill:var(--sky-500);
     --gis-highlight-line:var(--pale-100);--gis-highlight-fill:var(--sky-500);
     --gis-marked-line:#FF8AD0;--gis-marked-fill:#C2187A;
+    --gis-tint-green-line:#7EE09A;--gis-tint-green-fill:#2E9E4C;--gis-tint-yellow-line:#FFE873;--gis-tint-yellow-fill:#C9A80F;--gis-tint-red-line:#FF8F88;--gis-tint-red-fill:#C93A33;
     --gis-tc-line:var(--pale-200);--gis-tc-fill:var(--sky-400);--gis-label-tc-text:var(--navy-900);--gis-label-tc-bg:var(--pale-200);--gis-label-tc-ring:rgba(18,26,36,.85);
     --gis-unit-eff-line:#6FD3A2;--gis-unit-eff-fill:#2E8A62;
     --gis-unit-pen-line:#F0C46A;--gis-unit-pen-fill:#A9791F;
@@ -72,6 +75,7 @@
   --gis-township-line:var(--sky-500);--gis-township-fill:var(--sky-500);
   --gis-highlight-line:var(--pale-100);--gis-highlight-fill:var(--sky-500);
   --gis-marked-line:#FF8AD0;--gis-marked-fill:#C2187A;
+  --gis-tint-green-line:#7EE09A;--gis-tint-green-fill:#2E9E4C;--gis-tint-yellow-line:#FFE873;--gis-tint-yellow-fill:#C9A80F;--gis-tint-red-line:#FF8F88;--gis-tint-red-fill:#C93A33;
   --gis-tc-line:var(--pale-200);--gis-tc-fill:var(--sky-400);--gis-label-tc-text:var(--navy-900);--gis-label-tc-bg:var(--pale-200);--gis-label-tc-ring:rgba(18,26,36,.85);
   --gis-unit-eff-line:#6FD3A2;--gis-unit-eff-fill:#2E8A62;
   --gis-unit-pen-line:#F0C46A;--gis-unit-pen-fill:#A9791F;
@@ -215,6 +219,19 @@
 .gis-attr-key{display:block;font-size:10px;opacity:.75;font-family:var(--mono,monospace)}
 .gis-detail-actions{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}
 .gis-detail-actions .btn{padding:5px 10px;font-size:12px}
+/* Frio risk color picker in the selection drawer. */
+.gis-risk{margin:4px 0 10px;padding:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.gis-risk-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 6px}
+.gis-risk-row .btn{padding:5px 10px;font-size:12px}
+.gis-risk-btn{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;font:inherit;font-size:12px;font-weight:600;border-radius:6px;border:1px solid var(--line-strong);background:transparent;color:var(--text);cursor:pointer}
+.gis-risk-btn.on{border-width:2px;padding:4px 9px}
+.gis-risk-btn.green.on{border-color:var(--gis-tint-green-line)}.gis-risk-btn.yellow.on{border-color:var(--gis-tint-yellow-line)}.gis-risk-btn.red.on{border-color:var(--gis-tint-red-line)}
+.gis-risk-swatch{width:12px;height:12px;border-radius:3px;display:inline-block}
+.green .gis-risk-swatch,.risk-swatch.green{background:var(--gis-tint-green-fill)}.yellow .gis-risk-swatch,.risk-swatch.yellow{background:var(--gis-tint-yellow-fill)}.red .gis-risk-swatch,.risk-swatch.red{background:var(--gis-tint-red-fill)}
+.frio-risk-factor{border-left:4px solid var(--line);padding-left:8px}.frio-risk-factor.green{border-left-color:var(--gis-tint-green-fill)}.frio-risk-factor.yellow{border-left-color:var(--gis-tint-yellow-fill)}.frio-risk-factor.red{border-left-color:var(--gis-tint-red-fill)}
+.risk-swatch{width:11px;height:11px;border-radius:3px;display:inline-block;vertical-align:-1px;margin-right:5px}
+.gis-risk p{margin:0;font-size:11.5px}
+.gis-risk-error{color:var(--err-text)}
 
 /* Leaflet controls on theme tokens */
 .gis-map .leaflet-bar{border:1px solid var(--line);box-shadow:0 8px 20px -12px rgba(0,0,0,.4);border-radius:8px;overflow:hidden}
