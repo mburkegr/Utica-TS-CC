@@ -265,8 +265,9 @@ existing function and no reconciled result, and there is no Python reference for
 it. It reuses the engine's own pricing (deck or flat, flat-start months, the
 parallel price shift), the deal's default NGL profile (shrink, GPM yield, NGL as
 % of WTI) and its severance and ad valorem, so a PDP well is priced and taxed as
-a development slot is. Gas and NGL costs follow the deal's gas cost method
-(section 13) on the same volumes as `engine/well.ts`. Revenue and taxes are at
+a development slot is. Gas and NGL costs are always split fees (section 13),
+on the same volumes as a split-fee slot in `engine/well.ts`, whatever gas cost
+method the deal uses (see the 2026-12-15 notes below). Revenue and taxes are at
 the well's NRI, LOE and fees at its WI, no capex. Months before the effective date are dropped; each well stops at its
 first month of negative net operating cash flow (the engine's economic limit);
 discounting is the XNPV convention of section 12.
@@ -274,23 +275,23 @@ discounting is the XNPV convention of section 12.
 `tests/pdp.test.ts` proves the consistency rather than assuming it: a PDP well
 fed a slot's own type-curve volumes, at 100% WI and the slot's NRI and costs,
 reproduces the engine's single-well operating cash flow and shut-in month for
-every default-profile slot of every golden case, under both methods: combined
-diff (max relative difference about 2e-15) and split fees with G&P and
+every default-profile slot of every golden case, on split fees with G&P and
 transport on every slot (about 3e-14). Planting a wrong gas severance basis in
 `pdp.ts` makes the first fail by 58%; charging transport on wellhead gas makes
 the second fail. The chart's example as a PDP well (10% WI, 8% NRI) matches it
 to the cent. The test also works one month by hand and checks WI/NRI scaling,
 history, the limit, discounting, price shifts, the PV grid and IRR at a price.
 
-**NGL T&F on recovered barrels under both methods (2026-12-15, owner
-request).** PDP charges the NGL fee on recovered NGL barrels (raw gas x
-recovered GPM / 42) whichever gas cost method the deal uses. Development slots
-are unchanged: on the combined diff they still charge it on theoretical
-(pre-recovery) barrels, so on that method a PDP well and a slot now differ by
-exactly the fee on the barrels not recovered. The combined-diff cross-check
-therefore runs with the NGL fee at zero (every other cost still matches the
-engine to about 1e-15), and two hand checks cover the fee: 100,000 Mcf at 3.0
-GPM and 80% recovery is 5,714.29 recovered bbl, $3,428.57 at $6.00 and 10% WI,
-on both methods. Restoring the pre-recovery fee on the combined diff fails the
-second check ($4,285.71).
+**PDP always on split fees (2026-12-15, owner request).** PDP ignores the
+deal's gas cost method and always charges split fees: G&P and gas LOE on
+wellhead gas, transport on residue gas, NGL T&F on recovered barrels, the gas
+diff as basis only. (An earlier change the same day had moved only the NGL fee
+to recovered barrels on the combined diff; this supersedes it.) Development
+slots are unchanged and still follow the deal's method. The cross-check
+therefore runs the engine's slot on split fees and PDP twice, on that deal and
+on the same deal switched to the combined diff: both reproduce the engine's
+operating cash flow (max relative difference about 3e-14) and shut-in month.
+The chart example and the hand NGL-fee check ($3,428.57 on 5,714.29
+recovered bbl) also hold with the deal on the combined diff. Letting PDP follow
+the deal's method again fails all three.
 
