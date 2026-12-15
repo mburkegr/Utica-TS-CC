@@ -448,6 +448,21 @@ are geographic WGS 84. None of the sources is tracked; rebuild from them with
   `build_frio.py`, and `build_frio.py units gis-data/layers` recomputes them
   in place from the tracked leases layer, so they can be rebuilt without the
   VDR sources (it rewrites the units file byte for byte apart from them).
+- Each lease tract carries `UNIT_SPLIT`: the share of its mapped area inside
+  each unit, largest first, `OUTSIDE` for the part in no unit
+  (`O14130=0.693353;O14131=0.138810;...`). Where unit outlines overlap the
+  shares are scaled so a tract counts once; a part under 1% (a sliver where
+  the two shapefiles' boundaries disagree) goes to the tract's largest unit.
+  Shares add to exactly 1; the largest unit is `Maj_UnitID` on all 1,174
+  tracts; every unit in a split is one `All_UnitID` lists. 372 tracts split
+  across more than one part, and 54.55 net acres fall outside every unit
+  (most of it tract 41-1, 55.7% outside O14572). The Frio Leases popup shows
+  the tract's net acres by unit from it (`frioUnitSplitText`), which assumes
+  net acres are spread evenly over the outline. Split this way, unit acreage
+  differs from the majority-unit totals above (O14130: 38.57 against 104.39).
+  Written by `unit_split` in `build_frio.py`, in the full build and by
+  `build_frio.py split gis-data/layers` on the tracked layers; it is the one
+  step that needs shapely.
 
 TenOaks' `TractIDs` (`L<lease>-R<row>`) are not used as a join: the lease
 numbers match, but the row numbers follow another version of the schedule

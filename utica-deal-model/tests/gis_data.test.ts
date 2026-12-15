@@ -4,7 +4,7 @@
  * every attribute the registry's popups and labels read, and matches its manifest digest.
  */
 import * as fs from "node:fs"; import * as path from "node:path"; import { createHash } from "node:crypto";
-import { LAYER_REGISTRY, validateCollection, indexCollection, bboxWithin, bboxOfGeometry, OHIO_REGION_BBOX, unionBbox, hitTest, labelAnchor, pointInGeometry, placeLabels, operatorOf, OPERATOR_NOT_FILED, phaseOf, PHASE_ORDER, FRIO_EXP_YEARS, filterValue, type Bbox, type FeatureCollection } from "../gis/index";
+import { LAYER_REGISTRY, validateCollection, indexCollection, bboxWithin, bboxOfGeometry, OHIO_REGION_BBOX, unionBbox, hitTest, labelAnchor, pointInGeometry, placeLabels, operatorOf, OPERATOR_NOT_FILED, phaseOf, PHASE_ORDER, FRIO_EXP_YEARS, filterValue, frioUnitSplit, type Bbox, type FeatureCollection } from "../gis/index";
 import manifest from "../gis-data/manifest.json";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -160,7 +160,7 @@ check("hit test outside every layer returns nothing", hitTest([-84.5, 39.1], loa
 const frioLayer = loaded.find((l) => l.def.id === "opt.frio_leases")!;
 const frioF = frioLayer.data.collection.features.map((f) => f.properties!);
 const FRIO_FIELDS = ["LEASE_NO","OGL_REC","BOOK","PAGE","LESSOR","LESSEE","OGL_DATE","PRIM_TERM","EXP_DATE","EXT_TERM","LEASE_STAT","WELLS_HBP","STATE","COUNTY","TOWNSHIP","MAPPING","SEC","TWN","RNG","TAX_PARCEL","LEGAL_DESC","DEPTHS","GROSS_AC","OGL_MI","OGL_WI","TRACT_WI","NET_AC","FRIO_ROY","LESSEE_NRI","TRACT_NRI","NRI_NET_AC","EXT_PMT_DT","EXT_USD_AC","EXT_PMT","UNIT_PMT_O","UNIT_USDAC","UNIT_PMT","COST_FREE","SURF_USE","ROFR","CONSENT","NOTIFY_ASM","PUGH","PUGH_NOTES","POOLING","POOL_SIZE","SHUTIN","SHUTIN_NTS","FORCE_MAJ","OGL_OBLIG","OGL_OBL_NT","ADD_PROV","GEOM_NOTE","Join_Count","Maj_UnitID","All_UnitID"];
-check("Frio: every record carries FRIO_ID, SOURCE_ROW, all 56 source fields in source order, then UNIT_TYPE and UNIT_OPER", frioF.every((p) => Object.keys(p).join(",") === ["FRIO_ID", "SOURCE_ROW", ...FRIO_FIELDS, "UNIT_TYPE", "UNIT_OPER"].join(",")), Object.keys(frioF[0]).length + " keys");
+check("Frio: every record carries FRIO_ID, SOURCE_ROW, all 56 source fields in source order, then UNIT_TYPE, UNIT_OPER and UNIT_SPLIT", frioF.every((p) => Object.keys(p).join(",") === ["FRIO_ID", "SOURCE_ROW", ...FRIO_FIELDS, "UNIT_TYPE", "UNIT_OPER", "UNIT_SPLIT"].join(",")), Object.keys(frioF[0]).length + " keys");
 check("Frio: every field has a readable label in the drawer", Object.keys(frioF[0]).every((k) => !!frioLayer.def.attributeLabels?.[k]), Object.keys(frioF[0]).filter((k) => !frioLayer.def.attributeLabels?.[k]).join(","));
 check("Frio: no asterisk null markers or padded text survive", frioF.every((p) => Object.values(p).every((v) => typeof v !== "string" || (!/^\*+$/.test(v) && v === v.trim()))));
 check("Frio: numeric fields are numbers or null", frioF.every((p) => ["LEASE_NO", "GROSS_AC", "NET_AC", "OGL_WI", "TRACT_NRI", "NRI_NET_AC", "EXT_PMT", "UNIT_PMT", "Join_Count"].every((k) => p[k] === null || typeof p[k] === "number")));
@@ -223,6 +223,23 @@ const wellPdpUnits = [...new Set(fwF.filter((w) => w.Status === "1PDP").map((w) 
 check("Frio PDP filter: 23 units, exactly the units of the 71 PDP wells, every one a named unit", pdpUnits.length === 23 && pdpUnits.join() === wellPdpUnits.join() && fuF.filter((p) => filterValue(pdpSpec, p) === "PDP").every((p) => p["Unit Type"] === "EXISTING"), `${pdpUnits.length}`);
 const nonPdp = fuF.filter((p) => filterValue(pdpSpec, p) === "NOT_PDP");
 check("Frio non-PDP units: 1,650.11 net acres held, 2030 the biggest year at 3,094.79", sumOf(nonPdp, "HBP_NET_AC") === 1650.11 && sumOf(nonPdp, "EXP_2030") === 3094.79 && nonPdp.length === 161, `${sumOf(nonPdp, "HBP_NET_AC")} ${sumOf(nonPdp, "EXP_2030")}`);
+// Each tract's net acres split across the units its outline falls in (UNIT_SPLIT,
+// build_frio.py unit_split): exact shares, the largest the map's majority unit.
+const splitOf = (p: Record<string, unknown>) => frioUnitSplit(p.UNIT_SPLIT);
+const shareSum = (p: Record<string, unknown>) => splitOf(p).reduce((a, x) => a + Math.round(x.share * 1e6), 0);
+check("Frio leases: every tract has a unit split whose shares add to exactly 1, every part a Frio unit or OUTSIDE, largest first",
+  frioF.every((p) => splitOf(p).length > 0 && shareSum(p) === 1e6 && splitOf(p).every((x, i, a) => (x.unit === "OUTSIDE" || unitByShp.has(x.unit)) && x.share > 0 && (i === 0 || a[i - 1].share >= x.share))));
+const allOf = (p: Record<string, unknown>) => new Set(String(p.All_UnitID ?? "").split(",").map((x) => x.trim()));
+check("Frio leases: the largest unit in each split is the tract's majority unit, and every unit in it is one the exporter's join lists",
+  frioF.every((p) => { const u = splitOf(p).filter((x) => x.unit !== "OUTSIDE"); return u[0]?.unit === p.Maj_UnitID && u.every((x) => allOf(p).has(x.unit)); }));
+const byUnit: Record<string, number> = {};
+for (const p of frioF) for (const x of splitOf(p)) byUnit[x.unit] = (byUnit[x.unit] ?? 0) + ((p.NET_AC as number) ?? 0) * x.share;
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const split41 = splitOf(frioF.find((p) => p.FRIO_ID === "41-1")!);
+check("Frio leases: split net acres add back to 7,520.74; 54.55 outside every unit, most of it lease 41 (55.7% of tract 41-1)",
+  r2(Object.values(byUnit).reduce((a, b) => a + b, 0)) === 7520.74 && r2(byUnit.OUTSIDE) === 54.55 && split41.map((x) => `${x.unit}=${x.share}`).join(";") === "OUTSIDE=0.55676;O14572=0.44324"
+  && frioF.filter((p) => splitOf(p).length > 1).length === 372, `${r2(byUnit.OUTSIDE)}`);
+check("Frio leases: by split, O14130 holds 38.57 net acres and O14558 130.50 (104.39 and 76.00 counted by majority unit)", r2(byUnit.O14130) === 38.57 && r2(byUnit.O14558) === 130.5 && r2(fuF.find((u) => u.UnitID === "O14130")!.FRIO_NET_AC as number) === 104.39, `${r2(byUnit.O14130)} ${r2(byUnit.O14558)}`);
 check("Frio: TenOaks Point Pleasant net acres total 7,475.13 against Frio's 7,520.74", sumOf(fuF, "NA_ppls") === 7475.13, String(sumOf(fuF, "NA_ppls")));
 check("Frio: extension payments on primary-term tracts total $19,254,370, by unit and by tract", Math.round(sumOf(fuF, "PRM_EXT_PMT")) === 19254370 && Math.round(sumOf(frioF.filter((p) => p.LEASE_STAT === "PRM Term"), "EXT_PMT")) === 19254370);
 check("Frio: the workbook's None/NA text is restored where the shapefile left it blank", (count(frioF, (p) => p.UNIT_PMT_O).None === 957 && count(frioF, (p) => p.UNIT_PMT_O).Yes === 145 && count(frioF, (p) => p.UNIT_PMT_O).PAID === 3 && count(frioF, (p) => p.UNIT_PMT_O).null === 69), JSON.stringify(count(frioF, (p) => p.UNIT_PMT_O)));
