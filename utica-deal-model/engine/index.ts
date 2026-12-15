@@ -22,4 +22,4 @@ export {
   type PeriodTable, type PeriodMetric, type SlotEur, type DisplayWindow, type DealSummary, type FullCycleSummary, type ProductionSeriesPoint, type CumulativeFcfPoint,
 } from "./reporting";
 export { carryValueBasis, xnpv, carryValuePerAcre, carryForValue, carryValueRates, type CarryValueBasis } from "./carryValue";
-export { runPdp, pdpPv, pdpPvGrid, pdpIrrAtPrice, type PdpWellInput, type PdpAssumptions, type PdpPriceShift, type PdpMonth, type PdpWellResult, type PdpResult } from "./pdp";
+export { runPdp, pdpPv, pdpPvGrid, pdpIrrAtPrice, type PdpWellInput, type PdpAssumptions, type PdpPriceShift, type PdpMonth, type PdpWellResult, type PdpResult, type PdpNglBasis } from "./pdp";

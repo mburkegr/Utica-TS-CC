@@ -10,8 +10,14 @@ export const PDP_CASE_STEPS = [-2, -1, 0, 1, 2] as const;
 
 export function pdpEffectiveDate(setup: PdpSetup, deal: DealInputs): string { return setup.effectiveDate ?? deal.effectiveDate; }
 
+/** The package's NGL profile id when the deal has it; null (the deal default) otherwise, as when an archived package names a profile this deal lacks. */
+export function pdpNglProfileId(setup: PdpSetup, deal: DealInputs): string | null {
+  const id = setup.nglProfileId ?? null;
+  return id !== null && (deal.nglProfiles ?? []).some((p) => p.id === id) ? id : null;
+}
+
 export function pdpAssumptions(setup: PdpSetup, deal: DealInputs): PdpAssumptions {
-  return { effectiveMonth: parseMonth(pdpEffectiveDate(setup, deal)), oilDiff: setup.oilDiff, gasDiff: setup.gasDiff, nglYield: setup.nglYield,
+  return { nglProfileId: pdpNglProfileId(setup, deal), effectiveMonth: parseMonth(pdpEffectiveDate(setup, deal)), oilDiff: setup.oilDiff, gasDiff: setup.gasDiff, nglYield: setup.nglYield,
     oilOpexBbl: setup.oilOpexBbl, gasOpexMcf: setup.gasOpexMcf, nglOpex: setup.nglOpex, fixedLoe: setup.fixedLoe,
     upstreamGpFee: setup.upstreamGpFee ?? 0, gasTransportFee: setup.gasTransportFee ?? 0, applyEconomicLimit: setup.applyEconomicLimit };
 }

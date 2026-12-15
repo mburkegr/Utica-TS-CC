@@ -118,6 +118,31 @@ async function main() {
     ["Upstream G&P ($/WI wellhead Mcf)", "Gas opex ($/WI wellhead Mcf)", "Gas transport ($/WI residue Mcf)", "NGL T&F ($/WI recovered bbl)", "Gas diff to HH ($/Mcf)"].every((l) => labels().includes(l)), labels().filter((l) => /Gas|NGL|G&P/.test(l)).join(" | "));
   check("and the same PV-10 as on a split-fee deal", combPv === pv10 && valuePdp(loaded, comb.inputs.deal, deck).pvSelected === expected.pvSelected, `${combPv} vs ${pv10}`);
 
+  // NGL profile: chosen on the tab from the deal's profiles; the basis line says what was used.
+  cleanup();
+  const d0 = st.inputs.deal;
+  const lean = { id: "lean", name: "Lean", content: { ...d0.content }, recoverEthane: { ...d0.recoverEthane, propane: d0.recoverEthane.propane * 0.5 }, rejectEthane: { ...d0.rejectEthane, propane: d0.rejectEthane.propane * 0.5 },
+    nglShrink: { ...d0.nglShrink }, nglPrices: { ...d0.nglPrices } };
+  const profSt = { ...st, inputs: { ...st.inputs, deal: { ...d0, nglProfiles: [lean] } }, ui: { ...st.ui, tab: "pdp" as const, pdp: loaded } };
+  render(<App data={data} initial={profSt} restoreDraft={false} />);
+  await waitFor(() => screen.getByTestId("pdp-grid"));
+  const basis = () => screen.getByTestId("pdp-ngl-basis").textContent ?? "";
+  check("the NGL basis line names the Default profile and the deal's ethane case", /^NGL: Default profile, ethane rejected \(deal setting\)/.test(basis()) && screen.getByTestId("pdp-pv-selected").textContent === pv10, basis());
+  const profSelect = [...document.querySelectorAll("label.field")].find((l) => l.querySelector(".field-label")?.textContent === "NGL profile")!.querySelector("select")!;
+  check("the NGL profile list is Default plus the deal's profiles", [...profSelect.options].map((o) => o.textContent).join("|") === "Default|Lean");
+  fireEvent.change(profSelect, { target: { value: "lean" } });
+  await waitFor(() => { if (!/^NGL: Lean profile/.test(basis())) throw new Error("not yet"); });
+  const onLean = valuePdp({ ...loaded, nglProfileId: "lean" }, profSt.inputs.deal, deck);
+  check("choosing a profile revalues on its recoveries: the engine's PV-10, below the Default's", screen.getByTestId("pdp-pv-selected").textContent === fmtThousands(onLean.pvSelected, 0) && onLean.pvSelected < expected.pvSelected && onLean.base.ngl.recoveredGpm < expected.base.ngl.recoveredGpm,
+    `${screen.getByTestId("pdp-pv-selected").textContent} vs Default ${pv10}`);
+  let ps = reducer(profSt, { type: "SET_PDP", patch: { nglProfileId: "lean" } });
+  ps = reducer(ps, { type: "REMOVE_NGL_PROFILE", id: "lean" });
+  check("deleting the profile puts the package back on Default", ps.ui.pdp.nglProfileId === null);
+  cleanup();
+  render(<App data={data} initial={{ ...st, ui: { ...st.ui, tab: "pdp" as const, pdp: { ...loaded, nglProfileId: "lean" } } }} restoreDraft={false} />);
+  await waitFor(() => screen.getByTestId("pdp-grid"));
+  check("a package saved on a profile this deal lacks says so, and is valued on Default", !!screen.queryByTestId("pdp-ngl-missing") && /^NGL: Default profile/.test(basis()) && screen.getByTestId("pdp-pv-selected").textContent === pv10);
+
   if (failures) { console.log(`\n${failures} check(s) failed.`); process.exit(1); }
   console.log("\nPDP Valuation tab: all checks passed.");
 }

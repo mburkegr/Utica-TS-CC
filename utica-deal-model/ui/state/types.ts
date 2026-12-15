@@ -47,7 +47,7 @@ export interface FrioSetup {
 }
 /** A producing well on the PDP tab: monthly gross volumes from `start` (UI state; ui/adapters/pdp.ts turns it into engine input). */
 export interface PdpWellRow { id: string; name: string; wi: number; nri: number; start: string; oil: number[]; gas: number[] }
-/** PDP valuation setup. Pricing, NGL and taxes come from the deal's inputs; everything else is here. */
+/** PDP valuation setup. Pricing, taxes, the NGL profiles and the ethane switch come from the deal's inputs; everything else is here. */
 export interface PdpSetup {
   /** Package name (e.g. FRIO): the wells loaded here are one package, archived under this name. */
   name: string;
@@ -55,6 +55,8 @@ export interface PdpSetup {
   /** Valuation date; null follows the deal's effective date. */
   effectiveDate: string | null;
   oilDiff: number; gasDiff: number; nglYield: number;
+  /** Which of the deal's NGL profiles the package uses; null for the deal's default. Absent in packages archived before it existed. */
+  nglProfileId?: string | null;
   oilOpexBbl: number; gasOpexMcf: number; nglOpex: number; fixedLoe: number;
   /** Split fees only (the deal's gas cost method): upstream G&P per wellhead Mcf, gas transportation per residue Mcf. */
   upstreamGpFee: number; gasTransportFee: number;

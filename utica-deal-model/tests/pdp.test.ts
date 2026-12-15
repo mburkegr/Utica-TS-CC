@@ -140,5 +140,27 @@ const chartCombined = runPdp([{ id: "x", name: "Chart", wi: 0.1, nri: 0.08, firs
   { ...A, oilDiff: 0, gasDiff: -0.4, nglYield: 3.0, oilOpexBbl: 0, gasOpexMcf: 0.05, upstreamGpFee: 1.40, gasTransportFee: 0.45, nglOpex: 6.00, fixedLoe: 0 }, { ...chartDeal, gasCostMethod: "combined_diff" }, null).wells[0].rows[0];
 check("the expense-flow chart with the deal on the combined diff still charges G&P and transport: WI expenses ($22,385.71), cash flow $11,168.57", cents(chartCombined.loe, -22385.71) && cents(chartCombined.operatingCf, 11168.57), `${chartCombined.loe.toFixed(2)} ${chartCombined.operatingCf.toFixed(2)}`);
 
+// NGL profile: the package picks one of the deal's profiles. Default content and recoveries are 100% propane (chartDeal);
+// the profile recovers half the propane, so at 3.0 GPM: 1.5 GPM recovered, shrink 1.5 x 0.2/3 = 10%, NGL price
+// 0.5 x $24/42 x 42 / $70 = 17.14% of WTI. 100,000 Mcf raw: 7,142.86 theoretical bbl, 3,571.43 recovered.
+const halfProp = { id: "half", name: "Half propane", content: one1, recoverEthane: { ...one1, propane: 0.5 }, rejectEthane: { ...one1, propane: 0.5 }, nglShrink: { ...zero5, propane: 0.2 / 3 }, nglPrices: { ...zero5, propane: 24 / 42 } };
+const profDeal: DealInputs = { ...chartDeal, nglProfiles: [halfProp] };
+const profWell: PdpWellInput = { id: "x", name: "Prof", wi: 0.1, nri: 0.08, firstMonth: jan, oil: [0], gas: [100000] };
+const profA: PdpAssumptions = { ...feeOnly, nglOpex: 6, applyEconomicLimit: false };
+const onDefault = runPdp([profWell], profA, profDeal, null), onNull = runPdp([profWell], { ...profA, nglProfileId: null }, profDeal, null);
+const onProf = runPdp([profWell], { ...profA, nglProfileId: "half" }, profDeal, null);
+check("no profile, or null, is the deal default: same cash flow, and the basis says Default", onDefault.wells[0].rows[0].operatingCf === onNull.wells[0].rows[0].operatingCf && onDefault.ngl.profileName === "Default" && near(onDefault.ngl.recoveredGpm, 3) && near(onDefault.ngl.shrink, 0.2));
+const pr = onProf.wells[0].rows[0];
+check("on a profile its recoveries set the basis: 1.5 GPM recovered, 10% shrink, 17.14% of WTI", onProf.ngl.profileName === "Half propane" && near(onProf.ngl.recoveredGpm, 1.5) && near(onProf.ngl.shrink, 0.1) && near(onProf.ngl.nglPctOfWti, 0.5 * 24 / 70) && onProf.ngl.recoveryCase === "recover",
+  `${onProf.ngl.recoveredGpm} GPM, shrink ${onProf.ngl.shrink}, ${onProf.ngl.nglPctOfWti}`);
+check("and the cash flow follows it: residue gas 90% of raw, NGL revenue at 17.14% of WTI on theoretical bbl, NGL T&F on 3,571.43 recovered bbl",
+  near(pr.netGas, 100000 * 0.9 * 0.08) && near(pr.nglRevenue, 70 * (0.5 * 24 / 70) * (100000 * 3 / 42) * 0.08) && cents(pr.loe, -6 * 0.1 * 100000 * 1.5 / 42),
+  `residue ${pr.netGas.toFixed(1)}, NGL rev ${pr.nglRevenue.toFixed(2)}, T&F ${pr.loe.toFixed(2)}`);
+const rejectRun = runPdp([profWell], { ...profA, nglProfileId: "half" }, { ...profDeal, ethaneRec: false }, null);
+check("the deal's ethane switch picks the profile's reject case", rejectRun.ngl.recoveryCase === "reject" && rejectRun.ngl.profileName === "Half propane");
+let missingErr = "";
+try { runPdp([profWell], { ...profA, nglProfileId: "gone" }, profDeal, null); } catch (e) { missingErr = e instanceof Error ? e.message : String(e); }
+check("a profile the deal does not have is refused, by id", /NGL profile .* not in the deal \(id 'gone'\)/.test(missingErr), missingErr);
+
 if (failures) { console.log(`\n${failures} PDP check(s) failed.`); process.exit(1); }
 console.log("\nPDP valuation: all checks passed.");

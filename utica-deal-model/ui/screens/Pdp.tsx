@@ -1,10 +1,10 @@
 import React from "react";
 import { useApp } from "../state/context";
-import { NumberField, TextField, MonthField, Toggle, Section, Row, Banner, ConfirmButton } from "../components/fields";
+import { NumberField, TextField, MonthField, Toggle, Select, Section, Row, Banner, ConfirmButton } from "../components/fields";
 import { ExportButtons } from "../components/ExportButtons";
 import type { PdpSetup } from "../state/types";
 import { parsePdpVolumes, type PdpUploadResult } from "../adapters/pdpUpload";
-import { valuePdp, pdpAnnual, pdpEffectiveDate, wellsFromUpload, pdpGridCsv, pdpMonthlyCsv, pdpAnnualCsv, pdpWellsCsv } from "../adapters/pdp";
+import { valuePdp, pdpAnnual, pdpEffectiveDate, pdpNglProfileId, wellsFromUpload, pdpGridCsv, pdpMonthlyCsv, pdpAnnualCsv, pdpWellsCsv } from "../adapters/pdp";
 import { fmtNumber, fmtPct, fmtThousands, fmtMonth, fmtMultiple, fmtTimestamp } from "../format/format";
 import { safeFileStem } from "../format/csv";
 import { monthToIso } from "../../engine/index";
@@ -20,13 +20,17 @@ const pct = (x: number) => `${fmtNumber(x * 100, 4)}%`;
 
 /**
  * PDP valuation: producing wells from uploaded monthly gross volumes, valued
- * with the deal's pricing, NGL and taxes plus the cost assumptions here.
+ * with the deal's pricing and taxes, one of its NGL profiles, and the cost
+ * assumptions here.
  */
 export function Pdp() {
   const { state, dispatch, data } = useApp();
   const setup = state.ui.pdp;
   const deal = state.inputs.deal;
   const set = (patch: Partial<PdpSetup>) => dispatch({ type: "SET_PDP", patch });
+  const nglProfiles = deal.nglProfiles ?? [];
+  const nglProfileId = pdpNglProfileId(setup, deal);
+  const nglProfileMissing = (setup.nglProfileId ?? null) !== null && nglProfileId === null;
   const stem = safeFileStem(setup.name.trim() || state.ui.opportunityName);
 
   const [paste, setPaste] = React.useState("");
@@ -108,7 +112,7 @@ export function Pdp() {
       </Section>
 
       <Section title="Cost assumptions"
-        note={`These apply to every well. Prices, the NGL profile, severance and ad valorem come from the Pricing & NGL and Costs & Taxes tabs, so PDP and development use one deck. PDP always uses split fees, whatever gas cost method the deal uses: upstream G&P and gas LOE on wellhead gas, gas transport on residue gas, NGL T&F on recovered NGL barrels, the gas diff on price only. Revenue and taxes are at each well's NRI; costs are at its WI; fixed LOE per gross well per month. No capex.`}>
+        note={`These apply to every well. Prices, severance and ad valorem come from the Pricing & NGL and Costs & Taxes tabs, so PDP and development use one deck. The NGL profile is chosen here from the deal's profiles (Pricing & NGL tab), with the deal's ethane recover/reject switch: its component recoveries set the residue gas shrink, the recovered barrels NGL T&F is charged on, and the recovery-weighted NGL price. PDP always uses split fees, whatever gas cost method the deal uses: upstream G&P and gas LOE on wellhead gas, gas transport on residue gas, NGL T&F on recovered NGL barrels, the gas diff on price only. Revenue and taxes are at each well's NRI; costs are at its WI; fixed LOE per gross well per month. No capex.`}>
         <Row>
           <Toggle label="Value as of the deal's effective date" checked={setup.effectiveDate === null} onChange={(on) => set({ effectiveDate: on ? null : deal.effectiveDate })} />
           <MonthField label="Effective date" value={pdpEffectiveDate(setup, deal)} disabled={setup.effectiveDate === null} onChange={(iso) => set({ effectiveDate: iso })} help="Volumes before this month are history and not valued; cash flows are discounted to it." />
@@ -118,7 +122,9 @@ export function Pdp() {
           <NumberField label="Oil differential ($/bbl)" value={setup.oilDiff} onChange={(x) => set({ oilDiff: x })} step={0.25} decimals={2} prefix="$" />
           <NumberField label="Gas diff to HH ($/Mcf)" value={setup.gasDiff} onChange={(x) => set({ gasDiff: x })} step={0.05} decimals={2} prefix="$" />
           <NumberField label="NGL yield (GPM, raw gas)" value={setup.nglYield} onChange={(x) => set({ nglYield: x })} step={0.1} min={0} decimals={2} />
+          <Select label="NGL profile" value={nglProfileId ?? ""} options={[{ value: "", label: "Default" }, ...nglProfiles.map((p) => ({ value: p.id, label: p.name }))]} onChange={(id) => set({ nglProfileId: id || null })} width={200} />
         </Row>
+        {nglProfileMissing && <Banner kind="warn"><span data-testid="pdp-ngl-missing">The NGL profile this package was saved with is not in this deal, so it is valued on the Default profile. Choose a profile above to replace it.</span></Banner>}
         <Row>
           <NumberField label="Oil opex ($/bbl)" value={setup.oilOpexBbl} onChange={(x) => set({ oilOpexBbl: x })} step={0.05} min={0} decimals={2} prefix="$" />
           <NumberField label="Upstream G&P ($/WI wellhead Mcf)" value={setup.upstreamGpFee ?? 0} onChange={(x) => set({ upstreamGpFee: x })} step={0.05} min={0} decimals={2} prefix="$" />
@@ -131,6 +137,9 @@ export function Pdp() {
           Pricing: {deal.pricingMode === "file" ? `price deck, flat $${deal.oilPrice.toFixed(2)} oil / $${deal.gasPrice.toFixed(2)} gas from ${fmtMonth(deal.oilFlatStartDate ?? "")} (oil) and ${fmtMonth(deal.gasFlatStartDate ?? "")} (gas)` : `flat $${deal.oilPrice.toFixed(2)} oil / $${deal.gasPrice.toFixed(2)} gas`}.
           {" "}Severance: {deal.useSevTaxPct ? `${deal.oilSevTax}% oil, ${deal.gasSevTax}% gas revenue` : `$${deal.oilSevTax}/bbl oil, $${deal.gasSevTax}/wellhead Mcf gas`}; ad valorem {fmtPct(deal.adValTax, 2)}.
         </p>
+        {v && <p className="muted" data-testid="pdp-ngl-basis">
+          NGL: {v.base.ngl.profileName} profile, ethane {v.base.ngl.recoveryCase === "recover" ? "recovered" : "rejected"} (deal setting). At {fmtNumber(setup.nglYield, 2)} GPM: {fmtNumber(v.base.ngl.recoveredGpm, 2)} GPM recovered, residue gas shrink {fmtPct(v.base.ngl.shrink, 2)}, NGL price {fmtPct(v.base.ngl.nglPctOfWti, 1)} of WTI (recovery-weighted, applied to every NGL barrel at the yield).
+        </p>}
       </Section>
 
       {!setup.wells.length && <div className="empty" data-testid="pdp-empty"><h3>No PDP wells loaded</h3><p>Load monthly volumes above to value the wells. The PV table, offer test and annual cash flow appear here once wells are loaded.</p></div>}
@@ -201,7 +210,7 @@ export function Pdp() {
 /**
  * The package on screen: its name, Archive Package, and the archived packages
  * to open or delete. Opening replaces the wells and every PDP assumption on
- * screen with the saved ones; pricing, NGL and taxes still come from the deal.
+ * screen with the saved ones; pricing, taxes and the NGL profiles still come from the deal.
  */
 function PdpPackage({ setup, onLoad, onName }: { setup: PdpSetup; onLoad: (s: PdpSetup) => void; onName: (name: string) => void }) {
   const archive = usePdpArchive();
@@ -236,7 +245,7 @@ function PdpPackage({ setup, onLoad, onName }: { setup: PdpSetup; onLoad: (s: Pd
   };
 
   return (
-    <Section title="PDP package" note="Name the package (e.g. FRIO); the wells loaded below are that package. Archive Package saves the wells with every month of their volumes and the assumptions on this tab, for everyone who can open this page. Pricing, NGL and taxes are not saved with it: they come from the deal on screen.">
+    <Section title="PDP package" note="Name the package (e.g. FRIO); the wells loaded below are that package. Archive Package saves the wells with every month of their volumes and the assumptions on this tab, for everyone who can open this page. Pricing, taxes and the NGL profiles themselves are not saved with it: they come from the deal on screen. The package keeps which NGL profile it uses.">
       <Row>
         <TextField label="Package name" value={setup.name} onChange={onName} placeholder="e.g. FRIO" width={260} />
         {archive.available === true && (existing
