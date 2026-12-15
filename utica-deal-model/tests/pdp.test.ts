@@ -91,7 +91,11 @@ check("NRI scales revenue and taxes only", near(lowNri.revenue, 29000) && near(l
 const unitDeal: DealInputs = { ...deal, useSevTaxPct: false, oilSevTax: 0.1, gasSevTax: 0.025 };
 const ng = runPdp([one], { ...A, nglYield: 4.2 }, unitDeal, null).wells[0].rows[0];
 const shrink = 1 - ng.netGas / (3000 * 0.8);
-check("NGL volume and residue gas from GPM and shrink", near(ng.netNgl, 3000 * 4.2 / 42 * 0.8) && shrink > 0 && shrink < 0.5, `NGL ${ng.netNgl.toFixed(1)} bbl net, shrink ${(shrink * 100).toFixed(2)}%`);
+const ngBasis = runPdp([one], { ...A, nglYield: 4.2 }, unitDeal, null).ngl;
+check("NGL volume is sales barrels (raw gas x recovered GPM / 42); residue gas from shrink", ngBasis.recoveredGpm > 0 && ngBasis.recoveredGpm < 4.2 && near(ng.netNgl, 3000 * ngBasis.recoveredGpm / 42 * 0.8) && shrink > 0 && shrink < 0.5,
+  `NGL ${ng.netNgl.toFixed(1)} bbl net at ${ngBasis.recoveredGpm.toFixed(3)} of 4.2 GPM, shrink ${(shrink * 100).toFixed(2)}%`);
+check("NGL revenue is the engine's: recovered barrels at the per-sales-barrel price equal the full yield at the recovery-weighted basket",
+  near(ng.nglRevenue, 70 * ngBasis.nglPctOfWti * (3000 * 4.2 / 42) * 0.8) && near(ngBasis.salesPctOfWti * ngBasis.recoveredGpm, ngBasis.nglPctOfWti * 4.2), `${ng.nglRevenue.toFixed(2)}`);
 check("unit gas severance is on net wellhead gas", near(-ng.taxes, 0.1 * 800 + 0.025 * 2400 + 0.02 * ng.revenue));
 
 // History, economic limit, discounting.
@@ -153,8 +157,8 @@ check("no profile, or null, is the deal default: same cash flow, and the basis s
 const pr = onProf.wells[0].rows[0];
 check("on a profile its recoveries set the basis: 1.5 GPM recovered, 10% shrink, 17.14% of WTI", onProf.ngl.profileName === "Half propane" && near(onProf.ngl.recoveredGpm, 1.5) && near(onProf.ngl.shrink, 0.1) && near(onProf.ngl.nglPctOfWti, 0.5 * 24 / 70) && onProf.ngl.recoveryCase === "recover",
   `${onProf.ngl.recoveredGpm} GPM, shrink ${onProf.ngl.shrink}, ${onProf.ngl.nglPctOfWti}`);
-check("and the cash flow follows it: residue gas 90% of raw, NGL revenue at 17.14% of WTI on theoretical bbl, NGL T&F on 3,571.43 recovered bbl",
-  near(pr.netGas, 100000 * 0.9 * 0.08) && near(pr.nglRevenue, 70 * (0.5 * 24 / 70) * (100000 * 3 / 42) * 0.08) && cents(pr.loe, -6 * 0.1 * 100000 * 1.5 / 42),
+check("and the cash flow follows it: residue gas 90% of raw, 3,571.43 sales bbl (285.71 net) at $24.00 (34.29% of WTI), NGL T&F on those barrels",
+  near(pr.netGas, 100000 * 0.9 * 0.08) && near(pr.netNgl, 100000 * 1.5 / 42 * 0.08) && near(onProf.ngl.salesPctOfWti, 24 / 70) && near(pr.nglRevenue, 70 * (0.5 * 24 / 70) * (100000 * 3 / 42) * 0.08) && cents(pr.loe, -6 * 0.1 * 100000 * 1.5 / 42),
   `residue ${pr.netGas.toFixed(1)}, NGL rev ${pr.nglRevenue.toFixed(2)}, T&F ${pr.loe.toFixed(2)}`);
 const rejectRun = runPdp([profWell], { ...profA, nglProfileId: "half" }, { ...profDeal, ethaneRec: false }, null);
 check("the deal's ethane switch picks the profile's reject case", rejectRun.ngl.recoveryCase === "reject" && rejectRun.ngl.profileName === "Half propane");

@@ -165,6 +165,11 @@ async function main() {
   await waitFor(() => screen.getByTestId("pdp-grid"));
   const basis = () => screen.getByTestId("pdp-ngl-basis").textContent ?? "";
   check("the NGL basis line names the Default profile and the deal's ethane case", /^NGL: Default profile, ethane rejected \(deal setting\)/.test(basis()) && screen.getByTestId("pdp-pv-selected").textContent === pv10, basis());
+  const b0 = expected.base.ngl;
+  check("the basis line quotes the recovered barrels' price per barrel", basis().includes(`NGL volumes are the recovered (sales) barrels, priced at ${(b0.salesPctOfWti * 100).toFixed(1)}% of WTI per barrel.`) && b0.salesPctOfWti > b0.nglPctOfWti, basis());
+  const alphaGas = loaded.wells[0].gas.slice(2).reduce((t, x, i) => (i < expected.base.wells[0].rows.length ? t + x : t), 0);
+  check("net NGL barrels are recovered barrels: Alpha's total is its valued raw gas x recovered GPM / 42 x NRI",
+    Math.abs(expected.base.wells[0].totals.netNgl - alphaGas * b0.recoveredGpm / 42 * 0.4) < 1e-6 * expected.base.wells[0].totals.netNgl, `${expected.base.wells[0].totals.netNgl.toFixed(1)} vs ${(alphaGas * b0.recoveredGpm / 42 * 0.4).toFixed(1)}`);
   const profSelect = [...document.querySelectorAll("label.field")].find((l) => l.querySelector(".field-label")?.textContent === "NGL profile")!.querySelector("select")!;
   check("the NGL profile list is Default plus the deal's profiles", [...profSelect.options].map((o) => o.textContent).join("|") === "Default|Lean");
   fireEvent.change(profSelect, { target: { value: "lean" } });

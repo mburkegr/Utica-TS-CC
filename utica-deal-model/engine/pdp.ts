@@ -11,8 +11,12 @@
  *  - NGLs from the package's NGL profile (one of the deal's, or its default;
  *    owner request, 2026-12-15) and the deal's ethane recover/reject switch,
  *    through the engine's own calcNglFactors: residue gas = raw gas x
- *    (1 - shrink), NGL bbl = raw gas x GPM / 42, NGL $/bbl = WTI x the
- *    profile's recovery-weighted % of WTI;
+ *    (1 - shrink). NGL volumes are sales (recovered) barrels, raw gas x
+ *    recovered GPM / 42, priced per recovered barrel at WTI x the recovered
+ *    components' average % of WTI (owner request, 2026-12-15). The revenue is
+ *    the engine's: it reports barrels at the full yield priced at the
+ *    recovery-weighted basket, which is the same dollars; only the barrels
+ *    (and so BOE, reserves and BOE/d) differ;
  *  - severance and ad valorem from the deal's tax settings, on net revenue
  *    (gas severance per Mcf is on wellhead volume, as in the engine);
  *  - gas and NGL costs always by split fees, whatever the deal's
@@ -98,7 +102,10 @@ export interface PdpNglBasis {
   shrink: number;
   /** GPM recovered, of the yield. */
   recoveredGpm: number;
+  /** The engine's NGL price: % of WTI per barrel at the full yield (recovery-weighted). */
   nglPctOfWti: number;
+  /** PDP's NGL price: % of WTI per recovered (sales) barrel; 0 when nothing is recovered. */
+  salesPctOfWti: number;
 }
 
 export interface PdpPriceShift { oil: number; gas: number }
@@ -165,7 +172,8 @@ export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInput
       const f = calcNglFactors({ nglYield, ngl: pdpNglComponents(id, deal) }, g);
       let recoveredGpm = 0;
       for (const d of f.detail) recoveredGpm += d.salesVolumeFactor;
-      b = { profileName: f.profileName, recoveryCase: f.recoveryCase, shrink: f.shrink, recoveredGpm, nglPctOfWti: f.nglPctOfWti };
+      const salesPctOfWti = recoveredGpm > 0 ? (f.nglPctOfWti * nglYield) / recoveredGpm : 0;
+      b = { profileName: f.profileName, recoveryCase: f.recoveryCase, shrink: f.shrink, recoveredGpm, nglPctOfWti: f.nglPctOfWti, salesPctOfWti };
       bases.set(key, b);
     }
     return b;
@@ -175,7 +183,7 @@ export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInput
   const out: PdpWellResult[] = wells.map((w) => {
     const c: PdpCosts = w.costs ?? a;
     const basis = basisFor(w.nglProfileId === undefined ? a.nglProfileId ?? null : w.nglProfileId, c.nglYield);
-    const { shrink, recoveredGpm, nglPctOfWti } = basis;
+    const { shrink, recoveredGpm, salesPctOfWti } = basis;
     const months: MonthIndex[] = [];
     const idx: number[] = [];
     for (let i = 0; i < Math.max(w.oil.length, w.gas.length); i++) {
@@ -189,15 +197,15 @@ export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInput
       const i = idx[k];
       const rawGas = w.gas[i] ?? 0, grossOil = w.oil[i] ?? 0;
       const grossGas = rawGas * (1 - shrink);
-      const grossNgl = (rawGas * c.nglYield) / GALLONS_PER_BARREL;
+      const grossNgl = (rawGas * recoveredGpm) / GALLONS_PER_BARREL; // sales (recovered) barrels
       const netOil = grossOil * w.nri, netGas = grossGas * w.nri, netNgl = grossNgl * w.nri;
       const oilRevenue = (prices[k].indexOilPrice + c.oilDiff) * netOil;
       const gasRevenue = (prices[k].indexGasPrice + c.gasDiff) * netGas;
-      const nglRevenue = prices[k].indexOilPrice * nglPctOfWti * netNgl;
+      const nglRevenue = prices[k].indexOilPrice * salesPctOfWti * netNgl;
       const revenue = oilRevenue + gasRevenue + nglRevenue;
       // Split fees always: the deal's gas cost method does not apply to PDP.
       const variable = grossOil * c.oilOpexBbl + rawGas * (c.gasOpexMcf + c.upstreamGpFee) + grossGas * c.gasTransportFee
-        + ((rawGas * recoveredGpm) / GALLONS_PER_BARREL) * c.nglOpex;
+        + grossNgl * c.nglOpex;
       const loe = -w.wi * (variable + c.fixedLoe);
       const sev = g.useSevTaxPct ? g.oilSevTax * oilRevenue + g.gasSevTax * gasRevenue : g.oilSevTax * netOil + g.gasSevTax * (netGas / (1 - shrink));
       const taxes = -(g.adValTax * revenue + sev);
