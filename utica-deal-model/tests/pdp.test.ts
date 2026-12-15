@@ -26,7 +26,7 @@ console.log("\nPDP valuation");
 
 // ---- 1. consistency with the engine's single-well economics, under each gas cost method ----
 const CASES = ["C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C10", "C11", "C12"];
-function crossCheck(split: boolean) {
+function crossCheck(split: boolean, noNglFee = false) {
   let slotsCompared = 0, monthsCompared = 0, worst = 0, shutInMismatch = 0;
   const shutInSeen = { limit: 0, curveEnd: 0 };
   for (const c of CASES) {
@@ -34,7 +34,7 @@ function crossCheck(split: boolean) {
     const base: DealInputs = toDealInputs(L0.run_deal_inputs_after_app_preprocessing);
     // Split fees: the chart's G&P and transport on every slot, on top of the case's own opex.
     const deal: DealInputs = split ? { ...base, gasCostMethod: "split_fees" } : base;
-    const inputs = toSlotInputs(L0.model_slot_df_after_app_preprocessing as Frame).map((x) => (split ? { ...x, upstreamGpFee: 1.40, gasTransportFee: 0.45 } : x));
+    const inputs = toSlotInputs(L0.model_slot_df_after_app_preprocessing as Frame).map((x) => (split ? { ...x, upstreamGpFee: 1.40, gasTransportFee: 0.45 } : x)).map((x) => (noNglFee ? { ...x, nglOpex: 0 } : x));
     const slots = prepareSlotInputs(inputs, deal);
     const g = prepareGlobalAssumptions(deal);
     for (const s of slots) {
@@ -64,8 +64,10 @@ function crossCheck(split: boolean) {
   }
   return { slotsCompared, monthsCompared, worst, shutInMismatch, shutInSeen };
 }
+// Under the combined diff PDP charges the NGL fee on recovered barrels and a slot on theoretical ones (owner request,
+// 2026-12-15), so that method is reconciled with the fee at zero; the fee itself is checked by hand below.
 for (const split of [false, true]) {
-  const x = crossCheck(split), tag = split ? "split fees" : "combined diff (original)";
+  const x = crossCheck(split, !split), tag = split ? "split fees" : "combined diff (original), NGL fee aside";
   check(`${tag}: a PDP well on a slot's type curve gives the engine's operating cash flow, every month`, x.slotsCompared > 0 && x.worst <= 1e-12, `${x.slotsCompared} slots, ${x.monthsCompared} months, max rel diff ${x.worst.toExponential(1)}`);
   check(`${tag}: and the same shut-in month (economic limit or end of volumes)`, x.shutInMismatch === 0 && x.shutInSeen.limit > 0, `${x.shutInSeen.limit} hit the limit, ${x.shutInSeen.curveEnd} ran to curve end, ${x.shutInMismatch} mismatches`);
 }
@@ -125,6 +127,15 @@ const chart = runPdp([{ id: "x", name: "Chart", wi: 0.1, nri: 0.08, firstMonth: 
   { ...A, oilDiff: 0, gasDiff: -0.4, nglYield: 3.0, oilOpexBbl: 0, gasOpexMcf: 0.05, upstreamGpFee: 1.40, gasTransportFee: 0.45, nglOpex: 6.00, fixedLoe: 0 }, chartDeal, null).wells[0].rows[0];
 const cents = (x: number, y: number) => Math.abs(x - y) < 0.005;
 check("the expense-flow chart as a PDP well: revenue $33,554.29, WI expenses ($22,385.71), cash flow $11,168.57", cents(chart.revenue, 33554.29) && cents(chart.loe, -22385.71) && cents(chart.operatingCf, 11168.57), `${chart.revenue.toFixed(2)} ${chart.loe.toFixed(2)} ${chart.operatingCf.toFixed(2)}`);
+
+// NGL T&F on recovered barrels under either method: 100,000 Mcf at 3.0 GPM is 7,142.86 theoretical bbl; at 80%
+// propane recovery 5,714.29 recovered. $6.00/bbl at 10% WI is $3,428.57 recovered ($4,285.71 if theoretical).
+const recDeal: DealInputs = { ...chartDeal, recoverEthane: { ...one1, propane: 0.8 }, rejectEthane: { ...one1, propane: 0.8 } };
+const feeOnly = { ...A, oilDiff: 0, gasDiff: 0, nglYield: 3.0, oilOpexBbl: 0, gasOpexMcf: 0, upstreamGpFee: 0, gasTransportFee: 0, fixedLoe: 0 };
+const feeRun = (method: "split_fees" | "combined_diff", fee: number) => runPdp([{ id: "x", name: "Fee", wi: 0.1, nri: 0.08, firstMonth: jan, oil: [0], gas: [100000] }], { ...feeOnly, nglOpex: fee, applyEconomicLimit: false }, { ...recDeal, gasCostMethod: method }, null).wells[0].rows[0].loe;
+const feeSplit = feeRun("split_fees", 6) - feeRun("split_fees", 0), feeCombined = feeRun("combined_diff", 6) - feeRun("combined_diff", 0);
+check("NGL T&F is $6.00 x 10% WI x 5,714.29 recovered bbl = $3,428.57 under split fees", cents(feeSplit, -3428.57), feeSplit.toFixed(2));
+check("and the same on the combined diff, not $4,285.71 on 7,142.86 pre-recovery bbl", cents(feeCombined, -3428.57), feeCombined.toFixed(2));
 
 if (failures) { console.log(`\n${failures} PDP check(s) failed.`); process.exit(1); }
 console.log("\nPDP valuation: all checks passed.");

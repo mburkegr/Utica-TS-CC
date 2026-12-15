@@ -77,7 +77,9 @@ it produced.
 Pricing, the NGL profile, taxes and the gas and NGL cost method (split fees or
 combined diff) come from the Pricing & NGL and Costs & Taxes tabs; differentials,
 NGL yield, LOE and fees are set on the PDP tab, on the same volume basis as a
-development slot. The tab shows PV
+development slot, with one exception: PDP charges NGL T&F on recovered NGL
+barrels under either method, where a development slot on the combined diff
+charges it on pre-recovery barrels. The tab shows PV
 at a headline rate, a PV table by discount rate and price case, the IRR at a
 purchase price, and annual cash flow, each with a CSV. The calculation is
 `engine/pdp.ts` (ENGINE_VALIDATION_SUMMARY.md section 14). The setup is kept in
