@@ -282,3 +282,15 @@ the second fail. The chart's example as a PDP well (10% WI, 8% NRI) matches it
 to the cent. The test also works one month by hand and checks WI/NRI scaling,
 history, the limit, discounting, price shifts, the PV grid and IRR at a price.
 
+**NGL T&F on recovered barrels under both methods (2026-12-15, owner
+request).** PDP charges the NGL fee on recovered NGL barrels (raw gas x
+recovered GPM / 42) whichever gas cost method the deal uses. Development slots
+are unchanged: on the combined diff they still charge it on theoretical
+(pre-recovery) barrels, so on that method a PDP well and a slot now differ by
+exactly the fee on the barrels not recovered. The combined-diff cross-check
+therefore runs with the NGL fee at zero (every other cost still matches the
+engine to about 1e-15), and two hand checks cover the fee: 100,000 Mcf at 3.0
+GPM and 80% recovery is 5,714.29 recovered bbl, $3,428.57 at $6.00 and 10% WI,
+on both methods. Restoring the pre-recovery fee on the combined diff fails the
+second check ($4,285.71).
+
