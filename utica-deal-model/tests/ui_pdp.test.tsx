@@ -13,7 +13,7 @@ import { inputSignature } from "../ui/state/signature";
 import { reducer } from "../ui/state/reducer";
 import { DRAFT_KEY, saveDraft } from "../ui/state/draft";
 import { parsePdpVolumes, parseUploadMonth } from "../ui/adapters/pdpUpload";
-import { valuePdp, wellsFromUpload, pdpWellsCsv } from "../ui/adapters/pdp";
+import { valuePdp, wellsFromUpload, pdpWellsCsv, uploadFeeProfiles } from "../ui/adapters/pdp";
 import { fmtThousands } from "../ui/format/format";
 import { deck, lib } from "./adapters";
 
@@ -44,6 +44,25 @@ async function main() {
   check("duplicate months, unreadable months and negative volumes are each refused by row", bad.wells.length === 0 && bad.errors.length === 3 && /Row 3/.test(bad.errors[0]) && /Row 4/.test(bad.errors[1]) && /Row 5/.test(bad.errors[2]), bad.errors.join(" | "));
   const rows = wellsFromUpload(tsv.wells);
   check("loaded wells carry the file's WI and NRI (a blank row takes the well's value from its other rows)", rows[0].wi === 0.5 && rows[0].nri === 0.4);
+
+  // ---- fee profile column ----
+  const feeCsv = "Well,Month,Oil,Gas,WI,NRI,Fee Profile\nA,2027-01,10,20,0.5,0.4,High G&P\nA,2027-02,9,18,,,\nB,2027-01,10,20,0.5,0.4,  high  g&p \nC,2027-01,10,20,0.5,0.4,Default\nD,2027-01,10,20,0.5,0.4,\nE,2027-01,10,20,0.5,0.4,Lean Gas\nE,2027-02,9,18,,,Rich\nE,2027-03,8,16,,,Rich\n";
+  const fr = parsePdpVolumes(feeCsv);
+  const feeOf = (n: string) => fr.wells.find((w) => w.name === n)?.feeProfile;
+  check("Fee Profile column: read once per well, blank rows take it from the well's other rows; blank or Default means none",
+    fr.errors.length === 0 && feeOf("A") === "High G&P" && feeOf("B") === "high g&p" && feeOf("C") === undefined && feeOf("D") === undefined && feeOf("E") === "Lean Gas", JSON.stringify(fr.wells.map((w) => w.feeProfile)));
+  check("a well naming two fee profiles keeps the first, with one warning", fr.warnings.filter((w) => /^E: fee profile differs/.test(w)).length === 1, fr.warnings.join(" | "));
+  check("the column is optional, and 'Fee' or 'Cost profile' also name it", parsePdpVolumes("Well,Month,Oil,Gas,WI,NRI\nA,2027-01,1,1,1,0.8\n").wells[0].feeProfile === undefined
+    && parsePdpVolumes("Well,Month,Oil,Gas,WI,NRI,Cost Profile\nA,2027-01,1,1,1,0.8,X\n").wells[0].feeProfile === "X" && parsePdpVolumes("Well,Month,Oil,Gas,WI,NRI,Fee\nA,2027-01,1,1,1,0.8,Y\n").wells[0].feeProfile === "Y");
+  const have = { ...defaultPdp(), upstreamGpFee: 1.6, feeProfiles: [{ id: "fee-up-1", name: "High G&P", oilDiff: -9, gasDiff: -0.8, nglYield: 5, oilOpexBbl: 2, gasOpexMcf: 0.1, nglOpex: 7, upstreamGpFee: 2.75, gasTransportFee: 0.6, fixedLoe: 4000 }] };
+  const uf = uploadFeeProfiles(fr.wells, have);
+  const leanFee = uf.feeProfiles.find((p) => p.name === "Lean Gas");
+  check("names match the package's profiles ignoring case and spacing; a new name becomes a copy of the Default costs, with an id of its own",
+    uf.idOf("high g&p") === "fee-up-1" && uf.feeProfiles.length === 2 && !!leanFee && leanFee.id !== "fee-up-1" && leanFee.upstreamGpFee === 1.6 && leanFee.fixedLoe === have.fixedLoe && uf.idOf(undefined) === null,
+    JSON.stringify(uf.summary));
+  check("the summary counts wells per profile and marks the new ones", JSON.stringify(uf.summary) === JSON.stringify([{ name: "High G&P", wells: 2, isNew: false }, { name: "Lean Gas", wells: 1, isNew: true }]));
+  const ur = wellsFromUpload(fr.wells, [], uf.idOf);
+  check("loaded wells carry the profile's id; the others none", ur.find((w) => w.name === "B")?.feeProfileId === "fee-up-1" && ur.find((w) => w.name === "E")?.feeProfileId === leanFee?.id && !("feeProfileId" in ur.find((w) => w.name === "C")!));
 
   // ---- the tab ----
   const st0 = initialState(deck);
@@ -195,6 +214,20 @@ async function main() {
   render(<App data={data} initial={{ ...st, ui: { ...st.ui, tab: "pdp" as const, pdp: { ...loaded, wells: loaded.wells.map((w, i) => (i === 0 ? { ...w, nglProfileId: "gone" } : w)) } } }} restoreDraft={false} />);
   await waitFor(() => screen.getByTestId("pdp-grid"));
   check("a well saved on an NGL profile this deal lacks is named in a warning and valued on the package's", /^Alpha 1H: the NGL profile/.test(screen.queryByTestId("pdp-well-ngl-missing")?.textContent ?? "") && screen.getByTestId("pdp-pv-selected").textContent === pv10);
+
+  // Pasting a file with a Fee Profile column: the banner lists the profiles, loading puts each well on its own.
+  cleanup();
+  render(<App data={data} initial={{ ...st, ui: { ...st.ui, tab: "pdp" as const } }} restoreDraft={false} />);
+  await waitFor(() => screen.getByTestId("pdp-empty"));
+  fireEvent.change(screen.getByTestId("pdp-paste"), { target: { value: lines.map((l, i) => l + (i === 0 ? "\tFee Profile" : l.startsWith("Beta") && i % 7 === 0 ? "\tHigh G&P" : "\t")).join("\n") } });
+  fireEvent.click(screen.getByTestId("pdp-read-paste"));
+  await waitFor(() => screen.getByTestId("pdp-parsed-fees"));
+  check("the read banner lists the file's fee profiles before loading", screen.getByTestId("pdp-parsed-fees").textContent === "Fee profiles: High G&P (1 well, new: a copy of Default to fill in); any other well on Default.", screen.getByTestId("pdp-parsed-fees").textContent ?? "");
+  fireEvent.click(screen.getByTestId("pdp-replace"));
+  await waitFor(() => screen.getByTestId("pdp-grid"));
+  const betaSel = document.querySelector("select[data-pdp-fee='Beta 2H']") as HTMLSelectElement, alphaSel = document.querySelector("select[data-pdp-fee='Alpha 1H']") as HTMLSelectElement;
+  check("loading adds the profile and puts Beta on it; Alpha stays on Default; the value is unchanged until the profile's costs change",
+    betaSel.selectedOptions[0]?.textContent === "High G&P" && alphaSel.value === "" && !!document.querySelector("[data-pdp-fee-profile='High G&P']") && screen.getByTestId("pdp-pv-selected").textContent === pv10);
 
   if (failures) { console.log(`\n${failures} check(s) failed.`); process.exit(1); }
   console.log("\nPDP Valuation tab: all checks passed.");
