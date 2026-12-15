@@ -84,10 +84,10 @@
     },
     "frio_units": {
       "file": "gis-data/layers/Frio_Units_EPSG4326.geojson",
-      "sha256": "3c6d88732a5174b0282b3faa52ba640a5cf4c45f580ceb5c6fd26a5b1d66fa5a",
+      "sha256": "be903a5b810566eb195b6b31e2c4b14b8ab7a0a503e729fba7d30b876de73a9d",
       "asset": {
-        "id": "cb16c5ad446c94d8bc3736ff15c59dd5",
-        "url": "/_blob/cb16c5ad446c94d8bc3736ff15c59dd5"
+        "id": "96ec8cbe7a919d1435a21b3e3af41e8e",
+        "url": "/_blob/96ec8cbe7a919d1435a21b3e3af41e8e"
       }
     },
     "frio_wells": {

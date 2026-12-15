@@ -428,15 +428,19 @@ are geographic WGS 84. None of the sources is tracked; rebuild from them with
   units, 6,310.69 in upside units, 7,520.74 in all. TenOaks' Point Pleasant
   net acres total 7,475.13.
 - Units carry their well counts by category (`WELLS`, `WELLS_PDP` ...
-  `WELLS_LOC`) and the Frio tracts whose majority unit they are
-  (`FRIO_TRACTS`, `FRIO_LEASES`, `FRIO_NET_AC`, which add back to 7,520.74),
-  with the net acres of those not held by production (`OPEN_NET_AC`: primary
-  or extended term), the earliest expiration among them (`NEXT_EXP`) and the
-  scheduled extension payments on the primary-term ones (`PRM_EXT_PMT`,
-  $19,254,370 over all units). A tract counts toward one unit only, the one
-  it mostly lies in; 41 units have no tract mostly inside them.
+  `WELLS_LOC`) and the Frio tracts with any part in them, each counted by its
+  share of area there (`UNIT_SPLIT`, below): `FRIO_TRACTS`, `FRIO_LEASES`,
+  `FRIO_NET_AC` (7,466.20 over all units; with the 54.55 outside every unit
+  that is the lease total, 7,520.74), the net acres not held by production
+  (`OPEN_NET_AC`: primary or extended term), the earliest expiration among
+  those tracts (`NEXT_EXP`) and the scheduled extension payments on the
+  primary-term ones (`PRM_EXT_PMT`, $19,242,907.46 in units of the
+  $19,254,370 scheduled). Every unit has some Frio acreage this way. Until
+  this change a tract counted whole toward the one unit it mostly lies in,
+  which moved acreage between neighbours (O14130 then showed 104.39 net
+  acres; by split it holds 38.57).
 - Units also split their Frio net acres into held by production
-  (`HBP_NET_AC`: `HBP` and `PT HBP`, 2,374.03) and not held, and the not-held
+  (`HBP_NET_AC`: `HBP` and `PT HBP`, 2,321.71) and not held, and the not-held
   acres by the year the term ends (`EXP_<year>`, one field per year in which
   any open tract's `EXP_DATE` falls, zero where the unit has none: 2026 to
   2032 and 2035, listed in the registry as `FRIO_EXP_YEARS`). The years add
@@ -445,9 +449,9 @@ are geographic WGS 84. None of the sources is tracked; rebuild from them with
   term on 969 of 978 dated tracts), before any extension the lease allows;
   an open tract without one stops the build. These fields, like the others
   that come from the tracts, are written by `tract_fields` in
-  `build_frio.py`, and `build_frio.py units gis-data/layers` recomputes them
-  in place from the tracked leases layer, so they can be rebuilt without the
-  VDR sources (it rewrites the units file byte for byte apart from them).
+  `build_frio.py` from the tracts' `UNIT_SPLIT` (`tract_parts`), and
+  `build_frio.py units gis-data/layers` recomputes them in place from the
+  tracked leases layer, so they can be rebuilt without the VDR sources.
 - Each lease tract carries `UNIT_SPLIT`: the share of its mapped area inside
   each unit, largest first, `OUTSIDE` for the part in no unit
   (`O14130=0.693353;O14131=0.138810;...`). Where unit outlines overlap the
@@ -458,11 +462,12 @@ are geographic WGS 84. None of the sources is tracked; rebuild from them with
   across more than one part, and 54.55 net acres fall outside every unit
   (most of it tract 41-1, 55.7% outside O14572). The Frio Leases popup shows
   the tract's net acres by unit from it (`frioUnitSplitText`), which assumes
-  net acres are spread evenly over the outline. Split this way, unit acreage
-  differs from the majority-unit totals above (O14130: 38.57 against 104.39).
-  Written by `unit_split` in `build_frio.py`, in the full build and by
-  `build_frio.py split gis-data/layers` on the tracked layers; it is the one
-  step that needs shapely.
+  net acres are spread evenly over the outline; the unit totals above use the
+  same split. Written by `unit_split` in `build_frio.py`, in the full build
+  (before the unit fields) and by `build_frio.py split gis-data/layers` on the
+  tracked layers (run `units` after it); it is the one step that needs
+  shapely. `Maj_UnitID`, and the lease filters on unit type and operator,
+  still name the unit a tract mostly lies in.
 
 TenOaks' `TractIDs` (`L<lease>-R<row>`) are not used as a join: the lease
 numbers match, but the row numbers follow another version of the schedule

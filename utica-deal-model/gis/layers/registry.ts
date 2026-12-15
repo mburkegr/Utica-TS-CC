@@ -281,7 +281,7 @@ export const FRIO_UNIT_ATTRIBUTE_LABELS: Record<string, string> = {
   WI_ppls: "Unit WI, Point Pleasant", NRI_ppls: "Unit NRI, Point Pleasant", NA_ppls: "Net acres, Point Pleasant (WI × gross)",
   WELLS: "Wells and locations", WELLS_PDP: "Producing (PDP)", WELLS_DUC: "Drilled, uncompleted (DUC)", WELLS_PERM: "Permitted, not spud",
   WELLS_PREPERM: "Not yet permitted", WELLS_LOC: "Upside locations",
-  FRIO_TRACTS: "Frio tracts mostly in this unit", FRIO_LEASES: "Frio leases mostly in this unit", FRIO_NET_AC: "Frio net acres mostly in this unit",
+  FRIO_TRACTS: "Frio tracts with any part in this unit", FRIO_LEASES: "Frio leases with any part in this unit", FRIO_NET_AC: "Frio net acres in this unit (each tract by its share of area, UNIT_SPLIT)",
   OPEN_NET_AC: "Of those, net acres not held (primary or extended term)", NEXT_EXP: "Earliest expiration of those", PRM_EXT_PMT: "Extension payments on primary-term tracts ($)",
   HBP_NET_AC: "Of those, net acres held by production (HBP, PT HBP)",
   ...Object.fromEntries(FRIO_EXP_YEARS.map((y) => [`EXP_${y}`, `Net acres not held whose term ends in ${y}`])),
@@ -434,7 +434,7 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
     id: "opt.frio_units", name: "Frio Units", category: "opportunities", tier: "optional", geometry: "polygon", group: "Frio",
     source: { kind: "asset", manifestKey: "frio_units" }, loading: "lazy", defaultVisible: false, renderer: "canvas",
     zIndex: 62, idField: "UnitID", nameField: "UnitID", selectable: true, selectionPriority: 62,
-    description: "184 units around the Frio position: 45 named by their operator and 139 that TenOaks assumes will be formed (upside). Each carries the TenOaks Point Pleasant interest, its well and location counts, and the Frio tracts that mostly fall in it.",
+    description: "184 units around the Frio position: 45 named by their operator and 139 that TenOaks assumes will be formed (upside). Each carries the TenOaks Point Pleasant interest, its well and location counts, and the Frio net acres in it, each tract split across units by its share of area.",
     attribution: "Frio - Units shapefile and the TenOaks Unit Assessment (Unit Summary tab), Frio II VDR, WGS 84",
     popup: {
       title: (p) => `${p.UnitID ?? "Unit"}`,
@@ -471,7 +471,7 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
     totals: [
       { key: "GrossAcres", label: "Gross acres", format: "number" },
       { key: "NA_ppls", label: "Net acres (PPLS, TenOaks)", format: "number" },
-      { key: "FRIO_NET_AC", label: "Frio net acres (tracts mostly in unit)", format: "number" },
+      { key: "FRIO_NET_AC", label: "Frio net acres (tracts split by area)", format: "number" },
       { key: "HBP_NET_AC", label: "Of which held by production", format: "number" },
       { key: "OPEN_NET_AC", label: "Of which not held", format: "number" },
       ...FRIO_EXP_YEARS.map((y) => ({ key: `EXP_${y}`, label: `Not held, term ends ${y}`, format: "number" as const })),
