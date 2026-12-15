@@ -10,6 +10,9 @@
  *   fee profile (fee profile, fee, cost profile)         optional: the well's fee profile by name; blank
  *                                                       or "Default" for the package's Default costs.
  *                                                       A well needs it on one row only.
+ *   ngl profile (ngl profile, ngl profile name)         optional: one of the deal's NGL profiles by name,
+ *                                                       or "Default" for the deal's Default components;
+ *                                                       blank for the package's NGL profile. One row per well.
  * At least one of oil and gas is required. Months may be 2027-01-01, 2027-01,
  * 1/1/2027, 1/2027 or Jan-27. Numbers may carry thousands commas. Other
  * columns (Propnum, API10, Operator, ...) are ignored.
@@ -28,10 +31,12 @@ export interface PdpUploadWell {
   name: string; wi: number; nri: number; start: string; oil: number[]; gas: number[];
   /** The fee profile the file names for the well; absent when the file has none for it (the package's Default). */
   feeProfile?: string;
+  /** The NGL profile the file names for the well ("Default" included); absent when the file has none for it (the package's). */
+  nglProfile?: string;
 }
 export interface PdpUploadResult { wells: PdpUploadWell[]; errors: string[]; warnings: string[]; rows: number }
 
-const ALIASES: Record<"well" | "month" | "oil" | "gas" | "wi" | "nri" | "fee", string[]> = {
+const ALIASES: Record<"well" | "month" | "oil" | "gas" | "wi" | "nri" | "fee" | "ngl", string[]> = {
   well: ["well", "wellname", "name", "lease", "leasename", "api", "apinumber", "uwi"],
   month: ["month", "date", "proddate", "productiondate", "productionmonth", "prodmonth", "prodmth", "productionmth", "mth", "period"],
   oil: ["oil", "oilbbl", "oilbbls", "grossoil", "grossoilbbl", "grossoilbbls", "oilvolume"],
@@ -39,6 +44,8 @@ const ALIASES: Record<"well" | "month" | "oil" | "gas" | "wi" | "nri" | "fee", s
   wi: ["wi", "workinginterest"],
   nri: ["nri", "netrevenueinterest"],
   fee: ["feeprofile", "fee", "feeprofilename", "costprofile"],
+  // Not plain "NGL": that is an NGL volume column in some exports.
+  ngl: ["nglprofile", "nglprofilename"],
 };
 const norm = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]/g, "");
 
@@ -108,7 +115,7 @@ export function parsePdpVolumes(text: string): PdpUploadResult {
     if (k === "wi") return head.findIndex((h) => h.endsWith("wi") && !h.endsWith("nri"));
     return -1;
   };
-  const c = { well: col("well"), month: col("month"), oil: col("oil"), gas: col("gas"), wi: col("wi"), nri: col("nri"), fee: col("fee") };
+  const c = { well: col("well"), month: col("month"), oil: col("oil"), gas: col("gas"), wi: col("wi"), nri: col("nri"), fee: col("fee"), ngl: col("ngl") };
   if (c.well < 0) errors.push("No well column: name one 'Well' (or Well Name, Lease, API).");
   if (c.month < 0) errors.push("No month column: name one 'Month' (or Date, Prod Date).");
   if (c.oil < 0 && c.gas < 0) errors.push("No volume columns: name them 'Oil' (bbl) and 'Gas' (Mcf).");
@@ -116,7 +123,7 @@ export function parsePdpVolumes(text: string): PdpUploadResult {
   if (c.nri < 0) errors.push("No NRI column: name one 'NRI' (or any name ending in NRI, e.g. GR_TOTAL_NRI). Each well's NRI comes from the file.");
   if (errors.length) return { wells: [], errors, warnings, rows: 0 };
 
-  const byWell = new Map<string, { name: string; wi: number | null; nri: number | null; fee: string | null; feeWarned: boolean; vols: Map<number, { oil: number; gas: number }> }>();
+  const byWell = new Map<string, { name: string; wi: number | null; nri: number | null; fee: string | null; feeWarned: boolean; ngl: string | null; nglWarned: boolean; vols: Map<number, { oil: number; gas: number }> }>();
   let rows = 0;
   for (let i = 1; i < grid.length; i++) {
     const r = grid[i], line = i + 1;
@@ -128,7 +135,7 @@ export function parsePdpVolumes(text: string): PdpUploadResult {
     if (!Number.isFinite(oil) || !Number.isFinite(gas)) { errors.push(`Row ${line}: volumes must be numbers.`); continue; }
     if (oil < 0 || gas < 0) { errors.push(`Row ${line}: volumes can't be negative.`); continue; }
     let w = byWell.get(name);
-    if (!w) { w = { name, wi: null, nri: null, fee: null, feeWarned: false, vols: new Map() }; byWell.set(name, w); }
+    if (!w) { w = { name, wi: null, nri: null, fee: null, feeWarned: false, ngl: null, nglWarned: false, vols: new Map() }; byWell.set(name, w); }
     if (w.vols.has(mk)) { errors.push(`Row ${line}: ${name} already has ${isoOf(mk).slice(0, 7)}.`); continue; }
     for (const k of ["wi", "nri"] as const) {
       const v = c[k] < 0 ? null : parseInterest(r[c[k]]);
@@ -139,6 +146,9 @@ export function parsePdpVolumes(text: string): PdpUploadResult {
     const fee = c.fee < 0 ? "" : (r[c.fee] ?? "").trim().replace(/\s+/g, " ");
     if (fee && w.fee === null) w.fee = fee;
     else if (fee && w.fee !== null && fee.toLowerCase() !== w.fee.toLowerCase() && !w.feeWarned && (w.feeWarned = true)) warnings.push(`${name}: fee profile differs between rows; using the first (${w.fee}).`);
+    const ngl = c.ngl < 0 ? "" : (r[c.ngl] ?? "").trim().replace(/\s+/g, " ");
+    if (ngl && w.ngl === null) w.ngl = ngl;
+    else if (ngl && w.ngl !== null && ngl.toLowerCase() !== w.ngl.toLowerCase() && !w.nglWarned && (w.nglWarned = true)) warnings.push(`${name}: NGL profile differs between rows; using the first (${w.ngl}).`);
     w.vols.set(mk, { oil, gas });
     rows++;
   }
@@ -166,7 +176,7 @@ export function parsePdpVolumes(text: string): PdpUploadResult {
     for (let k = start; k <= end; k++) { const v = w.vols.get(k); oil.push(v?.oil ?? 0); gas.push(v?.gas ?? 0); }
     const gaps = end - start + 1 - ks.length;
     if (gaps) warnings.push(`${w.name}: ${gaps} month${gaps === 1 ? "" : "s"} missing between ${isoOf(start).slice(0, 7)} and ${isoOf(end).slice(0, 7)}, read as zero volume (a zero month can trip the economic limit).`);
-    wells.push({ name: w.name, wi: w.wi as number, nri: w.nri as number, start: isoOf(start), oil, gas, ...(w.fee && w.fee.toLowerCase() !== "default" ? { feeProfile: w.fee } : {}) });
+    wells.push({ name: w.name, wi: w.wi as number, nri: w.nri as number, start: isoOf(start), oil, gas, ...(w.fee && w.fee.toLowerCase() !== "default" ? { feeProfile: w.fee } : {}), ...(w.ngl ? { nglProfile: w.ngl } : {}) });
   }
   if (trimmed.length) warnings.unshift(`${trimmed.length} well${trimmed.length === 1 ? "" : "s"} start at first production: zero months before the first month with volume (or after the last) were dropped.`);
   if (empty.length) warnings.unshift(`${empty.length === 1 ? `${empty[0]} has` : `${empty.length} wells have`} no volume in any month and ${empty.length === 1 ? "was" : "were"} left out${empty.length > 1 ? `: ${empty.slice(0, 5).join(", ")}${empty.length > 5 ? ", ..." : ""}` : ""}.`);

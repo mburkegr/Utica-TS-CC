@@ -13,7 +13,7 @@ import { inputSignature } from "../ui/state/signature";
 import { reducer } from "../ui/state/reducer";
 import { DRAFT_KEY, saveDraft } from "../ui/state/draft";
 import { parsePdpVolumes, parseUploadMonth } from "../ui/adapters/pdpUpload";
-import { valuePdp, wellsFromUpload, pdpWellsCsv, uploadFeeProfiles } from "../ui/adapters/pdp";
+import { valuePdp, wellsFromUpload, pdpWellsCsv, uploadFeeProfiles, uploadNglProfiles } from "../ui/adapters/pdp";
 import { fmtThousands } from "../ui/format/format";
 import { deck, lib } from "./adapters";
 
@@ -63,6 +63,24 @@ async function main() {
   check("the summary counts wells per profile and marks the new ones", JSON.stringify(uf.summary) === JSON.stringify([{ name: "High G&P", wells: 2, isNew: false }, { name: "Lean Gas", wells: 1, isNew: true }]));
   const ur = wellsFromUpload(fr.wells, [], uf.idOf);
   check("loaded wells carry the profile's id; the others none", ur.find((w) => w.name === "B")?.feeProfileId === "fee-up-1" && ur.find((w) => w.name === "E")?.feeProfileId === leanFee?.id && !("feeProfileId" in ur.find((w) => w.name === "C")!));
+
+  // ---- NGL profile column ----
+  const nglCsv = "Well,Month,Oil,Gas,NGL,WI,NRI,NGL Profile\nA,2027-01,10,20,5,0.5,0.4,Rich Gas\nA,2027-02,9,18,4,,,\nB,2027-01,10,20,5,0.5,0.4, rich  GAS\nC,2027-01,10,20,5,0.5,0.4,Default\nD,2027-01,10,20,5,0.5,0.4,\nE,2027-01,10,20,5,0.5,0.4,Unknown Plant\nF,2027-01,10,20,5,0.5,0.4,Rich Gas\nF,2027-02,9,18,4,,,Lean\n";
+  const nr = parsePdpVolumes(nglCsv);
+  const nglOf = (n: string) => nr.wells.find((w) => w.name === n)?.nglProfile;
+  check("NGL Profile column: once per well, blank rows inherit, Default kept (it means the deal Default), blank means none; an 'NGL' volume column is not taken for it",
+    nr.errors.length === 0 && nglOf("A") === "Rich Gas" && nglOf("B") === "rich GAS" && nglOf("C") === "Default" && nglOf("D") === undefined && nglOf("E") === "Unknown Plant"
+    && parsePdpVolumes("Well,Month,Oil,Gas,NGL,WI,NRI\nA,2027-01,1,1,1,1,0.8\n").wells[0].nglProfile === undefined, JSON.stringify(nr.wells.map((w) => w.nglProfile)));
+  check("a well naming two NGL profiles keeps the first, with one warning", nr.warnings.filter((w) => /^F: NGL profile differs/.test(w)).length === 1, nr.warnings.join(" | "));
+  const deal0 = initialState(deck).inputs.deal;
+  const nglDeal = { ...deal0, nglProfiles: [{ id: "ngl-rich", name: "Rich Gas", content: deal0.content, recoverEthane: deal0.recoverEthane, rejectEthane: deal0.rejectEthane, nglShrink: deal0.nglShrink, nglPrices: deal0.nglPrices }] };
+  const un = uploadNglProfiles(nr.wells, nglDeal);
+  check("names match the deal's NGL profiles ignoring case and spacing; Default is the deal Default; an unknown name is reported, not created",
+    un.idOf("RICH gas") === "ngl-rich" && un.idOf("Default") === "deal-default" && un.idOf("Unknown Plant") === null && un.idOf(undefined) === null
+    && JSON.stringify(un.summary) === JSON.stringify([{ name: "Rich Gas", wells: 3, found: true }, { name: "Default", wells: 1, found: true }, { name: "Unknown Plant", wells: 1, found: false }]), JSON.stringify(un.summary));
+  const nw = wellsFromUpload(nr.wells, [], undefined, un.idOf);
+  check("loaded wells carry the deal profile's id, deal-default for Default, and none for blank or unknown names",
+    nw.find((w) => w.name === "B")?.nglProfileId === "ngl-rich" && nw.find((w) => w.name === "C")?.nglProfileId === "deal-default" && !("nglProfileId" in nw.find((w) => w.name === "D")!) && !("nglProfileId" in nw.find((w) => w.name === "E")!));
 
   // ---- the tab ----
   const st0 = initialState(deck);
@@ -228,6 +246,21 @@ async function main() {
   const betaSel = document.querySelector("select[data-pdp-fee='Beta 2H']") as HTMLSelectElement, alphaSel = document.querySelector("select[data-pdp-fee='Alpha 1H']") as HTMLSelectElement;
   check("loading adds the profile and puts Beta on it; Alpha stays on Default; the value is unchanged until the profile's costs change",
     betaSel.selectedOptions[0]?.textContent === "High G&P" && alphaSel.value === "" && !!document.querySelector("[data-pdp-fee-profile='High G&P']") && screen.getByTestId("pdp-pv-selected").textContent === pv10);
+
+  // Pasting a file with an NGL Profile column on a deal with a Lean profile.
+  cleanup();
+  render(<App data={data} initial={{ ...profSt, ui: { ...profSt.ui, pdp: defaultPdp() } }} restoreDraft={false} />);
+  await waitFor(() => screen.getByTestId("pdp-empty"));
+  fireEvent.change(screen.getByTestId("pdp-paste"), { target: { value: lines.map((l, i) => l + (i === 0 ? "\tNGL Profile" : i === 1 ? "\tlean" : i === 130 ? "\tMystery" : "\t")).join("\n") } });
+  fireEvent.click(screen.getByTestId("pdp-read-paste"));
+  await waitFor(() => screen.getByTestId("pdp-parsed-ngl"));
+  check("the read banner lists the NGL profiles found and the ones the deal lacks", screen.getByTestId("pdp-parsed-ngl").textContent
+    === "NGL profiles: Lean (1 well). Not in this deal, so on the package's NGL profile: Mystery (1 well); add it on Pricing & NGL and read the file again; any other well on the package's.", screen.getByTestId("pdp-parsed-ngl").textContent ?? "");
+  fireEvent.click(screen.getByTestId("pdp-replace"));
+  await waitFor(() => screen.getByTestId("pdp-grid"));
+  const leanOnAlpha = valuePdp({ ...loaded, wells: loaded.wells.map((w) => (w.name === "Alpha 1H" ? { ...w, nglProfileId: "lean" } : w)) }, profSt.inputs.deal, deck);
+  check("loading puts Alpha on Lean and Beta on the package's, at the engine's PV-10", (document.querySelector("select[data-pdp-ngl='Alpha 1H']") as HTMLSelectElement).value === "lean"
+    && (document.querySelector("select[data-pdp-ngl='Beta 2H']") as HTMLSelectElement).value === "" && screen.getByTestId("pdp-pv-selected").textContent === fmtThousands(leanOnAlpha.pvSelected, 0) && leanOnAlpha.pvSelected !== expected.pvSelected);
 
   if (failures) { console.log(`\n${failures} check(s) failed.`); process.exit(1); }
   console.log("\nPDP Valuation tab: all checks passed.");
