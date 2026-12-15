@@ -212,8 +212,18 @@ async function main() {
   const onBoth = valuePdp(both, profSt.inputs.deal, deck);
   await waitFor(() => { if (screen.getByTestId("pdp-pv-selected").textContent !== fmtThousands(onBoth.pvSelected, 0)) throw new Error("not yet"); });
   check("putting Alpha on the Lean NGL profile revalues only Alpha", wellPv("Alpha 1H") !== alphaPv0 && onBoth.base.wells[0].ngl.profileName === "Lean" && onBoth.base.wells[1].ngl.profileName === "Default");
-  const csvText = pdpWellsCsv(onBoth, 10, both);
-  check("the wells CSV names each well's fee and NGL profile", /^Well,WI,NRI,Fee profile,NGL profile,/.test(csvText) && /Alpha 1H,0\.5,0\.4,Default,Lean,/.test(csvText) && /Beta 2H,0\.75,0\.6,Fee profile 1,Default,/.test(csvText), csvText.split("\n").slice(0, 3).join(" / "));
+  const csvText = pdpWellsCsv(onBoth, 10, both, profSt.inputs.deal);
+  const csvDeal = pdpWellsCsv(onBoth, 10, both, profSt.inputs.deal);
+  const pkgSetup = { ...both, wells: [...both.wells, { ...both.wells[1], id: "w3", name: "Gamma 3H", nglProfileId: "deal-default" }, { ...both.wells[1], id: "w4", name: "Delta 4H", nglProfileId: "gone" }] };
+  const csvPkg = pdpWellsCsv(valuePdp(pkgSetup, profSt.inputs.deal, deck), 10, pkgSetup, profSt.inputs.deal);
+  check("with the deal, a well on the package's NGL profile (or on one that is gone) exports as Package; a named profile and the deal Default by name",
+    /\nAlpha 1H,0\.5,0\.4,Default,Lean,/.test(csvDeal) && /\nBeta 2H,0\.75,0\.6,Fee profile 1,Package,/.test(csvDeal) && /\nGamma 3H,[^,]*,[^,]*,Fee profile 1,Default,/.test(csvPkg) && /\nDelta 4H,[^,]*,[^,]*,Fee profile 1,Package,/.test(csvPkg),
+    csvPkg.split("\n").map((l) => l.split(",").slice(0, 5).join(",")).join(" / "));
+  const backIn = uploadNglProfiles([{ name: "x", wi: 1, nri: 1, start: "2027-01-01", oil: [1], gas: [1], nglProfile: "Package" }, { name: "y", wi: 1, nri: 1, start: "2027-01-01", oil: [1], gas: [1], nglProfile: "PACKAGE " }], profSt.inputs.deal);
+  check("and Package reads back in as the package's NGL profile, not as a missing name", backIn.idOf("Package") === null && backIn.summary.length === 0);
+  const pkgNamed = uploadNglProfiles([{ name: "x", wi: 1, nri: 1, start: "2027-01-01", oil: [1], gas: [1], nglProfile: "Package" }], { ...profSt.inputs.deal, nglProfiles: [{ ...lean, id: "pk", name: "Package" }] });
+  check("unless the deal has a profile named Package", pkgNamed.idOf("package") === "pk" && pkgNamed.summary[0]?.found === true);
+  check("the wells CSV names each well's fee and NGL profile", /^Well,WI,NRI,Fee profile,NGL profile,/.test(csvText) && /Alpha 1H,0\.5,0\.4,Default,Lean,/.test(csvText) && /Beta 2H,0\.75,0\.6,Fee profile 1,Package,/.test(csvText), csvText.split("\n").slice(0, 3).join(" / "));
   // Bulk: select every well, set the NGL profile, keep fee profiles.
   fireEvent.click(screen.getByTestId("pdp-pick-all"));
   const bulkNgl = [...document.querySelectorAll("label.field")].find((l) => l.querySelector(".field-label")?.textContent === "Set NGL profile")!.querySelector("select")!;
