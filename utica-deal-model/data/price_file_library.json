@@ -1,6 +1,6 @@
 {
- "source_sha256": "d53ad493463064d2531dc738e8b330fd880c5fcd1c78766c3078a5cf947e2f80",
- "as_of": "2026-12-11",
+ "source_sha256": "6e3aaf5266fe9c70ed216f703a197e29f5da175059941301fd68d850a9889772",
+ "as_of": "2026-12-15",
  "units": {
   "oil_price": "$/bbl WTI index",
   "gas_price": "$/Mcf Henry Hub index"
@@ -63,243 +63,243 @@
   },
   {
    "month": "2026-12-01",
-   "oil_price": 79.316,
-   "gas_price": 3.4955
+   "oil_price": 79.509,
+   "gas_price": 3.4795
   },
   {
    "month": "2027-01-01",
-   "oil_price": 76.299,
-   "gas_price": 3.971
+   "oil_price": 76.637,
+   "gas_price": 3.939
   },
   {
    "month": "2027-02-01",
-   "oil_price": 75.716,
-   "gas_price": 3.418
+   "oil_price": 76.075,
+   "gas_price": 3.369
   },
   {
    "month": "2027-03-01",
-   "oil_price": 74.938,
-   "gas_price": 2.549
+   "oil_price": 75.339,
+   "gas_price": 2.47
   },
   {
    "month": "2027-04-01",
-   "oil_price": 74.127,
-   "gas_price": 2.498
+   "oil_price": 74.561,
+   "gas_price": 2.427
   },
   {
    "month": "2027-05-01",
-   "oil_price": 73.425,
-   "gas_price": 2.549
+   "oil_price": 73.862,
+   "gas_price": 2.478
   },
   {
    "month": "2027-06-01",
-   "oil_price": 72.689,
-   "gas_price": 2.716
+   "oil_price": 73.107,
+   "gas_price": 2.647
   },
   {
    "month": "2027-07-01",
-   "oil_price": 71.878,
-   "gas_price": 2.959
+   "oil_price": 72.253,
+   "gas_price": 2.893
   },
   {
    "month": "2027-08-01",
-   "oil_price": 71.188,
-   "gas_price": 3.046
+   "oil_price": 71.531,
+   "gas_price": 2.978
   },
   {
    "month": "2027-09-01",
-   "oil_price": 70.47,
-   "gas_price": 3.04
+   "oil_price": 70.797,
+   "gas_price": 2.968
   },
   {
    "month": "2027-10-01",
-   "oil_price": 69.827,
-   "gas_price": 3.118
+   "oil_price": 70.147,
+   "gas_price": 3.049
   },
   {
    "month": "2027-11-01",
-   "oil_price": 69.269,
-   "gas_price": 3.392
+   "oil_price": 69.583,
+   "gas_price": 3.325
   },
   {
    "month": "2027-12-01",
-   "oil_price": 68.726,
-   "gas_price": 4.045
+   "oil_price": 69.015,
+   "gas_price": 3.989
   },
   {
    "month": "2028-01-01",
-   "oil_price": 68.307,
-   "gas_price": 4.59
+   "oil_price": 68.57,
+   "gas_price": 4.542
   },
   {
    "month": "2028-02-01",
-   "oil_price": 67.978,
-   "gas_price": 4.106
+   "oil_price": 68.23,
+   "gas_price": 4.055
   },
   {
    "month": "2028-03-01",
-   "oil_price": 67.64,
-   "gas_price": 3.345
+   "oil_price": 67.896,
+   "gas_price": 3.289
   },
   {
    "month": "2028-04-01",
-   "oil_price": 67.397,
-   "gas_price": 3.101
+   "oil_price": 67.647,
+   "gas_price": 3.056
   },
   {
    "month": "2028-05-01",
-   "oil_price": 67.18,
-   "gas_price": 3.123
+   "oil_price": 67.427,
+   "gas_price": 3.082
   },
   {
    "month": "2028-06-01",
-   "oil_price": 66.944,
-   "gas_price": 3.284
+   "oil_price": 67.184,
+   "gas_price": 3.246
   },
   {
    "month": "2028-07-01",
-   "oil_price": 66.761,
-   "gas_price": 3.484
+   "oil_price": 67.001,
+   "gas_price": 3.451
   },
   {
    "month": "2028-08-01",
-   "oil_price": 66.604,
-   "gas_price": 3.537
+   "oil_price": 66.847,
+   "gas_price": 3.504
   },
   {
    "month": "2028-09-01",
-   "oil_price": 66.458,
-   "gas_price": 3.517
+   "oil_price": 66.712,
+   "gas_price": 3.48
   },
   {
    "month": "2028-10-01",
-   "oil_price": 66.345,
-   "gas_price": 3.56
+   "oil_price": 66.605,
+   "gas_price": 3.526
   },
   {
    "month": "2028-11-01",
-   "oil_price": 66.217,
-   "gas_price": 3.724
+   "oil_price": 66.477,
+   "gas_price": 3.696
   },
   {
    "month": "2028-12-01",
-   "oil_price": 66.058,
-   "gas_price": 4.264
+   "oil_price": 66.314,
+   "gas_price": 4.239
   },
   {
    "month": "2029-01-01",
-   "oil_price": 65.91,
-   "gas_price": 4.748
+   "oil_price": 66.167,
+   "gas_price": 4.734
   },
   {
    "month": "2029-02-01",
-   "oil_price": 65.769,
-   "gas_price": 4.248
+   "oil_price": 66.042,
+   "gas_price": 4.229
   },
   {
    "month": "2029-03-01",
-   "oil_price": 65.647,
-   "gas_price": 3.328
+   "oil_price": 65.93,
+   "gas_price": 3.305
   },
   {
    "month": "2029-04-01",
-   "oil_price": 65.551,
-   "gas_price": 3.071
+   "oil_price": 65.839,
+   "gas_price": 3.051
   },
   {
    "month": "2029-05-01",
-   "oil_price": 65.442,
-   "gas_price": 3.08
+   "oil_price": 65.719,
+   "gas_price": 3.056
   },
   {
    "month": "2029-06-01",
-   "oil_price": 65.284,
-   "gas_price": 3.202
+   "oil_price": 65.561,
+   "gas_price": 3.178
   },
   {
    "month": "2029-07-01",
-   "oil_price": 65.14,
-   "gas_price": 3.391
+   "oil_price": 65.43,
+   "gas_price": 3.368
   },
   {
    "month": "2029-08-01",
-   "oil_price": 65.025,
-   "gas_price": 3.434
+   "oil_price": 65.312,
+   "gas_price": 3.414
   },
   {
    "month": "2029-09-01",
-   "oil_price": 64.935,
-   "gas_price": 3.417
+   "oil_price": 65.215,
+   "gas_price": 3.398
   },
   {
    "month": "2029-10-01",
-   "oil_price": 64.847,
-   "gas_price": 3.489
+   "oil_price": 65.133,
+   "gas_price": 3.472
   },
   {
    "month": "2029-11-01",
-   "oil_price": 64.713,
-   "gas_price": 3.64
+   "oil_price": 65.017,
+   "gas_price": 3.627
   },
   {
    "month": "2029-12-01",
-   "oil_price": 64.568,
-   "gas_price": 4.176
+   "oil_price": 64.874,
+   "gas_price": 4.162
   },
   {
    "month": "2030-01-01",
-   "oil_price": 64.423,
-   "gas_price": 4.641
+   "oil_price": 64.723,
+   "gas_price": 4.627
   },
   {
    "month": "2030-02-01",
-   "oil_price": 64.292,
-   "gas_price": 4.228
+   "oil_price": 64.592,
+   "gas_price": 4.212
   },
   {
    "month": "2030-03-01",
-   "oil_price": 64.177,
-   "gas_price": 3.424
+   "oil_price": 64.477,
+   "gas_price": 3.417
   },
   {
    "month": "2030-04-01",
-   "oil_price": 64.079,
-   "gas_price": 3.129
+   "oil_price": 64.381,
+   "gas_price": 3.127
   },
   {
    "month": "2030-05-01",
-   "oil_price": 63.952,
-   "gas_price": 3.089
+   "oil_price": 64.265,
+   "gas_price": 3.088
   },
   {
    "month": "2030-06-01",
-   "oil_price": 63.806,
-   "gas_price": 3.205
+   "oil_price": 64.126,
+   "gas_price": 3.206
   },
   {
    "month": "2030-07-01",
-   "oil_price": 63.681,
-   "gas_price": 3.445
+   "oil_price": 64.001,
+   "gas_price": 3.447
   },
   {
    "month": "2030-08-01",
-   "oil_price": 63.591,
-   "gas_price": 3.481
+   "oil_price": 63.911,
+   "gas_price": 3.484
   },
   {
    "month": "2030-09-01",
-   "oil_price": 63.501,
-   "gas_price": 3.457
+   "oil_price": 63.824,
+   "gas_price": 3.461
   },
   {
    "month": "2030-10-01",
-   "oil_price": 63.361,
-   "gas_price": 3.53
+   "oil_price": 63.691,
+   "gas_price": 3.535
   },
   {
    "month": "2030-11-01",
-   "oil_price": 63.19,
-   "gas_price": 3.655
+   "oil_price": 63.52,
+   "gas_price": 3.66
   },
   {
    "month": "2030-12-01",
