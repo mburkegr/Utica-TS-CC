@@ -13,7 +13,7 @@ import { inputSignature } from "../ui/state/signature";
 import { reducer } from "../ui/state/reducer";
 import { DRAFT_KEY, saveDraft } from "../ui/state/draft";
 import { parsePdpVolumes, parseUploadMonth } from "../ui/adapters/pdpUpload";
-import { valuePdp, wellsFromUpload } from "../ui/adapters/pdp";
+import { valuePdp, wellsFromUpload, pdpWellsCsv } from "../ui/adapters/pdp";
 import { fmtThousands } from "../ui/format/format";
 import { deck, lib } from "./adapters";
 
@@ -142,6 +142,59 @@ async function main() {
   render(<App data={data} initial={{ ...st, ui: { ...st.ui, tab: "pdp" as const, pdp: { ...loaded, nglProfileId: "lean" } } }} restoreDraft={false} />);
   await waitFor(() => screen.getByTestId("pdp-grid"));
   check("a package saved on a profile this deal lacks says so, and is valued on Default", !!screen.queryByTestId("pdp-ngl-missing") && /^NGL: Default profile/.test(basis()) && screen.getByTestId("pdp-pv-selected").textContent === pv10);
+
+  // Fee profiles and per-well profiles.
+  cleanup();
+  render(<App data={data} initial={profSt} restoreDraft={false} />);
+  await waitFor(() => screen.getByTestId("pdp-grid"));
+  const wellPv = (n: string) => document.querySelector(`[data-pdp-well-pv='${n}']`)?.textContent ?? "";
+  const alphaPv0 = wellPv("Alpha 1H"), pv0 = screen.getByTestId("pdp-pv-selected").textContent;
+  fireEvent.click(screen.getByTestId("pdp-add-fee-profile"));
+  await waitFor(() => document.querySelector("[data-pdp-fee-profile='Fee profile 1']") ?? (() => { throw new Error("not yet"); })());
+  const feeRow = document.querySelector("[data-pdp-fee-profile='Fee profile 1']")!;
+  const gpBox = feeRow.querySelectorAll("input")[5] as HTMLInputElement;
+  check("a new fee profile starts as a copy of the Default costs", gpBox.value.replace(/[^0-9.]/g, "") === "1.40", gpBox.value);
+  fireEvent.focus(gpBox); fireEvent.change(gpBox, { target: { value: "3" } }); fireEvent.blur(gpBox);
+  const betaFee = document.querySelector("select[data-pdp-fee='Beta 2H']") as HTMLSelectElement;
+  const feeId = [...betaFee.options].find((o) => o.textContent === "Fee profile 1")!.value;
+  check("each well's fee profile list is Default plus the package's profiles", [...betaFee.options].map((o) => o.textContent).join("|") === "Default|Fee profile 1");
+  fireEvent.change(betaFee, { target: { value: feeId } });
+  await waitFor(() => { if (screen.getByTestId("pdp-pv-selected").textContent === pv0) throw new Error("not yet"); });
+  const fp = { ...defaultPdp(), id: feeId, name: "Fee profile 1", upstreamGpFee: 3 };
+  const feeSetup = { ...loaded, feeProfiles: [{ id: feeId, name: "Fee profile 1", oilDiff: fp.oilDiff, gasDiff: fp.gasDiff, nglYield: fp.nglYield, oilOpexBbl: fp.oilOpexBbl, gasOpexMcf: fp.gasOpexMcf, nglOpex: fp.nglOpex, upstreamGpFee: 3, gasTransportFee: fp.gasTransportFee, fixedLoe: fp.fixedLoe }],
+    wells: loaded.wells.map((w) => (w.name === "Beta 2H" ? { ...w, feeProfileId: feeId } : w)) };
+  const onFee = valuePdp(feeSetup, profSt.inputs.deal, deck);
+  check("putting Beta on a $3.00 G&P profile lowers the package to the engine's PV-10; Alpha's own value is unchanged",
+    screen.getByTestId("pdp-pv-selected").textContent === fmtThousands(onFee.pvSelected, 0) && onFee.pvSelected < expected.pvSelected && wellPv("Alpha 1H") === alphaPv0,
+    `${screen.getByTestId("pdp-pv-selected").textContent} vs ${pv0}`);
+  check("the profile row counts its wells", feeRow.querySelectorAll("td.num")[0]?.textContent === "1");
+  const alphaNgl = document.querySelector("select[data-pdp-ngl='Alpha 1H']") as HTMLSelectElement;
+  check("each well's NGL list is the package's, the deal Default, and the deal's profiles", [...alphaNgl.options].map((o) => o.textContent).join("|") === "Package (Default)|Default|Lean");
+  fireEvent.change(alphaNgl, { target: { value: "lean" } });
+  const both = { ...feeSetup, wells: feeSetup.wells.map((w) => (w.name === "Alpha 1H" ? { ...w, nglProfileId: "lean" } : w)) };
+  const onBoth = valuePdp(both, profSt.inputs.deal, deck);
+  await waitFor(() => { if (screen.getByTestId("pdp-pv-selected").textContent !== fmtThousands(onBoth.pvSelected, 0)) throw new Error("not yet"); });
+  check("putting Alpha on the Lean NGL profile revalues only Alpha", wellPv("Alpha 1H") !== alphaPv0 && onBoth.base.wells[0].ngl.profileName === "Lean" && onBoth.base.wells[1].ngl.profileName === "Default");
+  const csvText = pdpWellsCsv(onBoth, 10, both);
+  check("the wells CSV names each well's fee and NGL profile", /^Well,WI,NRI,Fee profile,NGL profile,/.test(csvText) && /Alpha 1H,0\.5,0\.4,Default,Lean,/.test(csvText) && /Beta 2H,0\.75,0\.6,Fee profile 1,Default,/.test(csvText), csvText.split("\n").slice(0, 3).join(" / "));
+  // Bulk: select every well, set the NGL profile, keep fee profiles.
+  fireEvent.click(screen.getByTestId("pdp-pick-all"));
+  const bulkNgl = [...document.querySelectorAll("label.field")].find((l) => l.querySelector(".field-label")?.textContent === "Set NGL profile")!.querySelector("select")!;
+  fireEvent.change(bulkNgl, { target: { value: "deal-default" } });
+  check("the apply button counts the selected wells", screen.getByTestId("pdp-bulk-apply").textContent === "Apply to 2 selected wells");
+  fireEvent.click(screen.getByTestId("pdp-bulk-apply"));
+  await waitFor(() => { if (alphaNgl.value !== "deal-default") throw new Error("not yet"); });
+  check("apply sets the NGL profile on every selected well and keeps their fee profiles", (document.querySelector("select[data-pdp-ngl='Beta 2H']") as HTMLSelectElement).value === "deal-default" && betaFee.value === feeId);
+  fireEvent.click(feeRow.querySelector("button.link")!);
+  await waitFor(() => { if (betaFee.value !== "") throw new Error("not yet"); });
+  check("removing a fee profile puts its wells back on Default", !document.querySelector("[data-pdp-fee-profile]") && betaFee.value === "");
+  let rs = reducer(profSt, { type: "SET_PDP", patch: { wells: loaded.wells.map((w) => ({ ...w, nglProfileId: "lean" })) } });
+  rs = reducer(rs, { type: "REMOVE_NGL_PROFILE", id: "lean" });
+  check("deleting an NGL profile puts wells on it back on the package's", rs.ui.pdp.wells.every((w) => w.nglProfileId === null));
+  cleanup();
+  render(<App data={data} initial={{ ...st, ui: { ...st.ui, tab: "pdp" as const, pdp: { ...loaded, wells: loaded.wells.map((w, i) => (i === 0 ? { ...w, nglProfileId: "gone" } : w)) } } }} restoreDraft={false} />);
+  await waitFor(() => screen.getByTestId("pdp-grid"));
+  check("a well saved on an NGL profile this deal lacks is named in a warning and valued on the package's", /^Alpha 1H: the NGL profile/.test(screen.queryByTestId("pdp-well-ngl-missing")?.textContent ?? "") && screen.getByTestId("pdp-pv-selected").textContent === pv10);
 
   if (failures) { console.log(`\n${failures} check(s) failed.`); process.exit(1); }
   console.log("\nPDP Valuation tab: all checks passed.");

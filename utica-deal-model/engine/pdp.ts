@@ -22,6 +22,11 @@
  *    per WI recovered NGL bbl, and the gas diff is basis only. A deal on the
  *    combined diff still runs its development slots that way; its PDP does not.
  *
+ * Per-well overrides (owner request, 2026-12-15): a well may carry its own
+ * costs (a fee profile: diffs, NGL yield, LOE and fees) and its own NGL
+ * profile; without them it uses the package's. The NGL factors are worked out
+ * per (profile, yield) pair, since shrink and recovered GPM scale with yield.
+ *
  * Methodology choices (first cut, open to the owner's refinement):
  *  - uploaded gas is raw wellhead gas, as in the type-curve library;
  *  - revenue is on the well's NRI; LOE (variable on gross volumes, fixed per
@@ -55,6 +60,17 @@ export interface PdpWellInput {
   oil: number[];
   /** Mcf per month, gross 8/8ths, raw wellhead gas (pre-shrink). */
   gas: number[];
+  /** This well's diffs, yield, LOE and fees; absent for the package's. */
+  costs?: PdpCosts;
+  /** This well's NGL profile: an id, null for the deal default, absent for the package's. */
+  nglProfileId?: string | null;
+}
+
+/** The per-well cost assumptions a fee profile sets. */
+export interface PdpCosts {
+  oilDiff: number; gasDiff: number; nglYield: number;
+  oilOpexBbl: number; gasOpexMcf: number; nglOpex: number;
+  upstreamGpFee: number; gasTransportFee: number; fixedLoe: number;
 }
 
 /** Package-level assumptions. Pricing, NGL and taxes come from the deal's inputs. */
@@ -109,6 +125,8 @@ export interface PdpWellResult {
   name: string;
   wi: number;
   nri: number;
+  /** The NGL basis this well was valued on. */
+  ngl: PdpNglBasis;
   /** Months from the effective date through the last producing month. */
   rows: PdpMonth[];
   /** First month the economic limit shut the well in; null when it produced to the end of its volumes. */
@@ -139,12 +157,25 @@ export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInput
   const g0 = prepareGlobalAssumptions(deal);
   // A parallel shift of the whole strip and the terminal flat price, as the engine's price sensitivities do.
   const g = { ...g0, oilPrice: g0.oilPrice + shift.oil, gasPrice: g0.gasPrice + shift.gas };
-  const ngl = calcNglFactors({ nglYield: a.nglYield, ngl: pdpNglComponents(a.nglProfileId ?? null, deal) }, g);
-  const shrink = ngl.shrink;
-  let recoveredGpm = 0;
-  for (const d of ngl.detail) recoveredGpm += d.salesVolumeFactor;
+  const bases = new Map<string, PdpNglBasis>();
+  const basisFor = (id: string | null, nglYield: number): PdpNglBasis => {
+    const key = `${id ?? ""}|${nglYield}`;
+    let b = bases.get(key);
+    if (!b) {
+      const f = calcNglFactors({ nglYield, ngl: pdpNglComponents(id, deal) }, g);
+      let recoveredGpm = 0;
+      for (const d of f.detail) recoveredGpm += d.salesVolumeFactor;
+      b = { profileName: f.profileName, recoveryCase: f.recoveryCase, shrink: f.shrink, recoveredGpm, nglPctOfWti: f.nglPctOfWti };
+      bases.set(key, b);
+    }
+    return b;
+  };
+  const packageBasis = basisFor(a.nglProfileId ?? null, a.nglYield);
 
   const out: PdpWellResult[] = wells.map((w) => {
+    const c: PdpCosts = w.costs ?? a;
+    const basis = basisFor(w.nglProfileId === undefined ? a.nglProfileId ?? null : w.nglProfileId, c.nglYield);
+    const { shrink, recoveredGpm, nglPctOfWti } = basis;
     const months: MonthIndex[] = [];
     const idx: number[] = [];
     for (let i = 0; i < Math.max(w.oil.length, w.gas.length); i++) {
@@ -158,16 +189,16 @@ export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInput
       const i = idx[k];
       const rawGas = w.gas[i] ?? 0, grossOil = w.oil[i] ?? 0;
       const grossGas = rawGas * (1 - shrink);
-      const grossNgl = (rawGas * a.nglYield) / GALLONS_PER_BARREL;
+      const grossNgl = (rawGas * c.nglYield) / GALLONS_PER_BARREL;
       const netOil = grossOil * w.nri, netGas = grossGas * w.nri, netNgl = grossNgl * w.nri;
-      const oilRevenue = (prices[k].indexOilPrice + a.oilDiff) * netOil;
-      const gasRevenue = (prices[k].indexGasPrice + a.gasDiff) * netGas;
-      const nglRevenue = prices[k].indexOilPrice * ngl.nglPctOfWti * netNgl;
+      const oilRevenue = (prices[k].indexOilPrice + c.oilDiff) * netOil;
+      const gasRevenue = (prices[k].indexGasPrice + c.gasDiff) * netGas;
+      const nglRevenue = prices[k].indexOilPrice * nglPctOfWti * netNgl;
       const revenue = oilRevenue + gasRevenue + nglRevenue;
       // Split fees always: the deal's gas cost method does not apply to PDP.
-      const variable = grossOil * a.oilOpexBbl + rawGas * (a.gasOpexMcf + a.upstreamGpFee) + grossGas * a.gasTransportFee
-        + ((rawGas * recoveredGpm) / GALLONS_PER_BARREL) * a.nglOpex;
-      const loe = -w.wi * (variable + a.fixedLoe);
+      const variable = grossOil * c.oilOpexBbl + rawGas * (c.gasOpexMcf + c.upstreamGpFee) + grossGas * c.gasTransportFee
+        + ((rawGas * recoveredGpm) / GALLONS_PER_BARREL) * c.nglOpex;
+      const loe = -w.wi * (variable + c.fixedLoe);
       const sev = g.useSevTaxPct ? g.oilSevTax * oilRevenue + g.gasSevTax * gasRevenue : g.oilSevTax * netOil + g.gasSevTax * (netGas / (1 - shrink));
       const taxes = -(g.adValTax * revenue + sev);
       const operatingCf = revenue + loe + taxes;
@@ -176,7 +207,7 @@ export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInput
     }
     const totals = emptyMonth(a.effectiveMonth);
     for (const r of rows) addInto(totals, r);
-    return { id: w.id, name: w.name, wi: w.wi, nri: w.nri, rows, shutInMonth, totals };
+    return { id: w.id, name: w.name, wi: w.wi, nri: w.nri, ngl: basis, rows, shutInMonth, totals };
   });
 
   const byMonth = new Map<MonthIndex, PdpMonth>();
@@ -188,7 +219,7 @@ export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInput
   const rows = [...byMonth.values()].sort((x, y) => x.month - y.month);
   const totals = emptyMonth(a.effectiveMonth);
   for (const r of rows) addInto(totals, r);
-  return { effectiveMonth: a.effectiveMonth, ngl: { profileName: ngl.profileName, recoveryCase: ngl.recoveryCase, shrink, recoveredGpm, nglPctOfWti: ngl.nglPctOfWti }, wells: out, rows, totals };
+  return { effectiveMonth: a.effectiveMonth, ngl: packageBasis, wells: out, rows, totals };
 }
 
 /** Present value at `rate` (decimal) of monthly cash flows, in the model's XNPV convention, to the effective month. */

@@ -13,7 +13,7 @@
  */
 import { loadJson, toDealInputs, toSlotInputs, type Frame } from "./harness";
 import { deck, lib } from "./adapters";
-import { runPdp, pdpPv, pdpPvGrid, pdpIrrAtPrice, parseMonth, type DealInputs, type PdpAssumptions, type PdpWellInput } from "../engine/index";
+import { runPdp, pdpPv, pdpPvGrid, pdpIrrAtPrice, parseMonth, type DealInputs, type PdpAssumptions, type PdpWellInput, type PdpMonth } from "../engine/index";
 import { prepareGlobalAssumptions, prepareSlotInputs } from "../engine/prepare";
 import { calcNglFactors } from "../engine/ngl";
 import { runSingleWell } from "../engine/well";
@@ -161,6 +161,31 @@ check("the deal's ethane switch picks the profile's reject case", rejectRun.ngl.
 let missingErr = "";
 try { runPdp([profWell], { ...profA, nglProfileId: "gone" }, profDeal, null); } catch (e) { missingErr = e instanceof Error ? e.message : String(e); }
 check("a profile the deal does not have is refused, by id", /NGL profile .* not in the deal \(id 'gone'\)/.test(missingErr), missingErr);
+
+// Per-well fee and NGL profiles: a well's own costs or NGL profile value it exactly as a package with those settings would.
+const costsOf = (x: PdpAssumptions) => ({ oilDiff: x.oilDiff, gasDiff: x.gasDiff, nglYield: x.nglYield, oilOpexBbl: x.oilOpexBbl, gasOpexMcf: x.gasOpexMcf, nglOpex: x.nglOpex, upstreamGpFee: x.upstreamGpFee, gasTransportFee: x.gasTransportFee, fixedLoe: x.fixedLoe });
+const pkgA: PdpAssumptions = { ...A, nglYield: 3.0, upstreamGpFee: 1.4, gasTransportFee: 0.45, nglOpex: 6, applyEconomicLimit: false };
+const richA: PdpAssumptions = { ...pkgA, oilDiff: -2, gasDiff: -0.9, nglYield: 5.0, upstreamGpFee: 2.25, gasTransportFee: 0.6, fixedLoe: 2500 };
+const wA: PdpWellInput = { ...flat, id: "wa", name: "WA" }, wB: PdpWellInput = { ...flat, id: "wb", name: "WB", wi: 0.5, nri: 0.4 };
+const sameCf = (x: PdpMonth[], y: PdpMonth[]) => x.length === y.length && x.every((r, i) => r.operatingCf === y[i].operatingCf && r.month === y[i].month);
+const plain = runPdp([wA, wB], pkgA, profDeal, null);
+const echo = runPdp([{ ...wA, costs: costsOf(pkgA) }, wB], pkgA, profDeal, null);
+check("a well on costs equal to the package's is valued the same, month by month", sameCf(echo.wells[0].rows, plain.wells[0].rows));
+const mixed = runPdp([{ ...wA, costs: costsOf(richA) }, wB], pkgA, profDeal, null);
+const richAlone = runPdp([wA], richA, profDeal, null);
+check("a well on its own fee profile equals the package run on those costs; the other well is untouched",
+  sameCf(mixed.wells[0].rows, richAlone.wells[0].rows) && sameCf(mixed.wells[1].rows, plain.wells[1].rows) && mixed.wells[0].totals.operatingCf !== plain.wells[0].totals.operatingCf,
+  `${mixed.wells[0].totals.operatingCf.toFixed(0)} vs ${plain.wells[0].totals.operatingCf.toFixed(0)} on the package's`);
+check("and the package total adds the two", near(mixed.totals.operatingCf, mixed.wells[0].totals.operatingCf + mixed.wells[1].totals.operatingCf));
+const yieldBasis = runPdp([{ ...wA, costs: { ...costsOf(pkgA), nglYield: 1.5 } }], { ...pkgA, nglProfileId: null }, profDeal, null).wells[0].ngl;
+check("the well's NGL basis uses its own yield: 1.5 GPM on the 100%-propane Default is 1.5 recovered, 10% shrink", near(yieldBasis.recoveredGpm, 1.5) && near(yieldBasis.shrink, 0.1), `${yieldBasis.recoveredGpm} GPM, ${yieldBasis.shrink}`);
+const nglMixed = runPdp([{ ...wA, nglProfileId: "half" }, { ...wB, nglProfileId: null }, wB], { ...pkgA, nglProfileId: "half" }, profDeal, null);
+const onHalf = runPdp([wA], { ...pkgA, nglProfileId: "half" }, profDeal, null), onDef = runPdp([wB], { ...pkgA, nglProfileId: null }, profDeal, null);
+check("a well's NGL profile: an id values it on that profile, null on the deal Default, absent on the package's",
+  sameCf(nglMixed.wells[0].rows, onHalf.wells[0].rows) && sameCf(nglMixed.wells[1].rows, onDef.wells[0].rows) && nglMixed.wells[1].ngl.profileName === "Default"
+  && nglMixed.wells[2].ngl.profileName === "Half propane" && !sameCf(nglMixed.wells[1].rows, nglMixed.wells[2].rows));
+const gridMixed = pdpPvGrid([{ ...wA, costs: costsOf(richA) }, wB], pkgA, profDeal, null, [0.1], [{ oil: 0, gas: 0 }]);
+check("the PV grid carries the per-well costs", near(gridMixed[0][0], pdpPv(mixed.rows, jan, 0.1)));
 
 if (failures) { console.log(`\n${failures} PDP check(s) failed.`); process.exit(1); }
 console.log("\nPDP valuation: all checks passed.");

@@ -2,9 +2,9 @@ import React from "react";
 import { useApp } from "../state/context";
 import { NumberField, TextField, MonthField, Toggle, Select, Section, Row, Banner, ConfirmButton } from "../components/fields";
 import { ExportButtons } from "../components/ExportButtons";
-import type { PdpSetup } from "../state/types";
+import { PDP_NGL_DEAL_DEFAULT, type PdpSetup, type PdpFeeProfile } from "../state/types";
 import { parsePdpVolumes, type PdpUploadResult } from "../adapters/pdpUpload";
-import { valuePdp, pdpAnnual, pdpEffectiveDate, pdpNglProfileId, wellsFromUpload, pdpGridCsv, pdpMonthlyCsv, pdpAnnualCsv, pdpWellsCsv } from "../adapters/pdp";
+import { valuePdp, pdpAnnual, pdpEffectiveDate, pdpNglProfileId, pdpWellsMissingNgl, wellsFromUpload, pdpGridCsv, pdpMonthlyCsv, pdpAnnualCsv, pdpWellsCsv } from "../adapters/pdp";
 import { fmtNumber, fmtPct, fmtThousands, fmtMonth, fmtMultiple, fmtTimestamp } from "../format/format";
 import { safeFileStem } from "../format/csv";
 import { monthToIso } from "../../engine/index";
@@ -31,6 +31,32 @@ export function Pdp() {
   const nglProfiles = deal.nglProfiles ?? [];
   const nglProfileId = pdpNglProfileId(setup, deal);
   const nglProfileMissing = (setup.nglProfileId ?? null) !== null && nglProfileId === null;
+  const wellsMissingNgl = pdpWellsMissingNgl(setup, deal);
+  const feeProfiles = setup.feeProfiles ?? [];
+  const packageNglName = nglProfiles.find((p) => p.id === nglProfileId)?.name ?? "Default";
+  const feeOptions = [{ value: "", label: "Default" }, ...feeProfiles.map((p) => ({ value: p.id, label: p.name }))];
+  const wellNglOptions = [{ value: "", label: `Package (${packageNglName})` }, { value: PDP_NGL_DEAL_DEFAULT, label: "Default" }, ...nglProfiles.map((p) => ({ value: p.id, label: p.name }))];
+  const [picked, setPicked] = React.useState<Set<string>>(() => new Set());
+  const [bulkFee, setBulkFee] = React.useState("keep");
+  const [bulkNgl, setBulkNgl] = React.useState("keep");
+  const pickedWells = setup.wells.filter((w) => picked.has(w.id));
+  const togglePick = (id: string) => setPicked((cur) => { const next = new Set(cur); next.has(id) ? next.delete(id) : next.add(id); return next; });
+  const applyBulk = () => {
+    if (!pickedWells.length || (bulkFee === "keep" && bulkNgl === "keep")) return;
+    set({ wells: setup.wells.map((w) => (picked.has(w.id) ? { ...w, ...(bulkFee === "keep" ? {} : { feeProfileId: bulkFee || null }), ...(bulkNgl === "keep" ? {} : { nglProfileId: bulkNgl || null }) } : w)) });
+    setPicked(new Set());
+  };
+  const setWell = (id: string, patch: { feeProfileId?: string | null; nglProfileId?: string | null }) => set({ wells: setup.wells.map((w) => (w.id === id ? { ...w, ...patch } : w)) });
+  const addFeeProfile = () => {
+    const n = feeProfiles.length + 1;
+    let id = `fee-${Date.now().toString(36)}-${n}`;
+    while (feeProfiles.some((p) => p.id === id) || setup.wells.some((w) => w.feeProfileId === id)) id += "x";
+    const fp: PdpFeeProfile = { id, name: `Fee profile ${n}`, oilDiff: setup.oilDiff, gasDiff: setup.gasDiff, nglYield: setup.nglYield, oilOpexBbl: setup.oilOpexBbl, gasOpexMcf: setup.gasOpexMcf,
+      nglOpex: setup.nglOpex, upstreamGpFee: setup.upstreamGpFee ?? 0, gasTransportFee: setup.gasTransportFee ?? 0, fixedLoe: setup.fixedLoe };
+    set({ feeProfiles: [...feeProfiles, fp] });
+  };
+  const setFee = (id: string, patch: Partial<PdpFeeProfile>) => set({ feeProfiles: feeProfiles.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
+  const removeFee = (id: string) => set({ feeProfiles: feeProfiles.filter((p) => p.id !== id), wells: setup.wells.map((w) => (w.feeProfileId === id ? { ...w, feeProfileId: null } : w)) });
   const stem = safeFileStem(setup.name.trim() || state.ui.opportunityName);
 
   const [paste, setPaste] = React.useState("");
@@ -81,17 +107,28 @@ export function Pdp() {
             </Banner>)}
         {setup.wells.length > 0 && (
           <>
+            <Row>
+              <Select label="Set fee profile" value={bulkFee} options={[{ value: "keep", label: "Keep each well's" }, ...feeOptions]} onChange={setBulkFee} width={200} />
+              <Select label="Set NGL profile" value={bulkNgl} options={[{ value: "keep", label: "Keep each well's" }, ...wellNglOptions]} onChange={setBulkNgl} width={200} />
+              <button className="btn secondary" data-testid="pdp-bulk-apply" disabled={!pickedWells.length || (bulkFee === "keep" && bulkNgl === "keep")} onClick={applyBulk}>
+                {pickedWells.length ? `Apply to ${pickedWells.length} selected well${pickedWells.length === 1 ? "" : "s"}` : "Select wells below to apply"}</button>
+            </Row>
+            {wellsMissingNgl.length > 0 && <Banner kind="warn"><span data-testid="pdp-well-ngl-missing">{wellsMissingNgl.map((w) => w.name).join(", ")}: the NGL profile saved for {wellsMissingNgl.length === 1 ? "this well" : "these wells"} is not in this deal, so {wellsMissingNgl.length === 1 ? "it uses" : "they use"} the package's NGL profile.</span></Banner>}
             <div className="table-wrap"><table className="mini" data-testid="pdp-wells">
-              <thead><tr><th>Well</th><th className="num">WI</th><th className="num">NRI</th><th>Volumes from</th><th className="num">Months</th><th className="num">Gross oil (bbl)</th><th className="num">Gross gas (Mcf)</th>
+              <thead><tr><th><input type="checkbox" aria-label="Select all wells" data-testid="pdp-pick-all" checked={pickedWells.length === setup.wells.length} onChange={(e) => setPicked(e.target.checked ? new Set(setup.wells.map((w) => w.id)) : new Set())} /></th>
+                <th>Well</th><th className="num">WI</th><th className="num">NRI</th><th>Fee profile</th><th>NGL profile</th><th>Volumes from</th><th className="num">Months</th><th className="num">Gross oil (bbl)</th><th className="num">Gross gas (Mcf)</th>
                 <th className="num">Net BOE to limit</th><th>Economic limit</th><th className="num">{rateLabel}</th><th /></tr></thead>
               <tbody>
                 {setup.wells.map((w, i) => {
                   const r = v?.base.wells[i];
                   return (
                     <tr key={w.id} data-pdp-well={w.name}>
+                      <td><input type="checkbox" aria-label={`Select ${w.name}`} data-pdp-pick={w.name} checked={picked.has(w.id)} onChange={() => togglePick(w.id)} /></td>
                       <td>{w.name}</td>
                       <td className="num" data-pdp-wi>{pct(w.wi)}</td>
                       <td className="num" data-pdp-nri>{pct(w.nri)}</td>
+                      <td><select data-pdp-fee={w.name} value={w.feeProfileId && feeProfiles.some((p) => p.id === w.feeProfileId) ? w.feeProfileId : ""} onChange={(e) => setWell(w.id, { feeProfileId: e.target.value || null })}>{feeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></td>
+                      <td><select data-pdp-ngl={w.name} value={w.nglProfileId && wellNglOptions.some((o) => o.value === w.nglProfileId) ? w.nglProfileId : ""} onChange={(e) => setWell(w.id, { nglProfileId: e.target.value || null })}>{wellNglOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></td>
                       <td>{fmtMonth(w.start)}</td><td className="num">{w.oil.length}</td>
                       <td className="num">{vol(w.oil.reduce((s, x) => s + x, 0))}</td><td className="num">{vol(w.gas.reduce((s, x) => s + x, 0))}</td>
                       <td className="num">{r ? vol(r.totals.netBoe) : ""}</td>
@@ -104,7 +141,7 @@ export function Pdp() {
               </tbody>
             </table></div>
             <Row>
-              {v && <ExportButtons filename={`${stem}_PDP_Wells.csv`} label="wells" csv={() => pdpWellsCsv(v, setup.selectedRate)} />}
+              {v && <ExportButtons filename={`${stem}_PDP_Wells.csv`} label="wells" csv={() => pdpWellsCsv(v, setup.selectedRate, setup)} />}
               <ConfirmButton label="Remove all wells" confirmLabel={`Remove all ${setup.wells.length}`} onConfirm={() => set({ wells: [] })} testId="pdp-clear" />
             </Row>
           </>
@@ -112,7 +149,7 @@ export function Pdp() {
       </Section>
 
       <Section title="Cost assumptions"
-        note={`These apply to every well. Prices, severance and ad valorem come from the Pricing & NGL and Costs & Taxes tabs, so PDP and development use one deck. The NGL profile is chosen here from the deal's profiles (Pricing & NGL tab), with the deal's ethane recover/reject switch: its component recoveries set the residue gas shrink, the recovered barrels NGL T&F is charged on, and the recovery-weighted NGL price. PDP always uses split fees, whatever gas cost method the deal uses: upstream G&P and gas LOE on wellhead gas, gas transport on residue gas, NGL T&F on recovered NGL barrels, the gas diff on price only. Revenue and taxes are at each well's NRI; costs are at its WI; fixed LOE per gross well per month. No capex.`}>
+        note={`The fields here are the package's Default fee profile and NGL profile, used by every well not put on another. Add fee profiles below for wells with different diffs, NGL yield, LOE or fees, and choose each well's fee and NGL profile in the wells table. Prices, severance and ad valorem come from the Pricing & NGL and Costs & Taxes tabs, so PDP and development use one deck. The NGL profile is chosen here from the deal's profiles (Pricing & NGL tab), with the deal's ethane recover/reject switch: its component recoveries set the residue gas shrink, the recovered barrels NGL T&F is charged on, and the recovery-weighted NGL price. PDP always uses split fees, whatever gas cost method the deal uses: upstream G&P and gas LOE on wellhead gas, gas transport on residue gas, NGL T&F on recovered NGL barrels, the gas diff on price only. Revenue and taxes are at each well's NRI; costs are at its WI; fixed LOE per gross well per month. No capex.`}>
         <Row>
           <Toggle label="Value as of the deal's effective date" checked={setup.effectiveDate === null} onChange={(on) => set({ effectiveDate: on ? null : deal.effectiveDate })} />
           <MonthField label="Effective date" value={pdpEffectiveDate(setup, deal)} disabled={setup.effectiveDate === null} onChange={(iso) => set({ effectiveDate: iso })} help="Volumes before this month are history and not valued; cash flows are discounted to it." />
@@ -140,6 +177,31 @@ export function Pdp() {
         {v && <p className="muted" data-testid="pdp-ngl-basis">
           NGL: {v.base.ngl.profileName} profile, ethane {v.base.ngl.recoveryCase === "recover" ? "recovered" : "rejected"} (deal setting). At {fmtNumber(setup.nglYield, 2)} GPM: {fmtNumber(v.base.ngl.recoveredGpm, 2)} GPM recovered, residue gas shrink {fmtPct(v.base.ngl.shrink, 2)}, NGL price {fmtPct(v.base.ngl.nglPctOfWti, 1)} of WTI (recovery-weighted, applied to every NGL barrel at the yield).
         </p>}
+        <h4 className="subhead">Fee profiles for individual wells</h4>
+        {feeProfiles.length > 0 && <div className="table-wrap"><table className="mini pdp-fee-table" data-testid="pdp-fee-profiles">
+          <thead><tr><th>Name</th><th>Oil diff<br />$/bbl</th><th>Gas diff to HH<br />$/Mcf</th><th>NGL yield<br />GPM</th><th>Oil opex<br />$/bbl</th>
+            <th>G&amp;P<br />$/wellhead Mcf</th><th>Gas opex<br />$/wellhead Mcf</th><th>Transport<br />$/residue Mcf</th><th>NGL T&amp;F<br />$/recov. bbl</th><th>Fixed LOE<br />$/well/mo</th><th className="num">Wells</th><th /></tr></thead>
+          <tbody>
+            {feeProfiles.map((p) => (
+              <tr key={p.id} data-pdp-fee-profile={p.name}>
+                <td><TextField value={p.name} onChange={(name) => setFee(p.id, { name })} width={130} /></td>
+                <td><NumberField value={p.oilDiff} onChange={(x) => setFee(p.id, { oilDiff: x })} step={0.25} decimals={2} prefix="$" width={96} /></td>
+                <td><NumberField value={p.gasDiff} onChange={(x) => setFee(p.id, { gasDiff: x })} step={0.05} decimals={2} prefix="$" width={96} /></td>
+                <td><NumberField value={p.nglYield} onChange={(x) => setFee(p.id, { nglYield: x })} step={0.1} min={0} decimals={2} width={64} /></td>
+                <td><NumberField value={p.oilOpexBbl} onChange={(x) => setFee(p.id, { oilOpexBbl: x })} step={0.05} min={0} decimals={2} prefix="$" width={78} /></td>
+                <td><NumberField value={p.upstreamGpFee} onChange={(x) => setFee(p.id, { upstreamGpFee: x })} step={0.05} min={0} decimals={2} prefix="$" width={78} /></td>
+                <td><NumberField value={p.gasOpexMcf} onChange={(x) => setFee(p.id, { gasOpexMcf: x })} step={0.01} min={0} decimals={2} prefix="$" width={78} /></td>
+                <td><NumberField value={p.gasTransportFee} onChange={(x) => setFee(p.id, { gasTransportFee: x })} step={0.05} min={0} decimals={2} prefix="$" width={78} /></td>
+                <td><NumberField value={p.nglOpex} onChange={(x) => setFee(p.id, { nglOpex: x })} step={0.25} min={0} decimals={2} prefix="$" width={78} /></td>
+                <td><NumberField value={p.fixedLoe} onChange={(x) => setFee(p.id, { fixedLoe: x })} step={50} min={0} decimals={0} prefix="$" width={86} /></td>
+                <td className="num">{setup.wells.filter((w) => w.feeProfileId === p.id).length}</td>
+                <td><button className="link" onClick={() => removeFee(p.id)}>Remove</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>}
+        <Row><button className="btn secondary" data-testid="pdp-add-fee-profile" onClick={addFeeProfile}>Add fee profile</button>
+          <span className="muted">{feeProfiles.length ? "Removing a profile puts its wells back on Default." : "Every well uses the Default costs above. A new profile starts as a copy of them."}</span></Row>
       </Section>
 
       {!setup.wells.length && <div className="empty" data-testid="pdp-empty"><h3>No PDP wells loaded</h3><p>Load monthly volumes above to value the wells. The PV table, offer test and annual cash flow appear here once wells are loaded.</p></div>}

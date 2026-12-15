@@ -27,7 +27,7 @@ const VOLUMES = "volumes";
 export const PDP_CHUNK_BYTES = 180_000;
 const DOC_LIMIT_BYTES = 250_000;
 
-export interface PdpWellMeta { id: string; name: string; wi: number; nri: number; start: string; months: number }
+export interface PdpWellMeta { id: string; name: string; wi: number; nri: number; start: string; months: number; feeProfileId?: string; nglProfileId?: string }
 export interface ArchivedPdpSummary {
   id: string;
   name: string;
@@ -65,7 +65,8 @@ export function packPdp(name: string, setup: PdpSetup, saveId: string, now: Date
     cur.wells.push(v); size += b + 1;
   }
   const header = { name: name.trim(), savedAt: now.toISOString(), schemaVersion: STATE_SCHEMA_VERSION, saveId, chunks: chunks.length,
-    setup: JSON.parse(JSON.stringify(rest)), wells: wells.map((w) => ({ id: w.id, name: w.name, wi: w.wi, nri: w.nri, start: w.start, months: w.oil.length })) };
+    setup: JSON.parse(JSON.stringify(rest)), wells: wells.map((w) => ({ id: w.id, name: w.name, wi: w.wi, nri: w.nri, start: w.start, months: w.oil.length,
+      ...(w.feeProfileId ? { feeProfileId: w.feeProfileId } : {}), ...(w.nglProfileId ? { nglProfileId: w.nglProfileId } : {}) })) };
   if (bytes(header) > DOC_LIMIT_BYTES) throw new Error("This package has too many wells to archive as one package. Split it into smaller packages.");
   return { header, chunks };
 }
@@ -82,7 +83,8 @@ export function unpackPdp(pkg: ArchivedPdpSummary, chunks: VolumeChunk[]): PdpSe
   const wells: PdpWellRow[] = pkg.wells.map((m) => {
     const v = vols.get(m.id);
     if (!v || v.oil.length !== m.months || v.gas.length !== m.months) throw { code: "incomplete" };
-    return { id: m.id, name: m.name, wi: m.wi, nri: m.nri, start: m.start, oil: [...v.oil], gas: [...v.gas] };
+    return { id: m.id, name: m.name, wi: m.wi, nri: m.nri, start: m.start, oil: [...v.oil], gas: [...v.gas],
+      ...(m.feeProfileId ? { feeProfileId: m.feeProfileId } : {}), ...(m.nglProfileId ? { nglProfileId: m.nglProfileId } : {}) };
   });
   return { ...defaultPdp(), ...pkg.setup, name: pkg.name, wells };
 }
