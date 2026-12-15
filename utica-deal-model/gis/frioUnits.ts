@@ -44,7 +44,7 @@ export interface FrioUnitInfo {
   wellsByCategory: FrioWellCounts;
   /** Wells still to drill or complete: every well and location but the producing ones. */
   wellsToDrill: number;
-  /** Net acres of the Frio lease tracts that mostly lie in the unit (lease schedule). */
+  /** Frio lease net acres in the unit, each tract by its share of area there (UNIT_SPLIT; lease schedule). */
   frioNetAcres: number;
   avgLateralFt: number | null;
   tcNumber: number | null;

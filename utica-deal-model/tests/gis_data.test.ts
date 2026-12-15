@@ -199,30 +199,7 @@ check("Frio units: Point Pleasant net acres are WI × gross acres on every unit"
 const unitByShp = new Map(fuF.map((p) => [p.UnitID as string, p]));
 check("Frio leases: every tract's majority unit is a Frio unit, and UNIT_TYPE / UNIT_OPER are that unit's", frioF.every((p) => { const u = unitByShp.get(p.Maj_UnitID as string); return !!u && u["Unit Type"] === p.UNIT_TYPE && u.Operator === p.UNIT_OPER; }));
 const sumOf = (xs: Record<string, unknown>[], k: string) => Math.round(xs.reduce((a, p) => a + ((p[k] as number) ?? 0), 0) * 100) / 100;
-check("Frio: unit net acres (tracts mostly in each unit) add back to the lease total, 7,520.74", sumOf(fuF, "FRIO_NET_AC") === 7520.74 && sumOf(frioF.filter((p) => p.UNIT_TYPE === "EXISTING"), "NET_AC") === 1210.06 && sumOf(frioF.filter((p) => p.UNIT_TYPE === "ASSUMED"), "NET_AC") === 6310.69, `${sumOf(fuF, "FRIO_NET_AC")}`);
-// PDP and lease expiration by unit. Each unit's split is recomputed here from the
-// lease tracts (majority unit, status, EXP_DATE), not read back from the build.
-const expKeys = [...new Set(fuF.flatMap((p) => Object.keys(p).filter((k) => /^EXP_\d{4}$/.test(k))))].sort();
-check("Frio units: every unit carries EXP_<year> for exactly the registry's years", expKeys.join(",") === FRIO_EXP_YEARS.map((y) => `EXP_${y}`).join(",") && fuF.every((p) => expKeys.every((k) => typeof p[k] === "number")), expKeys.join(","));
-const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
-const openT = frioF.filter((p) => p.LEASE_STAT === "PRM Term" || p.LEASE_STAT === "EXT Term");
-const badExp = fuF.filter((u) => {
-  const t = frioF.filter((p) => p.Maj_UnitID === u.UnitID);
-  const held = t.filter((p) => p.LEASE_STAT === "HBP" || p.LEASE_STAT === "PT HBP").reduce((a, p) => a + ((p.NET_AC as number) ?? 0), 0);
-  return Math.abs(held - (u.HBP_NET_AC as number)) > 1e-3
-    || FRIO_EXP_YEARS.some((y) => Math.abs(openT.filter((p) => p.Maj_UnitID === u.UnitID && String(p.EXP_DATE).slice(0, 4) === y).reduce((a, p) => a + ((p.NET_AC as number) ?? 0), 0) - (u[`EXP_${y}`] as number)) > 1e-3)
-    || Math.abs(FRIO_EXP_YEARS.reduce((a, y) => a + (u[`EXP_${y}`] as number), 0) - (u.OPEN_NET_AC as number)) > 1e-3
-    || Math.abs((u.HBP_NET_AC as number) + (u.OPEN_NET_AC as number) - (u.FRIO_NET_AC as number)) > 1e-3;
-});
-check("Frio units: held + not held = Frio net acres, and the years split the not-held acres, on every unit, as the tracts say", badExp.length === 0 && openT.every((p) => typeof p.EXP_DATE === "string"), badExp.map((u) => u.UnitID).slice(0, 5).join(","));
-const yearTot = FRIO_EXP_YEARS.map((y) => `${y}:${r4(fuF.reduce((a, p) => a + (p[`EXP_${y}`] as number), 0)).toFixed(2)}`).join(" ");
-check("Frio: not-held net acres by year the term ends; 2,374.03 held, 5,146.71 not held", yearTot === "2026:46.92 2027:186.11 2028:369.44 2029:270.59 2030:3133.97 2031:1131.61 2032:4.17 2035:3.89" && sumOf(fuF, "HBP_NET_AC") === 2374.03 && sumOf(fuF, "OPEN_NET_AC") === 5146.71, yearTot);
-const pdpSpec = fuL.def.filters!.find((f) => f.id === "pdp")!;
-const pdpUnits = fuF.filter((p) => filterValue(pdpSpec, p) === "PDP").map((p) => p.SUMMARY_ID as string).sort();
-const wellPdpUnits = [...new Set(fwF.filter((w) => w.Status === "1PDP").map((w) => w.UnitID as string))].sort();
-check("Frio PDP filter: 23 units, exactly the units of the 71 PDP wells, every one a named unit", pdpUnits.length === 23 && pdpUnits.join() === wellPdpUnits.join() && fuF.filter((p) => filterValue(pdpSpec, p) === "PDP").every((p) => p["Unit Type"] === "EXISTING"), `${pdpUnits.length}`);
-const nonPdp = fuF.filter((p) => filterValue(pdpSpec, p) === "NOT_PDP");
-check("Frio non-PDP units: 1,650.11 net acres held, 2030 the biggest year at 3,094.79", sumOf(nonPdp, "HBP_NET_AC") === 1650.11 && sumOf(nonPdp, "EXP_2030") === 3094.79 && nonPdp.length === 161, `${sumOf(nonPdp, "HBP_NET_AC")} ${sumOf(nonPdp, "EXP_2030")}`);
+check("Frio leases: net acres by the unit each tract mostly lies in (UNIT_TYPE): 1,210.06 named, 6,310.69 upside, 7,520.74 in all", sumOf(frioF, "NET_AC") === 7520.74 && sumOf(frioF.filter((p) => p.UNIT_TYPE === "EXISTING"), "NET_AC") === 1210.06 && sumOf(frioF.filter((p) => p.UNIT_TYPE === "ASSUMED"), "NET_AC") === 6310.69);
 // Each tract's net acres split across the units its outline falls in (UNIT_SPLIT,
 // build_frio.py unit_split): exact shares, the largest the map's majority unit.
 const splitOf = (p: Record<string, unknown>) => frioUnitSplit(p.UNIT_SPLIT);
@@ -232,16 +209,44 @@ check("Frio leases: every tract has a unit split whose shares add to exactly 1, 
 const allOf = (p: Record<string, unknown>) => new Set(String(p.All_UnitID ?? "").split(",").map((x) => x.trim()));
 check("Frio leases: the largest unit in each split is the tract's majority unit, and every unit in it is one the exporter's join lists",
   frioF.every((p) => { const u = splitOf(p).filter((x) => x.unit !== "OUTSIDE"); return u[0]?.unit === p.Maj_UnitID && u.every((x) => allOf(p).has(x.unit)); }));
-const byUnit: Record<string, number> = {};
-for (const p of frioF) for (const x of splitOf(p)) byUnit[x.unit] = (byUnit[x.unit] ?? 0) + ((p.NET_AC as number) ?? 0) * x.share;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const split41 = splitOf(frioF.find((p) => p.FRIO_ID === "41-1")!);
-check("Frio leases: split net acres add back to 7,520.74; 54.55 outside every unit, most of it lease 41 (55.7% of tract 41-1)",
-  r2(Object.values(byUnit).reduce((a, b) => a + b, 0)) === 7520.74 && r2(byUnit.OUTSIDE) === 54.55 && split41.map((x) => `${x.unit}=${x.share}`).join(";") === "OUTSIDE=0.55676;O14572=0.44324"
-  && frioF.filter((p) => splitOf(p).length > 1).length === 372, `${r2(byUnit.OUTSIDE)}`);
-check("Frio leases: by split, O14130 holds 38.57 net acres and O14558 130.50 (104.39 and 76.00 counted by majority unit)", r2(byUnit.O14130) === 38.57 && r2(byUnit.O14558) === 130.5 && r2(fuF.find((u) => u.UnitID === "O14130")!.FRIO_NET_AC as number) === 104.39, `${r2(byUnit.O14130)} ${r2(byUnit.O14558)}`);
+// The unit totals are recomputed here from the tracts' splits, not read back from the build.
+const partsIn = (uid: string) => frioF.flatMap((p) => splitOf(p).filter((x) => x.unit === uid).map((x) => ({ p, w: x.share })));
+const acOf = (xs: { p: Record<string, unknown>; w: number }[]) => xs.reduce((a, { p, w }) => a + ((p.NET_AC as number) ?? 0) * w, 0);
+const outsideAc = acOf(frioF.flatMap((p) => splitOf(p).filter((x) => x.unit === "OUTSIDE").map((x) => ({ p, w: x.share }))));
+check("Frio: unit net acres (tracts split by area) plus the 54.55 outside every unit add back to the lease total, 7,520.74; most of the outside is tract 41-1 (55.7%)",
+  sumOf(fuF, "FRIO_NET_AC") === 7466.2 && r2(outsideAc) === 54.55 && r2(fuF.reduce((a, u) => a + (u.FRIO_NET_AC as number), 0) + outsideAc) === 7520.74 && split41.map((x) => `${x.unit}=${x.share}`).join(";") === "OUTSIDE=0.55676;O14572=0.44324"
+  && frioF.filter((p) => splitOf(p).length > 1).length === 372, `${sumOf(fuF, "FRIO_NET_AC")} + ${r2(outsideAc)}`);
+// PDP and lease expiration by unit.
+const expKeys = [...new Set(fuF.flatMap((p) => Object.keys(p).filter((k) => /^EXP_\d{4}$/.test(k))))].sort();
+check("Frio units: every unit carries EXP_<year> for exactly the registry's years", expKeys.join(",") === FRIO_EXP_YEARS.map((y) => `EXP_${y}`).join(",") && fuF.every((p) => expKeys.every((k) => typeof p[k] === "number")), expKeys.join(","));
+const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+const isOpen = (p: Record<string, unknown>) => p.LEASE_STAT === "PRM Term" || p.LEASE_STAT === "EXT Term";
+const badUnit = fuF.filter((u) => {
+  const t = partsIn(u.UnitID as string);
+  const open = t.filter(({ p }) => isOpen(p));
+  const exps = open.map(({ p }) => p.EXP_DATE as string).sort();
+  return Math.abs(acOf(t) - (u.FRIO_NET_AC as number)) > 1e-3
+    || t.length !== u.FRIO_TRACTS || new Set(t.map(({ p }) => p.LEASE_NO)).size !== u.FRIO_LEASES || (exps[0] ?? null) !== u.NEXT_EXP
+    || Math.abs(acOf(t.filter(({ p }) => p.LEASE_STAT === "HBP" || p.LEASE_STAT === "PT HBP")) - (u.HBP_NET_AC as number)) > 1e-3
+    || FRIO_EXP_YEARS.some((y) => Math.abs(acOf(open.filter(({ p }) => String(p.EXP_DATE).slice(0, 4) === y)) - (u[`EXP_${y}`] as number)) > 1e-3)
+    || Math.abs(t.filter(({ p }) => p.LEASE_STAT === "PRM Term").reduce((a, { p, w }) => a + ((p.EXT_PMT as number) ?? 0) * w, 0) - (u.PRM_EXT_PMT as number)) > 0.01
+    || Math.abs(FRIO_EXP_YEARS.reduce((a, y) => a + (u[`EXP_${y}`] as number), 0) - (u.OPEN_NET_AC as number)) > 1e-3
+    || Math.abs((u.HBP_NET_AC as number) + (u.OPEN_NET_AC as number) - (u.FRIO_NET_AC as number)) > 1e-3;
+});
+check("Frio units: tracts, leases, net acres, held, not held by year, earliest expiration and extension payments are each tract's share, on every unit, as the splits say", badUnit.length === 0 && frioF.filter(isOpen).every((p) => typeof p.EXP_DATE === "string"), badUnit.map((u) => u.UnitID).slice(0, 5).join(","));
+const yearTot = FRIO_EXP_YEARS.map((y) => `${y}:${r4(fuF.reduce((a, p) => a + (p[`EXP_${y}`] as number), 0)).toFixed(2)}`).join(" ");
+check("Frio: not-held net acres in units by year the term ends; 2,321.71 held, 5,144.49 not held", yearTot === "2026:46.92 2027:186.11 2028:369.44 2029:270.59 2030:3131.75 2031:1131.61 2032:4.17 2035:3.89" && sumOf(fuF, "HBP_NET_AC") === 2321.71 && sumOf(fuF, "OPEN_NET_AC") === 5144.49, yearTot);
+const pdpSpec = fuL.def.filters!.find((f) => f.id === "pdp")!;
+const pdpUnits = fuF.filter((p) => filterValue(pdpSpec, p) === "PDP").map((p) => p.SUMMARY_ID as string).sort();
+const wellPdpUnits = [...new Set(fwF.filter((w) => w.Status === "1PDP").map((w) => w.UnitID as string))].sort();
+check("Frio PDP filter: 23 units, exactly the units of the 71 PDP wells, every one a named unit", pdpUnits.length === 23 && pdpUnits.join() === wellPdpUnits.join() && fuF.filter((p) => filterValue(pdpSpec, p) === "PDP").every((p) => p["Unit Type"] === "EXISTING"), `${pdpUnits.length}`);
+const nonPdp = fuF.filter((p) => filterValue(pdpSpec, p) === "NOT_PDP");
+check("Frio non-PDP units: 1,640.84 net acres held, 2030 the biggest year at 3,090.92", sumOf(nonPdp, "HBP_NET_AC") === 1640.84 && sumOf(nonPdp, "EXP_2030") === 3090.92 && nonPdp.length === 161, `${sumOf(nonPdp, "HBP_NET_AC")} ${sumOf(nonPdp, "EXP_2030")}`);
+check("Frio units: by split, O14130 holds 38.57 net acres (81 tracts) and O14558 130.50", r2(fuF.find((u) => u.UnitID === "O14130")!.FRIO_NET_AC as number) === 38.57 && fuF.find((u) => u.UnitID === "O14130")!.FRIO_TRACTS === 81 && r2(fuF.find((u) => u.UnitID === "O14558")!.FRIO_NET_AC as number) === 130.5);
 check("Frio: TenOaks Point Pleasant net acres total 7,475.13 against Frio's 7,520.74", sumOf(fuF, "NA_ppls") === 7475.13, String(sumOf(fuF, "NA_ppls")));
-check("Frio: extension payments on primary-term tracts total $19,254,370, by unit and by tract", Math.round(sumOf(fuF, "PRM_EXT_PMT")) === 19254370 && Math.round(sumOf(frioF.filter((p) => p.LEASE_STAT === "PRM Term"), "EXT_PMT")) === 19254370);
+check("Frio: extension payments on primary-term tracts total $19,254,370 by tract, $19,242,907.46 of it on the parts inside units", Math.round(sumOf(frioF.filter((p) => p.LEASE_STAT === "PRM Term"), "EXT_PMT")) === 19254370 && sumOf(fuF, "PRM_EXT_PMT") === 19242907.46, String(sumOf(fuF, "PRM_EXT_PMT")));
 check("Frio: the workbook's None/NA text is restored where the shapefile left it blank", (count(frioF, (p) => p.UNIT_PMT_O).None === 957 && count(frioF, (p) => p.UNIT_PMT_O).Yes === 145 && count(frioF, (p) => p.UNIT_PMT_O).PAID === 3 && count(frioF, (p) => p.UNIT_PMT_O).null === 69), JSON.stringify(count(frioF, (p) => p.UNIT_PMT_O)));
 check("Frio: text the shapefile cut at 254 characters is whole again", frioF.some((p) => String(p.WELLS_HBP ?? "").length > 254) && frioF.filter((p) => String(p.LEGAL_DESC ?? "").length > 254).length === 7);
 
