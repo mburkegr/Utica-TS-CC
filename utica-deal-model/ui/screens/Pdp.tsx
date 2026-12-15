@@ -89,7 +89,7 @@ export function Pdp() {
     <>
       <PdpPackage setup={setup} onLoad={(s) => set(s)} onName={(name) => set({ name })} />
       <Section title="Wells and volumes"
-        note="Upload a CSV, or copy the rows from Excel and paste them below. One row per well per month, with a header row: Well, Month, Oil (bbl), Gas (Mcf), WI and NRI (an ARIES export with Well, Prod_Mth, Gross_Oil_Bbls, Gross_Gas_Mcf, GR_TOTAL_WI and GR_TOTAL_NRI reads as is). Volumes are gross 8/8ths; gas is raw wellhead gas, as in the type-curve library. Wells are listed by well name and run from first production through the last month of the forecast, with no 360-month cutoff. Each well's WI and NRI are the file's: there are no default interests, and a well without them is refused by name. To change an interest, change the file and load it again. An optional Fee profile column puts each well on a fee profile by name (blank or Default for the Default costs; one row per well is enough). A name the package doesn't have yet is added as a new fee profile, a copy of the Default costs, for you to fill in under Cost assumptions. An optional NGL Profile column does the same for NGL profiles: one of the deal's by name (built on Pricing & NGL), Default for the deal's Default, blank for the package's. A name the deal doesn't have is not created: those wells use the package's NGL profile until you add it on Pricing & NGL and read the file again.">
+        note="Upload a CSV, or copy the rows from Excel and paste them below. One row per well per month, with a header row: Well, Month, Oil (bbl), Gas (Mcf), WI and NRI (an ARIES export with Well, Prod_Mth, Gross_Oil_Bbls, Gross_Gas_Mcf, GR_TOTAL_WI and GR_TOTAL_NRI reads as is). Volumes are gross 8/8ths; gas is raw wellhead gas, as in the type-curve library. Wells are listed by well name and run from first production through the last month of the forecast, with no 360-month cutoff. Each well's WI and NRI are the file's: there are no default interests, and a well without them is refused by name. To change an interest, change the file and load it again. An optional Fee profile column puts each well on a fee profile by name (blank or Default for the Default costs; one row per well is enough). A name the package doesn't have yet is added as a new fee profile, a copy of the Default costs, for you to fill in under Cost assumptions. An optional NGL Profile column does the same for NGL profiles: one of the deal's by name (built on Pricing & NGL), Default for the deal's Default, blank or Package for the package's. A name the deal doesn't have is not created: those wells use the package's NGL profile until you add it on Pricing & NGL and read the file again.">
         <Row>
           <label className="btn secondary file-pick">Choose CSV file<input type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" data-testid="pdp-file" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
         </Row>
@@ -144,7 +144,7 @@ export function Pdp() {
               </tbody>
             </table></div>
             <Row>
-              {v && <ExportButtons filename={`${stem}_PDP_Wells.csv`} label="wells" csv={() => pdpWellsCsv(v, setup.selectedRate, setup)} />}
+              {v && <ExportButtons filename={`${stem}_PDP_Wells.csv`} label="wells" csv={() => pdpWellsCsv(v, setup.selectedRate, setup, deal)} />}
               <ConfirmButton label="Remove all wells" confirmLabel={`Remove all ${setup.wells.length}`} onConfirm={() => set({ wells: [] })} testId="pdp-clear" />
             </Row>
           </>

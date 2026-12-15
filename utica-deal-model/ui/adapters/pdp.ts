@@ -170,10 +170,12 @@ export function pdpMonthlyCsv(v: PdpValuation): string {
 export function pdpAnnualCsv(years: PdpYear[], ratePct: number): string {
   return csv([["Year", ...MONTH_COLS, `Discounted at ${ratePct}%`, "Cumulative discounted"], ...years.map((y) => [y.year, ...monthVals(y.m), y.discounted, y.cumulative])]);
 }
-export function pdpWellsCsv(v: PdpValuation, ratePct: number, setup?: PdpSetup): string {
-  const feeName = (i: number) => (setup && setup.wells[i] ? pdpWellFeeProfile(setup.wells[i], setup)?.name ?? "Default" : "Default");
+/** "Package" for a well on the package's NGL profile (also one whose saved profile is gone), else the profile it was valued on: the column reads back in as the upload's NGL Profile. */
+export function pdpWellsCsv(v: PdpValuation, ratePct: number, setup: PdpSetup, deal: DealInputs): string {
+  const feeName = (i: number) => (setup.wells[i] ? pdpWellFeeProfile(setup.wells[i], setup)?.name ?? "Default" : "Default");
+  const nglName = (i: number, valuedOn: string) => (setup.wells[i] && pdpWellNglProfileId(setup.wells[i], deal) === undefined ? "Package" : valuedOn);
   return csv([["Well", "WI", "NRI", "Fee profile", "NGL profile", "First month", "Last month", "Shut-in month", "Net oil (bbl)", "Net residue gas (Mcf)", "Net NGL (bbl)", "Net BOE", "Operating cash flow", `PV-${ratePct}`],
-    ...v.base.wells.map((w, i) => [w.name, w.wi, w.nri, feeName(i), w.ngl.profileName, w.rows[0] ? monthToIso(w.rows[0].month) : "", w.rows.length ? monthToIso(w.rows[w.rows.length - 1].month) : "", w.shutInMonth === null ? "" : monthToIso(w.shutInMonth),
+    ...v.base.wells.map((w, i) => [w.name, w.wi, w.nri, feeName(i), nglName(i, w.ngl.profileName), w.rows[0] ? monthToIso(w.rows[0].month) : "", w.rows.length ? monthToIso(w.rows[w.rows.length - 1].month) : "", w.shutInMonth === null ? "" : monthToIso(w.shutInMonth),
       w.totals.netOil, w.totals.netGas, w.totals.netNgl, w.totals.netBoe, w.totals.operatingCf, v.perWellPv[i]])]);
 }
 
@@ -190,12 +192,15 @@ export function uploadNglProfiles(up: readonly PdpUploadWell[], deal: DealInputs
   const key = (x: string) => x.trim().replace(/\s+/g, " ").toLowerCase();
   const byKey = new Map<string, string>((deal.nglProfiles ?? []).map((p) => [key(p.name), p.id] as const));
   if (!byKey.has("default")) byKey.set("default", PDP_NGL_DEAL_DEFAULT);
+  // "Package" (as the wells export writes it) is the package's NGL profile, as a blank is; a deal profile of that name wins.
+  const isPackage = (k: string) => k === "package" && !(deal.nglProfiles ?? []).some((p) => key(p.name) === "package");
   const summary = new Map<string, { name: string; wells: number; found: boolean }>();
   for (const u of up) {
     if (!u.nglProfile) continue;
     const k = key(u.nglProfile);
+    if (isPackage(k)) continue;
     const s = summary.get(k) ?? { name: byKey.has(k) ? (deal.nglProfiles ?? []).find((p) => p.id === byKey.get(k))?.name ?? "Default" : u.nglProfile, wells: 0, found: byKey.has(k) };
     s.wells++; summary.set(k, s);
   }
-  return { idOf: (name) => (name ? byKey.get(key(name)) ?? null : null), summary: [...summary.values()] };
+  return { idOf: (name) => (name && !isPackage(key(name)) ? byKey.get(key(name)) ?? null : null), summary: [...summary.values()] };
 }
