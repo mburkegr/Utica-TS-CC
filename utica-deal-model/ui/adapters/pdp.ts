@@ -48,7 +48,7 @@ export function pdpWellInputs(wells: readonly PdpWellRow[], setup?: PdpSetup, de
 }
 
 /** Uploaded wells into rows, with each well's WI and NRI from the file; ids unique against `existing`. */
-export function wellsFromUpload(up: readonly PdpUploadWell[], existing: readonly PdpWellRow[] = [], feeIdOf?: (name: string | undefined) => string | null): PdpWellRow[] {
+export function wellsFromUpload(up: readonly PdpUploadWell[], existing: readonly PdpWellRow[] = [], feeIdOf?: (name: string | undefined) => string | null, nglIdOf?: (name: string | undefined) => string | null): PdpWellRow[] {
   const used = new Set(existing.map((w) => w.id));
   let n = existing.length;
   return up.map((u) => {
@@ -56,7 +56,8 @@ export function wellsFromUpload(up: readonly PdpUploadWell[], existing: readonly
     do { id = `pdp-${++n}`; } while (used.has(id));
     used.add(id);
     const feeProfileId = feeIdOf ? feeIdOf(u.feeProfile) : null;
-    return { id, name: u.name, wi: u.wi, nri: u.nri, start: u.start, oil: u.oil, gas: u.gas, ...(feeProfileId ? { feeProfileId } : {}) };
+    const nglProfileId = nglIdOf ? nglIdOf(u.nglProfile) : null;
+    return { id, name: u.name, wi: u.wi, nri: u.nri, start: u.start, oil: u.oil, gas: u.gas, ...(feeProfileId ? { feeProfileId } : {}), ...(nglProfileId ? { nglProfileId } : {}) };
   });
 }
 
@@ -174,4 +175,27 @@ export function pdpWellsCsv(v: PdpValuation, ratePct: number, setup?: PdpSetup):
   return csv([["Well", "WI", "NRI", "Fee profile", "NGL profile", "First month", "Last month", "Shut-in month", "Net oil (bbl)", "Net residue gas (Mcf)", "Net NGL (bbl)", "Net BOE", "Operating cash flow", `PV-${ratePct}`],
     ...v.base.wells.map((w, i) => [w.name, w.wi, w.nri, feeName(i), w.ngl.profileName, w.rows[0] ? monthToIso(w.rows[0].month) : "", w.rows.length ? monthToIso(w.rows[w.rows.length - 1].month) : "", w.shutInMonth === null ? "" : monthToIso(w.shutInMonth),
       w.totals.netOil, w.totals.netGas, w.totals.netNgl, w.totals.netBoe, w.totals.operatingCf, v.perWellPv[i]])]);
+}
+
+/**
+ * The NGL profiles an upload names, matched to the deal's by name (case and
+ * spacing ignored); "Default" is the deal's Default components. A name the
+ * deal lacks is not created (NGL profiles are the deal's, built on Pricing &
+ * NGL): its wells stay on the package's NGL profile and `summary` marks it
+ * missing. `idOf` gives a well's nglProfileId (null for the package's).
+ */
+export function uploadNglProfiles(up: readonly PdpUploadWell[], deal: DealInputs): {
+  idOf: (name: string | undefined) => string | null; summary: { name: string; wells: number; found: boolean }[];
+} {
+  const key = (x: string) => x.trim().replace(/\s+/g, " ").toLowerCase();
+  const byKey = new Map<string, string>((deal.nglProfiles ?? []).map((p) => [key(p.name), p.id] as const));
+  if (!byKey.has("default")) byKey.set("default", PDP_NGL_DEAL_DEFAULT);
+  const summary = new Map<string, { name: string; wells: number; found: boolean }>();
+  for (const u of up) {
+    if (!u.nglProfile) continue;
+    const k = key(u.nglProfile);
+    const s = summary.get(k) ?? { name: byKey.has(k) ? (deal.nglProfiles ?? []).find((p) => p.id === byKey.get(k))?.name ?? "Default" : u.nglProfile, wells: 0, found: byKey.has(k) };
+    s.wells++; summary.set(k, s);
+  }
+  return { idOf: (name) => (name ? byKey.get(key(name)) ?? null : null), summary: [...summary.values()] };
 }
