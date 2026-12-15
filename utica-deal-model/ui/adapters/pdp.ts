@@ -48,15 +48,49 @@ export function pdpWellInputs(wells: readonly PdpWellRow[], setup?: PdpSetup, de
 }
 
 /** Uploaded wells into rows, with each well's WI and NRI from the file; ids unique against `existing`. */
-export function wellsFromUpload(up: readonly PdpUploadWell[], existing: readonly PdpWellRow[] = []): PdpWellRow[] {
+export function wellsFromUpload(up: readonly PdpUploadWell[], existing: readonly PdpWellRow[] = [], feeIdOf?: (name: string | undefined) => string | null): PdpWellRow[] {
   const used = new Set(existing.map((w) => w.id));
   let n = existing.length;
   return up.map((u) => {
     let id: string;
     do { id = `pdp-${++n}`; } while (used.has(id));
     used.add(id);
-    return { id, name: u.name, wi: u.wi, nri: u.nri, start: u.start, oil: u.oil, gas: u.gas };
+    const feeProfileId = feeIdOf ? feeIdOf(u.feeProfile) : null;
+    return { id, name: u.name, wi: u.wi, nri: u.nri, start: u.start, oil: u.oil, gas: u.gas, ...(feeProfileId ? { feeProfileId } : {}) };
   });
+}
+
+/**
+ * The fee profiles an upload names, matched to the package's by name (case and
+ * spacing ignored). A name the package lacks becomes a new profile, a copy of
+ * the package's Default costs to fill in. `idOf` gives the id for a name (null
+ * for none or Default); `summary` counts the wells on each, in file order.
+ */
+export function uploadFeeProfiles(up: readonly PdpUploadWell[], setup: PdpSetup): {
+  feeProfiles: PdpFeeProfile[]; idOf: (name: string | undefined) => string | null; summary: { name: string; wells: number; isNew: boolean }[];
+} {
+  const key = (x: string) => x.trim().replace(/\s+/g, " ").toLowerCase();
+  const feeProfiles = [...(setup.feeProfiles ?? [])];
+  const byKey = new Map(feeProfiles.map((p) => [key(p.name), p.id] as const));
+  const taken = new Set([...feeProfiles.map((p) => p.id), ...setup.wells.map((w) => w.feeProfileId ?? "")]);
+  const summary = new Map<string, { name: string; wells: number; isNew: boolean }>();
+  let n = 0;
+  for (const u of up) {
+    if (!u.feeProfile) continue;
+    const k = key(u.feeProfile);
+    if (!byKey.has(k)) {
+      let id: string;
+      do { id = `fee-up-${++n}`; } while (taken.has(id));
+      taken.add(id);
+      feeProfiles.push({ id, name: u.feeProfile, oilDiff: setup.oilDiff, gasDiff: setup.gasDiff, nglYield: setup.nglYield, oilOpexBbl: setup.oilOpexBbl, gasOpexMcf: setup.gasOpexMcf,
+        nglOpex: setup.nglOpex, upstreamGpFee: setup.upstreamGpFee ?? 0, gasTransportFee: setup.gasTransportFee ?? 0, fixedLoe: setup.fixedLoe });
+      byKey.set(k, id);
+      summary.set(k, { name: u.feeProfile, wells: 0, isNew: true });
+    }
+    const s = summary.get(k) ?? { name: feeProfiles.find((p) => p.id === byKey.get(k))!.name, wells: 0, isNew: false };
+    s.wells++; summary.set(k, s);
+  }
+  return { feeProfiles, idOf: (name) => (name ? byKey.get(key(name)) ?? null : null), summary: [...summary.values()] };
 }
 
 export interface PdpCase { shift: PdpPriceShift; label: string; base: boolean }

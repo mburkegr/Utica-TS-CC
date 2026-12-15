@@ -4,7 +4,7 @@ import { NumberField, TextField, MonthField, Toggle, Select, Section, Row, Banne
 import { ExportButtons } from "../components/ExportButtons";
 import { PDP_NGL_DEAL_DEFAULT, type PdpSetup, type PdpFeeProfile } from "../state/types";
 import { parsePdpVolumes, type PdpUploadResult } from "../adapters/pdpUpload";
-import { valuePdp, pdpAnnual, pdpEffectiveDate, pdpNglProfileId, pdpWellsMissingNgl, wellsFromUpload, pdpGridCsv, pdpMonthlyCsv, pdpAnnualCsv, pdpWellsCsv } from "../adapters/pdp";
+import { valuePdp, pdpAnnual, pdpEffectiveDate, pdpNglProfileId, pdpWellsMissingNgl, uploadFeeProfiles, wellsFromUpload, pdpGridCsv, pdpMonthlyCsv, pdpAnnualCsv, pdpWellsCsv } from "../adapters/pdp";
 import { fmtNumber, fmtPct, fmtThousands, fmtMonth, fmtMultiple, fmtTimestamp } from "../format/format";
 import { safeFileStem } from "../format/csv";
 import { monthToIso } from "../../engine/index";
@@ -66,7 +66,8 @@ export function Pdp() {
   const load = (mode: "replace" | "add") => {
     if (!parsed || parsed.errors.length || !parsed.wells.length) return;
     const keep = mode === "add" ? setup.wells : [];
-    set({ wells: [...keep, ...wellsFromUpload(parsed.wells, keep)] });
+    const fees = uploadFeeProfiles(parsed.wells, { ...setup, wells: keep });
+    set({ wells: [...keep, ...wellsFromUpload(parsed.wells, keep, fees.idOf)], feeProfiles: fees.feeProfiles });
     setParsed(null); setPaste("");
   };
 
@@ -88,7 +89,7 @@ export function Pdp() {
     <>
       <PdpPackage setup={setup} onLoad={(s) => set(s)} onName={(name) => set({ name })} />
       <Section title="Wells and volumes"
-        note="Upload a CSV, or copy the rows from Excel and paste them below. One row per well per month, with a header row: Well, Month, Oil (bbl), Gas (Mcf), WI and NRI (an ARIES export with Well, Prod_Mth, Gross_Oil_Bbls, Gross_Gas_Mcf, GR_TOTAL_WI and GR_TOTAL_NRI reads as is). Volumes are gross 8/8ths; gas is raw wellhead gas, as in the type-curve library. Wells are listed by well name and run from first production through the last month of the forecast, with no 360-month cutoff. Each well's WI and NRI are the file's: there are no default interests, and a well without them is refused by name. To change an interest, change the file and load it again.">
+        note="Upload a CSV, or copy the rows from Excel and paste them below. One row per well per month, with a header row: Well, Month, Oil (bbl), Gas (Mcf), WI and NRI (an ARIES export with Well, Prod_Mth, Gross_Oil_Bbls, Gross_Gas_Mcf, GR_TOTAL_WI and GR_TOTAL_NRI reads as is). Volumes are gross 8/8ths; gas is raw wellhead gas, as in the type-curve library. Wells are listed by well name and run from first production through the last month of the forecast, with no 360-month cutoff. Each well's WI and NRI are the file's: there are no default interests, and a well without them is refused by name. To change an interest, change the file and load it again. An optional Fee profile column puts each well on a fee profile by name (blank or Default for the Default costs; one row per well is enough). A name the package doesn't have yet is added as a new fee profile, a copy of the Default costs, for you to fill in under Cost assumptions.">
         <Row>
           <label className="btn secondary file-pick">Choose CSV file<input type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" data-testid="pdp-file" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
         </Row>
@@ -98,6 +99,7 @@ export function Pdp() {
           ? <Banner kind="error"><b>Couldn't read {parsed.source}.</b><ul className="pdp-msgs" data-testid="pdp-errors">{parsed.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></Banner>
           : <Banner kind="info">
               <span data-testid="pdp-parsed">Read {parsed.source}: {parsed.wells.length} well{parsed.wells.length === 1 ? "" : "s"}, {parsed.rows.toLocaleString()} monthly rows.</span>
+              {(() => { const f = uploadFeeProfiles(parsed.wells, setup).summary; return f.length > 0 && <span data-testid="pdp-parsed-fees">Fee profiles: {f.map((x) => `${x.name} (${x.wells} well${x.wells === 1 ? "" : "s"}${x.isNew ? ", new: a copy of Default to fill in" : ""})`).join("; ")}; any other well on Default.</span>; })()}
               {parsed.warnings.length > 0 && <ul className="pdp-msgs">{parsed.warnings.slice(0, 8).map((w, i) => <li key={i}>{w}</li>)}</ul>}
               <span className="row">
                 <button className="btn primary" data-testid="pdp-replace" onClick={() => load("replace")}>{setup.wells.length ? "Replace the wells" : "Load these wells"}</button>
