@@ -33,7 +33,8 @@ export function FrioUnits() {
       <ol><li>Switch to GIS in the left rail.</li><li>Turn on <b>Tag Frio units</b> in the map toolbar.</li><li>Click Frio units to add them; click again to remove. Then press <b>Open Frio units</b>.</li></ol>
     </div>
   );
-  const sum = frioSummary(rows);
+  const sum = frioSummary(rows, state.ui.includeSlot);
+  const isOut = (slotId: number) => state.ui.includeSlot[slotId] === false;
   const noCurve = rows.filter((r) => !r.slot.tcName);
   const pdpOnly = rows.filter((r) => r.info.wells > 0 && r.info.wellsToDrill === 0);
   const curveOptions = [{ value: "", label: "No type curve" }, ...tcOptions];
@@ -47,7 +48,7 @@ export function FrioUnits() {
       </Banner>}
       {pdpOnly.length > 0 && <Banner kind="info" >{pdpOnly.map((r) => r.info.id).join(", ")}: every well TenOaks files {pdpOnly.length === 1 ? "is" : "are"} already producing (PDP). The model drills new wells only, so {pdpOnly.length === 1 ? "this unit has" : "these units have"} no wells to drill: the acres are in the deal at their bid with no production.</Banner>}
       <Section title="Status"
-        note="Status sets the wells each unit's slot drills. Standard: every well still to drill (TenOaks' wells and locations, less the producing ones). Risked: those wells times the risked factor, so capital, production and costs scale together, like a chance of development. No value: no wells; the acres stay in the deal at their bid, so put a low $/acre on the slot for minimal value. Changing a status or the factor rewrites only the slot's gross wells.">
+        note="Status sets the wells each unit's slot drills. Standard: every well still to drill (TenOaks' wells and locations, less the producing ones). Risked: those wells times the risked factor, so capital, production and costs scale together, like a chance of development. No value: no wells; the acres stay in the deal at their bid, so put a low $/acre on the slot for minimal value. Changing a status or the factor rewrites only the slot's gross wells. A unit whose Include box is off on Development is out of the run, so it is left out of these totals and shown on its own Not included line.">
         <div className="row">
           <NumberField label="Risked factor" value={Math.round(factor * 1000) / 10} onChange={(v) => dispatch({ type: "FRIO_SET_RISKED_FACTOR", factor: v / 100 })} min={0} max={100} step={5} suffix="%" width={140} help="Share of a Risked unit's wells to drill that its slot drills" />
         </div>
@@ -61,9 +62,13 @@ export function FrioUnits() {
               </tr>
             ))}
             <tr className="total" data-testid="frio-summary-total">
-              <td>All units</td><td className="num">{sum.total.units}</td><td className="num">{fmtNumber(sum.total.grossAcres, 0)}</td><td className="num">{fmtNumber(sum.total.netAcres, 2)}</td>
+              <td>{sum.excluded.units ? "Units in the run" : "All units"}</td><td className="num">{sum.total.units}</td><td className="num">{fmtNumber(sum.total.grossAcres, 0)}</td><td className="num">{fmtNumber(sum.total.netAcres, 2)}</td>
               <td className="num">{fmtNumber(sum.total.wellsToDrill, 0)}</td><td className="num">{fmtNumber(sum.total.wellsModeled, 1)}</td><td className="num">{fmtNumber(sum.total.netWells, 3)}</td>
             </tr>
+            {sum.excluded.units > 0 && <tr className="muted" data-testid="frio-summary-excluded" title="Units whose slot's Include box is off on Development: the run leaves them out.">
+              <td>Not included</td><td className="num">{sum.excluded.units}</td><td className="num">{fmtNumber(sum.excluded.grossAcres, 0)}</td><td className="num">{fmtNumber(sum.excluded.netAcres, 2)}</td>
+              <td className="num">{fmtNumber(sum.excluded.wellsToDrill, 0)}</td><td className="num">{fmtNumber(sum.excluded.wellsModeled, 1)}</td><td className="num">{fmtNumber(sum.excluded.netWells, 3)}</td>
+            </tr>}
           </tbody>
         </table></div>
       </Section>
@@ -86,8 +91,8 @@ export function FrioUnits() {
           <thead><tr><th>Slot</th><th>Unit</th><th>Status</th><th>Risk color</th><th className="num">TC risk</th><th className="num">Gross acres</th><th className="num">Net acres</th><th className="num">WI</th><th className="num">Lease NRI</th><th>TenOaks wells</th><th className="num">Wells modeled</th><th className="num">Lateral (ft)</th><th>Type curve</th><th></th></tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.info.id} data-frio-unit={r.info.id}>
-                <td className="num">{r.slot.slotId}</td><td>{r.info.id}<div className="muted">{frioUnitTypeLabel(r.info.unitType)} · {r.info.operator || "operator not filed"}</div></td>
+              <tr key={r.info.id} data-frio-unit={r.info.id} className={isOut(r.slot.slotId) ? "excluded" : undefined}>
+                <td className="num">{r.slot.slotId}</td><td>{r.info.id}<div className="muted">{frioUnitTypeLabel(r.info.unitType)} · {r.info.operator || "operator not filed"}{isOut(r.slot.slotId) && <> · <b data-frio-excluded={r.info.id}>not included</b></>}</div></td>
                 <td data-frio-status={r.info.id}><Select value={r.status} options={STATUS_OPTIONS} onChange={(v: FrioStatus) => dispatch({ type: "FRIO_SET_STATUS", unitId: r.info.id, status: v })} width={118} /></td>
                 <td data-frio-color={r.info.id}>{(() => { const c = state.ui.frio.riskColors[r.info.id]; return c ? <><span className={`risk-swatch ${c}`} aria-hidden="true" />{RISK_COLOR_LABELS[c]}</> : <span className="muted">none</span>; })()}</td>
                 <td className="num" data-frio-tcrisk={r.info.id}>{fmtPct(r.slot.tcRisk, 0)}</td>
