@@ -92,7 +92,7 @@ export function defaultPdp(): PdpSetup {
 export function defaultUi(): UiState {
   return { tab: "development", trade: defaultTrade(), frio: defaultFrio(), pdp: defaultPdp(), includeSlot: {}, opportunityName: "", chartWindow: "10Y", useTcRiskAsMain: false, useDcPctSteps: false,
     carryStartPct: 10.0, carryStepPct: 5.0, bidStart: null, bidStep: 500.0, productionView: "stacked",
-    carrySensType: "cost", carrySensSellerMultiple: 1.0, carryPvStartPct: 5.0, carryPvStepPct: 2.5, carryPvMatchBid: null };
+    carrySensType: "own", carrySensSellerMultiple: 1.0, carryPvStartPct: 5.0, carryPvStepPct: 2.5, carryPvMatchBid: null };
 }
 
 export function initialState(deck: PriceDeck | null): AppState {

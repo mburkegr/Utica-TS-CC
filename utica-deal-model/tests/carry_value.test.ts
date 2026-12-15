@@ -10,7 +10,7 @@
  */
 import { loadJson, toDealInputs, toSlotInputs, type Frame } from "./harness";
 import { deck, lib } from "./adapters";
-import { runDeal, computeBases, carryValueBasis, xnpv, carryValuePerAcre, carryForValue, carryValueRates } from "../engine/index";
+import { runDeal, runDealMetrics, computeBases, carryValueBasis, xnpv, carryValuePerAcre, carryForValue, carryValueRates, buildCarryEntrySpecs, runTwoWaySensitivity } from "../engine/index";
 import { applySensitivityValue } from "../engine/sensitivities";
 import type { SlotInput } from "../engine/index";
 
@@ -61,6 +61,36 @@ check("value falls as the discount rate rises; undiscounted is the highest", car
 const eq = carryForValue(W, 0.1, 5000)!;
 check("the carry worth $5,000/acre at PV10 is worth exactly $5,000/acre at PV10", near(eq * carryValuePerAcre(W, 0.1), 5000), `${(eq * 100).toFixed(2)}%`);
 check("a carry with no value has no equivalent", carryForValue({ ...W, unit: W.unit.map(() => 0) }, 0.1, 5000) === null);
+
+// ---- each slot's own carry type (the app's default structure) ----
+// Like the owner's deal: slot 1 a cost carry with seller acres entered, slot 2 WI given up, slot 3 carry off (typed WI
+// given up, so carrying it by mistake would show).
+const mixed: SlotInput[] = slots.map((s, i) => i === 0 ? { ...s, carryEnabled: true, carryType: "cost", carryWiReversionPct: 30, sellerNetAcres: 40 }
+  : i === 1 ? { ...s, carryEnabled: true, carryType: "wi_given_up", carryWiReversionPct: 30 } : { ...s, carryType: "wi_given_up" });
+const bO = computeBases(mixed, deal, { carrySensType: "own", carrySensSellerMultiple: 1 });
+const ownSpec = buildCarryEntrySpecs(bO)[0];
+const ownGrid = runTwoWaySensitivity({ slots: mixed, inputs: deal }, ownSpec, bO, data);
+const k30 = ownSpec.yValues.findIndex((y) => Math.abs((y as number) - 0.3) < 1e-9), dMid = Math.floor(ownSpec.xValues.length / 2);
+const runModel = runDealMetrics(mixed, { ...deal, useBidOverride: true, bidOverride: 1 }, data);
+check("own type: the carry table at 30% gives Run Model's IRR for the same deal at $1/acre (slot 3, carry off, not carried)",
+  k30 >= 0 && ownGrid.irr[k30][dMid] !== null && near(ownGrid.irr[k30][dMid]!, runModel.irr!, 1e-12), `${(ownGrid.irr[k30][dMid]! * 100).toFixed(2)}% vs ${(runModel.irr! * 100).toFixed(2)}%`);
+const forced = { ...bW, carrySensSetup: { type: "wi_given_up" as const, sellerMultiple: 1 } };
+const wiAll = runTwoWaySensitivity({ slots: mixed, inputs: deal }, buildCarryEntrySpecs(forced)[0], forced, data);
+check("one structure for every slot gives a different IRR on that deal (why the tables disagreed)", Math.abs(wiAll.irr[k30][dMid]! - runModel.irr!) > 1e-3, `${(wiAll.irr[k30][dMid]! * 100).toFixed(2)}% with WI given up on every slot`);
+const O = carryValueBasis({ slots: mixed, inputs: deal }, bO, data);
+const ownAt20 = applySensitivityValue({ slots: mixed, inputs: deal }, "carry", 0.2, bO), ownRun20 = runDeal(ownAt20.slots, ownAt20.inputs, data);
+const offRun = runDeal(mixed.map((s) => ({ ...s, carryEnabled: false, carryWiReversionPct: 0 })), deal, data);
+// What a real 20% run costs us: the cost slot's carried D&C plus the operating profit the WI slot gives up.
+const real20 = ownRun20.deal.rows.map((m, i) => -m.slotSellerCarryCapex + (offRun.deal.rows[i].slotOperatingProfit - m.slotOperatingProfit));
+check("own type: the 100% stream, times 20%, is what a real 20% run costs us, month by month", O.type === "own" && ownRun20.deal.rows.length === O.months.length && real20.every((x, i) => near(x, 0.2 * O.unit[i], 1e-9)), usd(real20.reduce((a, b) => a + b, 0)) + " over the life");
+const onlyCost = carryValueBasis({ slots: [mixed[0]], inputs: deal }, computeBases([mixed[0]], deal, { carrySensType: "cost", carrySensSellerMultiple: 1 }), data);
+const onlyWi = carryValueBasis({ slots: [mixed[1]], inputs: deal }, computeBases([mixed[1]], deal, { carrySensType: "wi_given_up" }), data);
+const sumOf = (b: typeof O) => b.unit.reduce((a, x) => a + x, 0);
+check("and it is the cost slot's carried D&C plus the WI slot's operating profit; the carry-off slot adds nothing", near(sumOf(O), sumOf(onlyCost) + sumOf(onlyWi), 1e-9), `${usd(sumOf(onlyCost))} + ${usd(sumOf(onlyWi))}`);
+const freshOwn = computeBases(slots, deal, { carrySensType: "own", carrySensSellerMultiple: 1 }), freshCost = computeBases(slots, deal, { carrySensType: "cost", carrySensSellerMultiple: 1 });
+const gOwn = runTwoWaySensitivity({ slots, inputs: deal }, buildCarryEntrySpecs(freshOwn)[0], freshOwn, data), gCost = runTwoWaySensitivity({ slots, inputs: deal }, buildCarryEntrySpecs(freshCost)[0], freshCost, data);
+check("with no slot carried (a new deal), own type carries every slot at its type: here all cost, the same table as Cost carry, not flat",
+  gOwn.irr.every((r, i) => r.every((v, j) => v === gCost.irr[i][j])) && new Set(gOwn.irr.map((r) => r[dMid])).size === gOwn.irr.length, gOwn.irr.map((r) => ((r[dMid] ?? 0) * 100).toFixed(1)).join(" "));
 
 if (failures) { console.error(`\n${failures} check(s) failed`); process.exit(1); }
 console.log("  carry value: all checks passed");

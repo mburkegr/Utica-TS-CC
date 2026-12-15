@@ -17,7 +17,7 @@ export interface CurrentSensitivities {
 /** The sensitivity settings from the page's controls, as the engine takes them. */
 export function sensitivityToggles(ui: UiState) {
   return { useTcRiskAsMain: ui.useTcRiskAsMain, useDcPctSteps: ui.useDcPctSteps, carryStartPct: ui.carryStartPct, carryStepPct: ui.carryStepPct,
-    bidStart: ui.bidStart ?? undefined, bidStep: ui.bidStep, carrySensType: ui.carrySensType ?? "cost", carrySensSellerMultiple: ui.carrySensSellerMultiple ?? 1.0 };
+    bidStart: ui.bidStart ?? undefined, bidStep: ui.bidStep, carrySensType: ui.carrySensType ?? "own", carrySensSellerMultiple: ui.carrySensSellerMultiple ?? 1.0 };
 }
 
 /** A table's identity for a base run: axes and variables, plus the carry setup on a carry table, so changing it marks the table stale. */
