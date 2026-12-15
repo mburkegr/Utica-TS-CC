@@ -107,15 +107,26 @@ export interface SensitivityBases {
   nglYieldValues: number[]; spudDateValues: MonthIndex[]; carrySensValues: number[]; bidSensValues: number[];
 }
 
-export interface CarrySensSetup { type: CarryType; sellerMultiple: number }
+/**
+ * The carry tables' structure. "own" (the app's default from 2026-12-15) applies the table's carry the way Run Model
+ * applies the deal's: only to slots with carry on, each at its own carry type (see ownCarrySlots); a cost slot with no
+ * seller net acres entered uses sellerMultiple, as the "cost" structure does.
+ */
+export interface CarrySensSetup { type: CarryType | "own"; sellerMultiple: number }
+
+/** Slots the "own" carry structure carries: those with carry on in the deal, or every slot when none has. */
+export function ownCarrySlots(slots: readonly SlotInput[]): boolean[] {
+  const on = slots.map((s) => Boolean(s.carryEnabled));
+  return on.some(Boolean) ? on : slots.map(() => true);
+}
 
 export interface SensitivityToggles {
   useTcRiskAsMain?: boolean;
   useDcPctSteps?: boolean;
   /** Carry / entry custom sensitivities: seven levels each (app defaults 10% + 5% steps, base bid + $500 steps). */
   carryStartPct?: number; carryStepPct?: number; bidStart?: number; bidStep?: number;
-  /** Carry structure for the Carry vs. D&C table on its own; omit to use each slot's carry type. */
-  carrySensType?: CarryType; carrySensSellerMultiple?: number;
+  /** Carry structure for the carry tables: a type for every slot, or "own" (each carried slot's own type). Omit for the legacy deal-level override on each slot's type. */
+  carrySensType?: CarryType | "own"; carrySensSellerMultiple?: number;
 }
 
 export interface SensitivitySpec {
@@ -143,7 +154,7 @@ export function computeBases(slots: SlotInput[], inputs: DealInputs, t: Sensitiv
   const nriValues: number[] = [];
   for (let i = -4; i <= 4; i++) nriValues.push(round10(Math.max(0.0, Math.min(1.0, baseNri + 0.025 * i))));
   const carrySensSetup: CarrySensSetup | null = t.carrySensType
-    ? { type: t.carrySensType === "cost" ? "cost" : "wi_given_up", sellerMultiple: Math.max(0.0, Number(t.carrySensSellerMultiple ?? 1.0)) }
+    ? { type: t.carrySensType === "own" ? "own" : t.carrySensType === "cost" ? "cost" : "wi_given_up", sellerMultiple: Math.max(0.0, Number(t.carrySensSellerMultiple ?? 1.0)) }
     : null;
   const spuds = slots.map((s) => ({ spudMonth: parseMonthSafe(s.drillingSpudMonth), netAcres: Number(s.netAcres) || 0 }));
   const baseSpudMonth = weightedAvgSpudMonth(spuds, spuds[0]?.spudMonth ?? 0);
@@ -203,6 +214,8 @@ export function buildCarryEntrySpecs(b: SensitivityBases): SensitivitySpec[] {
   const cs = b.carrySensSetup;
   const carryCaption = !cs
     ? "Acquisition forced to $1/acre; carry applies as a deal-level override to every included slot, using each slot's carry type. A cost carry moves only on slots with seller net acres entered."
+    : cs.type === "own"
+      ? `Acquisition forced to $1/acre. Carry as Run Model applies it: each slot with carry on in the deal takes the table's carry % at its own carry type (every slot, if none has carry on); slots with carry off are not carried. A cost-carry slot uses its seller net acres, otherwise ${cs.sellerMultiple.toFixed(2)}x our net acres.`
     : cs.type === "cost"
       ? `Acquisition forced to $1/acre. Cost carry on every included slot: we keep our WI and pay the carry % of the seller's D&C share. Seller's retained acres: the slot's seller net acres where entered, otherwise ${cs.sellerMultiple.toFixed(2)}x our net acres. The deal's own carry settings are not needed.`
       : "Acquisition forced to $1/acre. WI-given-up carry on every included slot: we pay D&C at our full WI and give up the carry % of our WI from first production. The deal's own carry settings are not needed.";
@@ -244,10 +257,22 @@ export function applySensitivityValue(c: SensitivityCase, variable: SensitivityV
     case "pct_unitized": { const v = Math.max(0.0, Math.min(1.0, Number(value))); for (const s of slots) s.pctUnitized = v; break; }
     case "nri": { const d = Number(value) - b.baseNri; for (const s of slots) s.netRevenueInterest = Math.max(0.0, Math.min(1.0, (Number(s.netRevenueInterest) || 0) + d)); break; }
     case "carry": {
-      inputs.useCarryOverride = true; inputs.carryOverridePct = Math.max(0.0, Math.min(100.0, Number(value) * 100.0));
+      const pct = Math.max(0.0, Math.min(100.0, Number(value) * 100.0));
       const cs = b.carrySensSetup;
+      if (cs?.type === "own") {
+        // Per slot, as Run Model: carried slots at this % and their own type; the rest carry nothing.
+        inputs.useCarryOverride = false; inputs.carryOverridePct = 0.0;
+        const carried = ownCarrySlots(slots);
+        slots.forEach((s, i) => {
+          if (!carried[i]) { s.carryEnabled = false; s.carryWiReversionPct = 0.0; return; }
+          s.carryEnabled = true; s.carryWiReversionPct = pct;
+          if (s.carryType === "cost" && !(Number(s.sellerNetAcres) > 0)) s.sellerNetAcres = (Number(s.netAcres) || 0) * cs.sellerMultiple;
+        });
+        break;
+      }
+      inputs.useCarryOverride = true; inputs.carryOverridePct = pct;
       if (cs) for (const s of slots) {
-        s.carryType = cs.type;
+        s.carryType = cs.type as CarryType;
         if (cs.type === "cost" && !(Number(s.sellerNetAcres) > 0)) s.sellerNetAcres = (Number(s.netAcres) || 0) * cs.sellerMultiple;
       }
       break;
