@@ -185,22 +185,25 @@ async function shellFlow(o14197: FrioUnitInfo, noTc: FrioUnitInfo) {
   await waitFor(() => { if (!adapter.mounted) throw new Error("map not mounted"); });
   const count = () => screen.queryByTestId("frio-tag-count")?.textContent ?? "";
   const anchor = (id: string) => labelAnchor(units.byId.get(id)!.geometry)!;
+  // The toolbar count changes when React commits the DOM; the map outline follows in an effect a moment later.
+  // Wait for both to show n units before checking which units are outlined, or a slow run reads a stale outline.
+  const settled = (n: number, text: RegExp) => waitFor(() => { if (!text.test(count()) || adapter.marked.length !== n) throw new Error(`${count()} | ${adapter.marked.join()}`); });
 
   fireEvent.click(screen.getByTestId("tag-frio"));
   await waitFor(() => { if (["opt.frio_units", "opt.frio_wells", "opt.tc_areas"].some((id) => store.get(id).state !== "ready")) throw new Error("loading"); }, { timeout: 8000 });
   check("Tag Frio units shows the Frio units and loads the wells and Type Curve Areas without drawing them",
     adapter.layers.get("opt.frio_units") != null && adapter.layers.get("opt.frio_wells") == null && adapter.layers.get("opt.tc_areas") == null && /Click Frio units/.test(count()));
   act(() => adapter.click(anchor("O14197")));
-  await waitFor(() => { if (!/1 Frio unit in the model/.test(count())) throw new Error(count()); });
+  await settled(1, /1 Frio unit in the model/);
   check("a click tags the unit into the model and outlines it, with no popup", adapter.marked.join() === "O14197" && adapter.popup === null, adapter.marked.join());
   act(() => adapter.click(anchor(noTc.id)));
-  await waitFor(() => { if (!/2 Frio units/.test(count())) throw new Error(count()); });
+  await settled(2, /2 Frio units/);
   act(() => adapter.click(anchor("O14197")));
-  await waitFor(() => { if (!/1 Frio unit in/.test(count())) throw new Error(count()); });
+  await settled(1, /1 Frio unit in/);
   check("clicking a tagged unit again untags it", adapter.marked.join() === noTc.id, adapter.marked.join());
   act(() => adapter.click(anchor("O14197")));
   act(() => adapter.click([-84.5, 39.1]));
-  await waitFor(() => { if (!/2 Frio units/.test(count())) throw new Error(count()); });
+  await settled(2, /2 Frio units/);
   check("a click off every Frio unit changes nothing", adapter.marked.join() === `${noTc.id},O14197`, adapter.marked.join());
 
   fireEvent.click(screen.getByTestId("select-units"));
