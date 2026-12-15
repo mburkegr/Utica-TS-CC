@@ -15,6 +15,12 @@ Frio_Wells_EPSG4326.geojson into the output directory and prints the tie-out.
 
 recomputes only the units' lease-derived fields (tract_fields) from the
 tracked leases layer, in place, without the VDR sources.
+
+    python3 gis-data/scripts/build_frio.py split gis-data/layers
+
+recomputes only the leases' UNIT_SPLIT (unit_split) from the tracked leases
+and units layers, in place. UNIT_SPLIT needs shapely (pip install shapely);
+nothing else in this script does.
 Needs openpyxl for the two workbooks; everything else is standard library.
 All three shapefiles are geographic WGS 84 and are used as they are.
 
@@ -354,6 +360,8 @@ def build(lease_shp, units_shp, wells_shp, assess_xlsx, sched_xlsx, out_dir):
     pooled = sum(1 for w in wells if abs((w["properties"]["WI (Dec.)"] or 0) - (summary_by[w["properties"]["UnitID"]]["WI_ppls"] or 0)) < 1e-9)
     na_ok = sum(1 for s in summary if abs((s["WI_ppls"] or 0) * (s["GrossAcres"] or 0) - (s["NA_ppls"] or 0)) < 1e-6 * max(1, s["NA_ppls"] or 0))
 
+    for f, v in zip(leases, unit_split(leases, units)):
+        f["properties"]["UNIT_SPLIT"] = v
     for w in wells:
         del w["_mid"]
     os.makedirs(out_dir, exist_ok=True)
@@ -371,6 +379,68 @@ def build(lease_shp, units_shp, wells_shp, assess_xlsx, sched_xlsx, out_dir):
     print(f"units filed under a different county in the summary: "
           f"{[u['properties']['UnitID'] for u in units if u['properties']['County'] != u['properties']['SUMMARY_COUNTY']]}")
     print(f"unit summary NA_ppls = WI_ppls x GrossAcres on {na_ok} of {len(summary)} units")
+
+
+SPLIT_OUTSIDE = "OUTSIDE"
+SPLIT_SLIVER = 0.01
+
+
+def unit_split(lease_feats, unit_feats):
+    """Each tract's share of its mapped area inside each Frio unit, as
+    "UNIT=share;UNIT=share" (largest first, six decimals), with OUTSIDE for the
+    part inside no unit. A share is an area ratio within one tract, so plain
+    lon/lat areas give it (a linear scale leaves ratios unchanged). Where unit
+    outlines overlap, shares are scaled to the area inside any unit, so a tract
+    is never counted twice; a unit share or an outside part under 1% (boundary
+    slivers between the two shapefiles) goes to the tract's largest unit.
+    Shares add to exactly 1 on every tract (the rounding remainder goes to the largest)."""
+    from shapely.geometry import shape
+    from shapely.ops import unary_union
+    from shapely.strtree import STRtree
+    ug = [shape(f["geometry"]).buffer(0) for f in unit_feats]
+    uid = [f["properties"]["UnitID"] for f in unit_feats]
+    tree = STRtree(ug)
+    out = []
+    for f in lease_feats:
+        g = shape(f["geometry"]).buffer(0)
+        a = g.area
+        hits = list(tree.query(g))
+        sh = {}
+        for i in hits:
+            v = g.intersection(ug[i]).area / a if a > 0 else 0
+            if v > 0:
+                sh[uid[i]] = v
+        inside = min(1.0, g.intersection(unary_union([ug[i] for i in hits])).area / a) if a > 0 and hits else 0.0
+        tot = sum(sh.values())
+        if tot > 0:
+            sh = {k: v * inside / tot for k, v in sh.items()}
+        big = max(sh, key=sh.get) if sh else None
+        for k in [k for k, v in sh.items() if v < SPLIT_SLIVER and k != big]:
+            sh[big] += sh.pop(k)
+        if 1 - inside >= SPLIT_SLIVER or not sh:
+            sh[SPLIT_OUTSIDE] = 1 - inside
+        else:
+            sh[big] += 1 - inside
+        t = sum(sh.values())
+        parts = sorted(((k, round(v / t, 6)) for k, v in sh.items()), key=lambda kv: (-kv[1], kv[0]))
+        parts[0] = (parts[0][0], round(1 - sum(v for _, v in parts[1:]), 6))  # rounding remainder to the largest, so shares add to 1
+        out.append(";".join(f"{k}={v:.6f}" for k, v in parts))
+    return out
+
+
+def split(layer_dir):
+    """Recompute UNIT_SPLIT (unit_split) on the tracked leases layer, in place."""
+    lpath = os.path.join(layer_dir, "Frio_Leases_EPSG4326.geojson")
+    upath = os.path.join(layer_dir, "Frio_Units_EPSG4326.geojson")
+    llayer = json.load(open(lpath, encoding="utf-8"))
+    units_fc = json.load(open(upath, encoding="utf-8"))["features"]
+    for f, v in zip(llayer["features"], unit_split(llayer["features"], units_fc)):
+        f["properties"]["UNIT_SPLIT"] = v
+    write_layer(lpath, llayer.get("name", "Frio_Leases"), llayer["features"])
+    fs = [f["properties"] for f in llayer["features"]]
+    multi = sum(1 for p in fs if ";" in p["UNIT_SPLIT"])
+    outside = round(sum((p.get("NET_AC") or 0) * float(x.split("=")[1]) for p in fs for x in p["UNIT_SPLIT"].split(";") if x.startswith(SPLIT_OUTSIDE + "=")), 4)
+    print(f"wrote {lpath}: {len(fs)} tracts; {multi} split across more than one part; net acres outside every unit {outside}")
 
 
 def write_layer(path, name, feats):
@@ -410,5 +480,7 @@ if __name__ == "__main__":
         build(*sys.argv[2:])
     elif len(sys.argv) == 3 and sys.argv[1] == "units":
         units(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "split":
+        split(sys.argv[2])
     else:
         raise SystemExit(__doc__)

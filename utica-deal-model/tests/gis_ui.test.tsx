@@ -305,14 +305,14 @@ async function main() {
   await waitFor(() => { if (!/^Frio lease /.test(screen.getByTestId("selection-title").textContent ?? "")) throw new Error("no frio selection"); });
   check("clicking a Frio tract identifies it first, titled by lease and tract", /^Frio lease \d+ \(tract \d+-\d+\)$/.test(screen.getByTestId("selection-title").textContent ?? ""), screen.getByTestId("selection-title").textContent ?? "");
   const wiRow = screen.getByTestId("feature-panel").querySelector('[data-attr="OGL_WI"] th');
-  check("the drawer shows each field by name and raw key (Lease working interest / OGL_WI), all 60 of them", wiRow?.textContent === "Lease working interestOGL_WI" && screen.getByTestId("feature-panel").querySelectorAll("[data-attr]").length === 60, wiRow?.textContent ?? "");
+  check("the drawer shows each field by name and raw key (Lease working interest / OGL_WI), all 61 of them, UNIT_SPLIT among them", wiRow?.textContent === "Lease working interestOGL_WI" && screen.getByTestId("feature-panel").querySelectorAll("[data-attr]").length === 61 && !!screen.getByTestId("feature-panel").querySelector("[data-attr=\"UNIT_SPLIT\"]"), wiRow?.textContent ?? "");
   const dlBtn = await waitFor(() => { const b = screen.getByTestId("layer-download-opt.frio_leases") as HTMLButtonElement; if (b.disabled) throw new Error("downloads not resolved"); return b; });
   fireEvent.click(dlBtn);
   await waitFor(() => { if (!saved) throw new Error("not saved"); });
   const csvText = await (saved as any).data.text();
   const header = csvText.split("\r\n")[0].split(",");
   const csvRows = csvText.split(/\r\n(?=(?:[^"]*"[^"]*")*[^"]*$)/).filter((l: string) => l.length > 0);
-  check("Download attributes saves Frio_Lease_Schedule.csv: 60 columns, a header and 1,174 records", (saved as any).filename === "Frio_Lease_Schedule.csv" && header.length === 60 && header[0] === "FRIO_ID" && csvRows.length === 1175, `${header.length} cols, ${csvRows.length} lines`);
+  check("Download attributes saves Frio_Lease_Schedule.csv: 61 columns, UNIT_SPLIT last, a header and 1,174 records", (saved as any).filename === "Frio_Lease_Schedule.csv" && header.length === 61 && header[60] === "UNIT_SPLIT" && header[0] === "FRIO_ID" && csvRows.length === 1175, `${header.length} cols, ${csvRows.length} lines`);
   const frioTotals = () => Object.fromEntries([...screen.getByTestId("totals-opt.frio_leases").querySelectorAll("dd")].map((d) => [d.getAttribute("data-total"), d.textContent]));
   check("lease totals for the whole schedule: 7,520.74 net acres", frioTotals().NET_AC === "7,520.74" && frioTotals().NRI_NET_AC === "6,016.60", JSON.stringify(frioTotals()));
 

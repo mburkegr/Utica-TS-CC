@@ -218,6 +218,7 @@ export const FRIO_ATTRIBUTE_LABELS: Record<string, string> = {
   PUGH: "Pugh clause", PUGH_NOTES: "Pugh notes", POOLING: "Pooling", POOL_SIZE: "Pool size", SHUTIN: "Shut-in", SHUTIN_NTS: "Shut-in notes",
   FORCE_MAJ: "Force majeure", OGL_OBLIG: "Lease obligations", OGL_OBL_NT: "Obligation notes", ADD_PROV: "Additional provisions",
   GEOM_NOTE: "Geometry note", Join_Count: "Units intersected (count)", Maj_UnitID: "Unit (largest overlap)", All_UnitID: "All units intersected",
+  UNIT_SPLIT: "Share of the tract's mapped area in each unit (OUTSIDE = in no unit)",
   UNIT_TYPE: "Unit type of that unit", UNIT_OPER: "Operator of that unit",
 };
 
@@ -253,6 +254,25 @@ export function frioExpiryByYear(p: Record<string, unknown>): string {
 /** PDP if the unit has a producing well, else not: the Frio Units PDP filter. */
 export function frioPdpOption(p: Record<string, unknown>): string { return typeof p.WELLS_PDP === "number" && p.WELLS_PDP > 0 ? "PDP" : "NOT_PDP"; }
 export function frioPdpLabel(v: string): string { return v === "PDP" ? "Has producing wells (PDP)" : v === "NOT_PDP" ? "No producing wells" : v; }
+
+/**
+ * A Frio tract's UNIT_SPLIT ("O14130=0.693353;O14131=0.138810;OUTSIDE=0.1"), as
+ * written by gis-data/scripts/build_frio.py (unit_split): the share of the tract's
+ * mapped area in each unit, largest first, OUTSIDE for the part in no unit.
+ */
+export function frioUnitSplit(value: unknown): { unit: string; share: number }[] {
+  if (typeof value !== "string" || !value) return [];
+  return value.split(";").flatMap((part) => { const i = part.lastIndexOf("="); const share = Number(part.slice(i + 1)); return i > 0 && Number.isFinite(share) ? [{ unit: part.slice(0, i), share }] : []; });
+}
+
+const pct1 = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
+/** "O14130: 7.77 ac (69.3%) · O14131: 1.55 ac (13.9%) · outside any unit: ..." over the tract's net acres. */
+export function frioUnitSplitText(p: Record<string, unknown>): string | null {
+  const parts = frioUnitSplit(p.UNIT_SPLIT);
+  if (!parts.length) return null;
+  const net = typeof p.NET_AC === "number" ? p.NET_AC : null;
+  return parts.map(({ unit, share }) => `${unit === "OUTSIDE" ? "outside any unit" : unit}: ${net == null ? "" : `${acres2.format(net * share)} ac `}(${pct1.format(share)})`).join(" · ");
+}
 
 export const FRIO_UNIT_ATTRIBUTE_LABELS: Record<string, string> = {
   UnitID: "Unit (units shapefile)", SUMMARY_ID: "Unit (TenOaks Unit Summary)", County: "County (units shapefile)",
@@ -484,6 +504,7 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
         { key: "TAX_PARCEL", label: "Tax parcel", format: "text", optional: true },
         { key: "Maj_UnitID", label: "Unit", format: "text", optional: true },
         { key: "UNIT_TYPE", label: "Unit type", derive: (p) => frioUnitTypeLabel(p.UNIT_TYPE) },
+        { key: "UNIT_SPLIT", label: "Net acres by unit (share of tract area)", derive: frioUnitSplitText },
       ],
     },
     filters: [

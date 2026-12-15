@@ -76,10 +76,10 @@
     },
     "frio_leases": {
       "file": "gis-data/layers/Frio_Leases_EPSG4326.geojson",
-      "sha256": "c59e1c626e002ab2d485a07558d50ecb267513f3f07bfb8634b09338c206e97b",
+      "sha256": "2eb4affbb5d9b6aecadae57c6cdf1abb4487401f5fb2f9bb0dbb96b8f939d761",
       "asset": {
-        "id": "50d761bd655aa575463e0d00768dc685",
-        "url": "/_blob/50d761bd655aa575463e0d00768dc685"
+        "id": "65876bc2f45ab8519f4ae810b0bcab59",
+        "url": "/_blob/65876bc2f45ab8519f4ae810b0bcab59"
       }
     },
     "frio_units": {
