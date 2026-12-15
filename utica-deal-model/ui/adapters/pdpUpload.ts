@@ -12,7 +12,7 @@
  *                                                       A well needs it on one row only.
  *   ngl profile (ngl profile, ngl profile name)         optional: one of the deal's NGL profiles by name,
  *                                                       or "Default" for the deal's Default components;
- *                                                       blank for the package's NGL profile. One row per well.
+ *                                                       blank or "Package" for the package's NGL profile. One row per well.
  * At least one of oil and gas is required. Months may be 2027-01-01, 2027-01,
  * 1/1/2027, 1/2027 or Jan-27. Numbers may carry thousands commas. Other
  * columns (Propnum, API10, Operator, ...) are ignored.
