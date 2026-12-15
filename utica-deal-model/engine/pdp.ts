@@ -8,9 +8,11 @@
  * priced and taxed the same way:
  *  - index prices from the deal's pricing (price deck or flat, flat-start
  *    months, and the parallel price shift used by sensitivities);
- *  - NGLs from the deal's default NGL profile: residue gas = raw gas x
+ *  - NGLs from the package's NGL profile (one of the deal's, or its default;
+ *    owner request, 2026-12-15) and the deal's ethane recover/reject switch,
+ *    through the engine's own calcNglFactors: residue gas = raw gas x
  *    (1 - shrink), NGL bbl = raw gas x GPM / 42, NGL $/bbl = WTI x the
- *    profile's % of WTI;
+ *    profile's recovery-weighted % of WTI;
  *  - severance and ad valorem from the deal's tax settings, on net revenue
  *    (gas severance per Mcf is on wellhead volume, as in the engine);
  *  - gas and NGL costs always by split fees, whatever the deal's
@@ -68,6 +70,19 @@ export interface PdpAssumptions {
   gasTransportFee: number; // split fees only: $/gross residue Mcf
   fixedLoe: number; // $/gross well/month
   applyEconomicLimit: boolean;
+  /** One of the deal's NGL profiles by id; null or absent for the deal's default components. */
+  nglProfileId?: string | null;
+}
+
+/** The NGL basis a run used: the profile, its recovery case, and the factors calcNglFactors gave. */
+export interface PdpNglBasis {
+  profileName: string;
+  recoveryCase: "recover" | "reject";
+  /** Fraction of raw gas removed as liquids. */
+  shrink: number;
+  /** GPM recovered, of the yield. */
+  recoveredGpm: number;
+  nglPctOfWti: number;
 }
 
 export interface PdpPriceShift { oil: number; gas: number }
@@ -103,6 +118,7 @@ export interface PdpWellResult {
 
 export interface PdpResult {
   effectiveMonth: MonthIndex;
+  ngl: PdpNglBasis;
   wells: PdpWellResult[];
   /** Package total by calendar month, effective month first. */
   rows: PdpMonth[];
@@ -113,11 +129,17 @@ const emptyMonth = (month: MonthIndex): PdpMonth => ({ month, grossOil: 0, gross
 const SUM_KEYS = ["grossOil", "grossGas", "netOil", "netGas", "netNgl", "netBoe", "oilRevenue", "gasRevenue", "nglRevenue", "revenue", "loe", "taxes", "operatingCf"] as const;
 function addInto(t: PdpMonth, r: PdpMonth) { for (const k of SUM_KEYS) t[k] += r[k]; }
 
+/** The package's NGL components: the named profile, or the deal default for null. A profile the deal no longer has is an error naming it. */
+function pdpNglComponents(id: string | null, deal: DealInputs) {
+  if (id !== null && !(deal.nglProfiles ?? []).some((p) => p.id === id)) throw new Error(`PDP: the NGL profile chosen for this package is not in the deal (id '${id}'). Choose one on the PDP tab.`);
+  return resolveNglComponents({ nglProfileId: id, slotId: 0 }, deal);
+}
+
 export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInputs, deck: PriceDeck | null, shift: PdpPriceShift = { oil: 0, gas: 0 }): PdpResult {
   const g0 = prepareGlobalAssumptions(deal);
   // A parallel shift of the whole strip and the terminal flat price, as the engine's price sensitivities do.
   const g = { ...g0, oilPrice: g0.oilPrice + shift.oil, gasPrice: g0.gasPrice + shift.gas };
-  const ngl = calcNglFactors({ nglYield: a.nglYield, ngl: resolveNglComponents({ nglProfileId: null, slotId: 0 }, deal) }, g);
+  const ngl = calcNglFactors({ nglYield: a.nglYield, ngl: pdpNglComponents(a.nglProfileId ?? null, deal) }, g);
   const shrink = ngl.shrink;
   let recoveredGpm = 0;
   for (const d of ngl.detail) recoveredGpm += d.salesVolumeFactor;
@@ -166,7 +188,7 @@ export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInput
   const rows = [...byMonth.values()].sort((x, y) => x.month - y.month);
   const totals = emptyMonth(a.effectiveMonth);
   for (const r of rows) addInto(totals, r);
-  return { effectiveMonth: a.effectiveMonth, wells: out, rows, totals };
+  return { effectiveMonth: a.effectiveMonth, ngl: { profileName: ngl.profileName, recoveryCase: ngl.recoveryCase, shrink, recoveredGpm, nglPctOfWti: ngl.nglPctOfWti }, wells: out, rows, totals };
 }
 
 /** Present value at `rate` (decimal) of monthly cash flows, in the model's XNPV convention, to the effective month. */

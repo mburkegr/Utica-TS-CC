@@ -12,7 +12,7 @@ import { App } from "../ui/App";
 import { initialState, defaultPdp } from "../ui/state/defaults";
 import { parsePdpVolumes } from "../ui/adapters/pdpUpload";
 import { valuePdp, wellsFromUpload } from "../ui/adapters/pdp";
-import { dbPdpArchiveStore, packPdp, PDP_ARCHIVE_COLLECTION, type ArchivedPdpSummary } from "../ui/adapters/pdpArchive";
+import { dbPdpArchiveStore, packPdp, unpackPdp, PDP_ARCHIVE_COLLECTION, type ArchivedPdpSummary } from "../ui/adapters/pdpArchive";
 import { runPdp, parseMonth, monthToIso } from "../engine/index";
 import { pdpAssumptions } from "../ui/adapters/pdp";
 import type { PdpSetup } from "../ui/state/types";
@@ -130,6 +130,10 @@ async function main() {
   let tooBig = "";
   try { packPdp("X", { ...big, wells: [{ ...big.wells[0], oil: Array(20000).fill(12345.6), gas: Array(20000).fill(12345.6) }] }, "s", new Date()); } catch (e: any) { tooBig = e?.message ?? ""; }
   check("a well too long for any chunk is refused by name, in plain words", /WELL 1 has too many months to archive/.test(tooBig), tooBig);
+  const withProf = packPdp("P", { ...big, wells: big.wells.slice(0, 1), nglProfileId: "lean" }, "s", new Date());
+  const { nglProfileId: _drop, ...olderSetup } = withProf.header.setup;
+  check("the package keeps its NGL profile; one archived before the choice existed opens on Default",
+    unpackPdp({ ...withProf.header, id: "p" }, withProf.chunks).nglProfileId === "lean" && unpackPdp({ ...withProf.header, id: "p", setup: olderSetup }, withProf.chunks).nglProfileId === null);
 
   // ---- the tab ----
   const ui = fakeDb();
