@@ -74,12 +74,12 @@ puts before first production are dropped, because a zero month carries fixed LOE
 and no revenue, so with the economic limit on it would shut the well in before
 it produced.
 
-Pricing, the NGL profile, taxes and the gas and NGL cost method (split fees or
-combined diff) come from the Pricing & NGL and Costs & Taxes tabs; differentials,
-NGL yield, LOE and fees are set on the PDP tab, on the same volume basis as a
-development slot, with one exception: PDP charges NGL T&F on recovered NGL
-barrels under either method, where a development slot on the combined diff
-charges it on pre-recovery barrels. The tab shows PV
+Pricing, the NGL profile and taxes come from the Pricing & NGL and Costs &
+Taxes tabs; differentials, NGL yield, LOE and fees are set on the PDP tab.
+PDP always uses split fees (upstream G&P, gas LOE, gas transport, NGL T&F on
+recovered barrels, a basis-only gas diff), on the same volume basis as a
+split-fee development slot, whatever gas cost method the deal uses; the
+deal's method applies to its development slots only. The tab shows PV
 at a headline rate, a PV table by discount rate and price case, the IRR at a
 purchase price, and annual cash flow, each with a CSV. The calculation is
 `engine/pdp.ts` (ENGINE_VALIDATION_SUMMARY.md section 14). The setup is kept in

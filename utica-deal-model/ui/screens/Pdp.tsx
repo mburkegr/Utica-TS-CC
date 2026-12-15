@@ -28,7 +28,6 @@ export function Pdp() {
   const deal = state.inputs.deal;
   const set = (patch: Partial<PdpSetup>) => dispatch({ type: "SET_PDP", patch });
   const stem = safeFileStem(setup.name.trim() || state.ui.opportunityName);
-  const split = deal.gasCostMethod === "split_fees";
 
   const [paste, setPaste] = React.useState("");
   const [parsed, setParsed] = React.useState<(PdpUploadResult & { source: string }) | null>(null);
@@ -109,7 +108,7 @@ export function Pdp() {
       </Section>
 
       <Section title="Cost assumptions"
-        note={`These apply to every well. Prices, the NGL profile, severance and ad valorem, and the gas and NGL cost method come from the Pricing & NGL and Costs & Taxes tabs, so PDP and development use one deck and one fee structure. Revenue and taxes are at each well's NRI; costs are at its WI: ${split ? "upstream G&P and gas LOE on wellhead gas, gas transport on residue gas, NGL T&F on recovered NGL barrels, the gas diff on price only" : "the gas diff includes GP&T, gas opex on residue gas, NGL T&F on recovered NGL barrels (development slots on this method charge it on pre-recovery barrels)"}; fixed LOE per gross well per month. No capex.`}>
+        note={`These apply to every well. Prices, the NGL profile, severance and ad valorem come from the Pricing & NGL and Costs & Taxes tabs, so PDP and development use one deck. PDP always uses split fees, whatever gas cost method the deal uses: upstream G&P and gas LOE on wellhead gas, gas transport on residue gas, NGL T&F on recovered NGL barrels, the gas diff on price only. Revenue and taxes are at each well's NRI; costs are at its WI; fixed LOE per gross well per month. No capex.`}>
         <Row>
           <Toggle label="Value as of the deal's effective date" checked={setup.effectiveDate === null} onChange={(on) => set({ effectiveDate: on ? null : deal.effectiveDate })} />
           <MonthField label="Effective date" value={pdpEffectiveDate(setup, deal)} disabled={setup.effectiveDate === null} onChange={(iso) => set({ effectiveDate: iso })} help="Volumes before this month are history and not valued; cash flows are discounted to it." />
@@ -117,14 +116,14 @@ export function Pdp() {
         </Row>
         <Row>
           <NumberField label="Oil differential ($/bbl)" value={setup.oilDiff} onChange={(x) => set({ oilDiff: x })} step={0.25} decimals={2} prefix="$" />
-          <NumberField label={split ? "Gas diff to HH ($/Mcf)" : "Gas differential ($/residue Mcf, incl. GP&T)"} value={setup.gasDiff} onChange={(x) => set({ gasDiff: x })} step={0.05} decimals={2} prefix="$" />
+          <NumberField label="Gas diff to HH ($/Mcf)" value={setup.gasDiff} onChange={(x) => set({ gasDiff: x })} step={0.05} decimals={2} prefix="$" />
           <NumberField label="NGL yield (GPM, raw gas)" value={setup.nglYield} onChange={(x) => set({ nglYield: x })} step={0.1} min={0} decimals={2} />
         </Row>
         <Row>
           <NumberField label="Oil opex ($/bbl)" value={setup.oilOpexBbl} onChange={(x) => set({ oilOpexBbl: x })} step={0.05} min={0} decimals={2} prefix="$" />
-          {split && <NumberField label="Upstream G&P ($/WI wellhead Mcf)" value={setup.upstreamGpFee ?? 0} onChange={(x) => set({ upstreamGpFee: x })} step={0.05} min={0} decimals={2} prefix="$" />}
-          <NumberField label={split ? "Gas opex ($/WI wellhead Mcf)" : "Gas opex ($/residue Mcf)"} value={setup.gasOpexMcf} onChange={(x) => set({ gasOpexMcf: x })} step={0.01} min={0} decimals={2} prefix="$" />
-          {split && <NumberField label="Gas transport ($/WI residue Mcf)" value={setup.gasTransportFee ?? 0} onChange={(x) => set({ gasTransportFee: x })} step={0.05} min={0} decimals={2} prefix="$" />}
+          <NumberField label="Upstream G&P ($/WI wellhead Mcf)" value={setup.upstreamGpFee ?? 0} onChange={(x) => set({ upstreamGpFee: x })} step={0.05} min={0} decimals={2} prefix="$" />
+          <NumberField label="Gas opex ($/WI wellhead Mcf)" value={setup.gasOpexMcf} onChange={(x) => set({ gasOpexMcf: x })} step={0.01} min={0} decimals={2} prefix="$" />
+          <NumberField label="Gas transport ($/WI residue Mcf)" value={setup.gasTransportFee ?? 0} onChange={(x) => set({ gasTransportFee: x })} step={0.05} min={0} decimals={2} prefix="$" />
           <NumberField label="NGL T&F ($/WI recovered bbl)" value={setup.nglOpex} onChange={(x) => set({ nglOpex: x })} step={0.25} min={0} decimals={2} prefix="$" />
           <NumberField label="Fixed LOE ($/well/mo)" value={setup.fixedLoe} onChange={(x) => set({ fixedLoe: x })} step={50} min={0} decimals={0} prefix="$" />
         </Row>

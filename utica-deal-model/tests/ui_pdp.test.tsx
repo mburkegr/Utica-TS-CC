@@ -6,7 +6,7 @@
  */
 import "global-jsdom/register";
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { App } from "../ui/App";
 import { initialState, defaultPdp } from "../ui/state/defaults";
 import { inputSignature } from "../ui/state/signature";
@@ -107,6 +107,16 @@ async function main() {
   s = reducer(s, { type: "RESET_MODEL", deck });
   check("Reset model clears the PDP setup with everything else", s.ui.pdp.wells.length === 0);
   globalThis.localStorage?.removeItem(DRAFT_KEY);
+
+  // A deal on the combined diff (every deal archived before the fee split opens that way): PDP still uses split fees.
+  cleanup();
+  const comb = { ...st, inputs: { ...st.inputs, deal: { ...st.inputs.deal, gasCostMethod: "combined_diff" as const } }, ui: { ...st.ui, tab: "pdp" as const, pdp: loaded } };
+  render(<App data={data} initial={comb} restoreDraft={false} />);
+  await waitFor(() => screen.getByTestId("pdp-grid"));
+  const combPv = screen.getByTestId("pdp-pv-selected").textContent;
+  check("on a combined-diff deal the PDP tab still shows the split-fee fields",
+    ["Upstream G&P ($/WI wellhead Mcf)", "Gas opex ($/WI wellhead Mcf)", "Gas transport ($/WI residue Mcf)", "NGL T&F ($/WI recovered bbl)", "Gas diff to HH ($/Mcf)"].every((l) => labels().includes(l)), labels().filter((l) => /Gas|NGL|G&P/.test(l)).join(" | "));
+  check("and the same PV-10 as on a split-fee deal", combPv === pv10 && valuePdp(loaded, comb.inputs.deal, deck).pvSelected === expected.pvSelected, `${combPv} vs ${pv10}`);
 
   if (failures) { console.log(`\n${failures} check(s) failed.`); process.exit(1); }
   console.log("\nPDP Valuation tab: all checks passed.");

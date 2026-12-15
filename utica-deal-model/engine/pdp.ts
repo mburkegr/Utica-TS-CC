@@ -13,16 +13,12 @@
  *    profile's % of WTI;
  *  - severance and ad valorem from the deal's tax settings, on net revenue
  *    (gas severance per Mcf is on wellhead volume, as in the engine);
- *  - gas and NGL costs by the deal's gasCostMethod, on the same volumes as a
- *    development slot (engine/well.ts): with split fees, gas LOE and upstream
- *    G&P per WI wellhead Mcf, gas transportation per WI residue Mcf, NGL T&F
- *    (nglOpex) per WI recovered NGL bbl, and the gas diff is basis only; with
- *    the combined diff, gas opex per residue Mcf;
- *  - the NGL fee (nglOpex) is per recovered NGL bbl under either method
- *    (owner request, 2026-12-15). Development slots on the combined diff still
- *    charge it per theoretical bbl (engine/well.ts); PDP does not, so under the
- *    combined diff a PDP well's NGL fee is lower than a slot's by the barrels
- *    not recovered.
+ *  - gas and NGL costs always by split fees, whatever the deal's
+ *    gasCostMethod (owner request, 2026-12-15), on the same volumes as a
+ *    split-fee development slot (engine/well.ts): gas LOE and upstream G&P per
+ *    WI wellhead Mcf, gas transportation per WI residue Mcf, NGL T&F (nglOpex)
+ *    per WI recovered NGL bbl, and the gas diff is basis only. A deal on the
+ *    combined diff still runs its development slots that way; its PDP does not.
  *
  * Methodology choices (first cut, open to the owner's refinement):
  *  - uploaded gas is raw wellhead gas, as in the type-curve library;
@@ -67,7 +63,7 @@ export interface PdpAssumptions {
   nglYield: number; // GPM on raw gas
   oilOpexBbl: number; // $/gross bbl
   gasOpexMcf: number; // $/gross wellhead Mcf (split fees) or $/gross residue Mcf (combined diff)
-  nglOpex: number; // NGL T&F $/gross recovered bbl, under either gas cost method
+  nglOpex: number; // NGL T&F $/gross recovered bbl
   upstreamGpFee: number; // split fees only: $/gross wellhead Mcf
   gasTransportFee: number; // split fees only: $/gross residue Mcf
   fixedLoe: number; // $/gross well/month
@@ -123,7 +119,6 @@ export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInput
   const g = { ...g0, oilPrice: g0.oilPrice + shift.oil, gasPrice: g0.gasPrice + shift.gas };
   const ngl = calcNglFactors({ nglYield: a.nglYield, ngl: resolveNglComponents({ nglProfileId: null, slotId: 0 }, deal) }, g);
   const shrink = ngl.shrink;
-  const splitFees = g.gasCostMethod === "split_fees";
   let recoveredGpm = 0;
   for (const d of ngl.detail) recoveredGpm += d.salesVolumeFactor;
 
@@ -147,11 +142,9 @@ export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInput
       const gasRevenue = (prices[k].indexGasPrice + a.gasDiff) * netGas;
       const nglRevenue = prices[k].indexOilPrice * ngl.nglPctOfWti * netNgl;
       const revenue = oilRevenue + gasRevenue + nglRevenue;
-      // NGL T&F is charged on recovered barrels under either method.
-      const nglFee = ((rawGas * recoveredGpm) / GALLONS_PER_BARREL) * a.nglOpex;
-      const variable = splitFees
-        ? grossOil * a.oilOpexBbl + rawGas * (a.gasOpexMcf + a.upstreamGpFee) + grossGas * a.gasTransportFee + nglFee
-        : grossOil * a.oilOpexBbl + grossGas * a.gasOpexMcf + nglFee;
+      // Split fees always: the deal's gas cost method does not apply to PDP.
+      const variable = grossOil * a.oilOpexBbl + rawGas * (a.gasOpexMcf + a.upstreamGpFee) + grossGas * a.gasTransportFee
+        + ((rawGas * recoveredGpm) / GALLONS_PER_BARREL) * a.nglOpex;
       const loe = -w.wi * (variable + a.fixedLoe);
       const sev = g.useSevTaxPct ? g.oilSevTax * oilRevenue + g.gasSevTax * gasRevenue : g.oilSevTax * netOil + g.gasSevTax * (netGas / (1 - shrink));
       const taxes = -(g.adValTax * revenue + sev);
