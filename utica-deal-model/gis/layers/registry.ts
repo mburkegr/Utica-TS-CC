@@ -235,6 +235,25 @@ const FRIO_RESCAT_LABELS: Record<string, string> = {
 /** "1PDP" → "Producing (PDP)". An unlisted code shows as filed. */
 export function frioRescatLabel(value: unknown): string { const s = String(value ?? "").trim(); return FRIO_RESCAT_LABELS[s] ?? (s || "Not stated"); }
 
+/**
+ * The years in which an open (primary or extended term) Frio tract's term ends, as filed.
+ * Each Frio unit carries EXP_<year> for every one of them (gis-data/scripts/build_frio.py,
+ * tract_fields); tests/gis_data.test.ts checks this list against the layer.
+ */
+export const FRIO_EXP_YEARS = ["2026", "2027", "2028", "2029", "2030", "2031", "2032", "2035"] as const;
+
+const acres2 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+/** "2027: 12.30 · 2030: 45.00" over a unit's EXP_<year> net acres, years with none left out. */
+export function frioExpiryByYear(p: Record<string, unknown>): string {
+  const bits = Object.keys(p).filter((k) => /^EXP_\d{4}$/.test(k)).sort()
+    .flatMap((k) => (typeof p[k] === "number" && (p[k] as number) > 0 ? [`${k.slice(4)}: ${acres2.format(p[k] as number)}`] : []));
+  return bits.length ? bits.join(" · ") : "none";
+}
+
+/** PDP if the unit has a producing well, else not: the Frio Units PDP filter. */
+export function frioPdpOption(p: Record<string, unknown>): string { return typeof p.WELLS_PDP === "number" && p.WELLS_PDP > 0 ? "PDP" : "NOT_PDP"; }
+export function frioPdpLabel(v: string): string { return v === "PDP" ? "Has producing wells (PDP)" : v === "NOT_PDP" ? "No producing wells" : v; }
+
 export const FRIO_UNIT_ATTRIBUTE_LABELS: Record<string, string> = {
   UnitID: "Unit (units shapefile)", SUMMARY_ID: "Unit (TenOaks Unit Summary)", County: "County (units shapefile)",
   SUMMARY_COUNTY: "County (TenOaks Unit Summary)", "Unit Type": "Unit type (EXISTING = named, ASSUMED = upside)",
@@ -244,6 +263,8 @@ export const FRIO_UNIT_ATTRIBUTE_LABELS: Record<string, string> = {
   WELLS_PREPERM: "Not yet permitted", WELLS_LOC: "Upside locations",
   FRIO_TRACTS: "Frio tracts mostly in this unit", FRIO_LEASES: "Frio leases mostly in this unit", FRIO_NET_AC: "Frio net acres mostly in this unit",
   OPEN_NET_AC: "Of those, net acres not held (primary or extended term)", NEXT_EXP: "Earliest expiration of those", PRM_EXT_PMT: "Extension payments on primary-term tracts ($)",
+  HBP_NET_AC: "Of those, net acres held by production (HBP, PT HBP)",
+  ...Object.fromEntries(FRIO_EXP_YEARS.map((y) => [`EXP_${y}`, `Net acres not held whose term ends in ${y}`])),
 };
 export const FRIO_WELL_ATTRIBUTE_LABELS: Record<string, string> = {
   PropNum: "ARIES PROPNUM", Status: "Reserve category (TenOaks)", Rescat: "Reserve category (wells shapefile)",
@@ -406,8 +427,10 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
         { key: "NA_ppls", label: "Net acres (PPLS)", format: "number" },
         { key: "WELLS", label: "Wells and locations", derive: (p) => frioWellMix(p) },
         { key: "FRIO_NET_AC", label: "Frio net acres in unit", format: "number" },
+        { key: "HBP_NET_AC", label: "Of which held by production", format: "number" },
         { key: "OPEN_NET_AC", label: "Of which not held", format: "number" },
         { key: "NEXT_EXP", label: "Earliest expiration", derive: (p) => (p.NEXT_EXP ? hearingDate(p.NEXT_EXP) : "none open"), optional: true },
+        { key: "OPEN_NET_AC", label: "Not held, net acres by year the term ends", derive: (p) => frioExpiryByYear(p) },
       ],
     },
     style: {
@@ -419,6 +442,7 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
       fallback: { label: "Type not stated", stroke: "--gis-unit-other-line", weight: 1, dashArray: "4 3", fill: "--gis-unit-other-fill", fillOpacity: 0.2 },
     },
     filters: [
+      { id: "pdp", label: "Producing wells (PDP)", field: "WELLS_PDP", derive: frioPdpOption, order: ["PDP", "NOT_PDP"], optionLabel: frioPdpLabel },
       frioFilter.unitType("Unit Type"),
       { id: "next_exp", label: "Earliest open expiration (year)", field: "NEXT_EXP", derive: (p) => yearOf(p.NEXT_EXP), sortByValue: true, blankLabel: "No open Frio tracts" },
       frioFilter.operator("Operator"),
@@ -428,7 +452,11 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
       { key: "GrossAcres", label: "Gross acres", format: "number" },
       { key: "NA_ppls", label: "Net acres (PPLS, TenOaks)", format: "number" },
       { key: "FRIO_NET_AC", label: "Frio net acres (tracts mostly in unit)", format: "number" },
+      { key: "HBP_NET_AC", label: "Of which held by production", format: "number" },
+      { key: "OPEN_NET_AC", label: "Of which not held", format: "number" },
+      ...FRIO_EXP_YEARS.map((y) => ({ key: `EXP_${y}`, label: `Not held, term ends ${y}`, format: "number" as const })),
       { key: "WELLS", label: "Wells and locations", format: "integer" },
+      { key: "WELLS_PDP", label: "Producing wells (PDP)", format: "integer" },
       { key: "PRM_EXT_PMT", label: "Extension payments, primary term", format: "usd" },
     ],
     attributeLabels: FRIO_UNIT_ATTRIBUTE_LABELS,
