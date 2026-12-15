@@ -1,9 +1,10 @@
 import type { DealInputs, SlotInput, NglProfile } from "../../engine/index";
-import type { AppState, ModelInputs, UiState, GridResult, ScenarioResult, ResultsState, TradeSetup, TradeValuation, FrioStatus, PdpSetup } from "./types";
+import type { AppState, ModelInputs, UiState, GridResult, ScenarioResult, ResultsState, TradeSetup, TradeValuation, FrioStatus, FrioRiskColor, PdpSetup } from "./types";
 import { defaultSlot, defaultUi, defaultInputs, defaultTrade, defaultFrio, stripMonthsOf, flatStartFromStrip } from "./defaults";
 import type { PriceDeck, DealResult } from "../../engine/index";
 import type { FrioUnitInfo } from "../../gis/index";
 import { slotFromFrioUnit, frioWells, isUntouchedDefaultSlot } from "../adapters/frioUnits";
+import { applyRiskColors, type RiskColorMap } from "../adapters/frioRisk";
 
 export type Action =
   | { type: "SET_DEAL"; patch: Partial<DealInputs> }
@@ -30,6 +31,9 @@ export type Action =
   | { type: "FRIO_SET_RISKED_FACTOR"; factor: number }
   | { type: "FRIO_REMOVE"; unitId: string }
   | { type: "FRIO_CLEAR" }
+  /** The map's risk colors, by UnitID: each tagged unit's slot takes its color's TC risk. */
+  | { type: "FRIO_APPLY_COLORS"; colors: RiskColorMap }
+  | { type: "FRIO_SET_RISK_FACTOR"; color: FrioRiskColor; factor: number }
   | { type: "LOAD_INPUTS"; inputs: ModelInputs; ui?: Partial<UiState> }
   | { type: "RESET_MODEL"; deck: PriceDeck | null };
 
@@ -70,7 +74,8 @@ function dropSlots(state: AppState, drop: (s: SlotInput) => boolean): AppState {
 function pruneFrio(state: AppState): AppState {
   const linked = new Set(state.inputs.slots.map((s) => s.frioUnitId).filter(Boolean));
   const units = Object.fromEntries(Object.entries(state.ui.frio.units).filter(([id]) => linked.has(id)));
-  return { ...state, ui: { ...state.ui, frio: { ...state.ui.frio, units } } };
+  const riskColors = Object.fromEntries(Object.entries(state.ui.frio.riskColors).filter(([id]) => linked.has(id)));
+  return { ...state, ui: { ...state.ui, frio: { ...state.ui.frio, units, riskColors } } };
 }
 
 /** Every branch returns new objects; engine inputs are never mutated in place. */
@@ -172,6 +177,17 @@ export function reducer(state: AppState, action: Action): AppState {
         const info = s.frioUnitId ? frio.units[s.frioUnitId] : undefined;
         return info && s.frioStatus === "risked" ? { ...s, grossWells: frioWells("risked", info, factor) } : s;
       });
+      return { ...state, inputs: { ...state.inputs, slots }, ui: { ...state.ui, frio } };
+    }
+    case "FRIO_APPLY_COLORS": {
+      const r = applyRiskColors(state.inputs.slots, state.ui.frio, action.colors);
+      return r ? { ...state, inputs: { ...state.inputs, slots: r.slots }, ui: { ...state.ui, frio: { ...state.ui.frio, riskColors: r.riskColors } } } : state;
+    }
+    case "FRIO_SET_RISK_FACTOR": {
+      if (!Number.isFinite(action.factor)) return state;
+      const factor = Math.max(0, action.factor);
+      const frio = { ...state.ui.frio, riskFactors: { ...state.ui.frio.riskFactors, [action.color]: factor } };
+      const slots = state.inputs.slots.map((s) => (s.frioUnitId && frio.riskColors[s.frioUnitId] === action.color && s.tcRisk !== factor ? { ...s, tcRisk: factor } : s));
       return { ...state, inputs: { ...state.inputs, slots }, ui: { ...state.ui, frio } };
     }
     case "FRIO_REMOVE":

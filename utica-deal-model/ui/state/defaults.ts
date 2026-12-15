@@ -79,7 +79,9 @@ export function defaultTrade(): TradeSetup {
 
 /** Wells a Risked Frio unit drills, as a share of its wells to drill (ui/adapters/frioUnits.ts). */
 export const DEFAULT_RISKED_FACTOR = 0.5;
-export function defaultFrio(): FrioSetup { return { riskedFactor: DEFAULT_RISKED_FACTOR, units: {} }; }
+/** TC risk per Frio risk color until the user sets their own on the Frio Units tab. */
+export const DEFAULT_RISK_FACTORS: FrioSetup["riskFactors"] = { green: 1.0, yellow: 0.75, red: 0.5 };
+export function defaultFrio(): FrioSetup { return { riskedFactor: DEFAULT_RISKED_FACTOR, riskFactors: { ...DEFAULT_RISK_FACTORS }, riskColors: {}, units: {} }; }
 
 /** PDP defaults: the same LOE, fees and differentials a new development slot starts with (split gas and NGL fees). */
 export function defaultPdp(): PdpSetup {

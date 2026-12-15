@@ -708,6 +708,17 @@ The model owns the tags, since they are slots: the shell passes a clicked
 unit's figures down to the Deal Model (`frioToggle`, a new `n` per click) and
 the model reports the tagged ids back up (`onFrioUnitIds`) for the outline.
 
+**Risk colors.** Selecting a Frio unit (outside tag mode) adds a green /
+yellow / red picker to the selection drawer (`FeaturePanel`'s `actions`
+slot). Colors are drawn through `MapAdapter.setTinted(groups)`: each group is
+a tone and its features, filled from the tokens `--gis-tint-<tone>-line` and
+`--gis-tint-<tone>-fill` (light and dark in `gis.css`) on a pane under the
+magenta outline, so a tagged colored unit shows both. Only units the Frio
+Units layer currently draws are tinted (layer on, after its filters). The
+shell owns the colors (`useFrioRiskValue`: the page's `db`, collection
+`frio_risk`, one document per unit) and passes them to the map and the model;
+the model applies them to tagged units' TC risk (README, "Risk colors").
+
 ## 6. Asset, loading and caching strategy
 
 - All GIS data is served from the artifact's **asset store** (`/_blob/<id>`),

@@ -14,7 +14,7 @@ reference geography with a registry-driven Layer Library). See
 | `ui/` | React interface. Imports the engine only through `engine/index`. `ui/shell/` is the master `Deal Model | GIS` navigation; `ui/gis/` the GIS module. |
 | `gis/` | Framework-free GIS library: layer registry, loaders, geometry, map adapter. No engine or React imports. |
 | `gis-data/` | Browser-ready GeoJSON (`base/` reference layers, `layers/` optional datasets), `manifest.json` with published asset ids, maintenance script. |
-| `tests/` | 51 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized and NRI sensitivities, standalone carry sensitivity, carry value per acre, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, archived deals, slot names, slot include flags across Del/Dup/slot count, acreage trade, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI, Type Curve Areas from the workbook, Frio units tagged into the model, gas and NGL cost method (split fees vs combined diff), PDP valuation (engine and tab), PDP packages (ARIES forecast upload, full-length forecasts, archive). |
+| `tests/` | 52 test programs: Python-fixture reconciliation, regressions, price decks, type-curve libraries, % unitized and NRI sensitivities, standalone carry sensitivity, carry value per acre, full-cycle slot returns, deal log, monthly detail CSV, cost carry, email export, chart layout, archived deals, slot names, slot include flags across Del/Dup/slot count, acreage trade, pricing inputs and table tab order, UI integration, master shell, GIS data/registry/store/search/unit selection/UI, Type Curve Areas from the workbook, Frio units tagged into the model, gas and NGL cost method (split fees vs combined diff), PDP valuation (engine and tab), PDP packages (ARIES forecast upload, full-length forecasts, archive), Frio risk colors (map colors stored in db, TC risk per color). |
 | `data/` | Type-curve libraries and price decks as JSON. `price_file_library.json` and `type_curve_library.json` are the live deck and curves the app bundles, generated from the tracked rows in `source/price_deck.csv` and `source/type_curves.csv` by `scripts/build_price_deck.py` and `scripts/build_type_curves.py`; `validation_price_deck.json` and `validation_type_curve_library.json` are the frozen copies the reconciliation suite reads (ENGINE_VALIDATION_SUMMARY.md section 9). |
 | `diagnostics/` | `compare_inputs.ts`: runs a deal in full-life and 360-month parity mode and diffs the monthly cash flows against a Python audit export. |
 | `harness/` | Python harness that generated the golden fixtures from the pinned reference model. |
@@ -170,6 +170,29 @@ The slot carries the link and status (`frioUnitId`, `frioStatus`: labels
 the engine never reads, like `slotName`); the tagged units' figures and the
 factor are saved with the working draft and archived deals. The engine is
 unchanged: these are ordinary slot inputs.
+
+### Risk colors
+
+Any Frio unit can be colored **green**, **yellow** or **red** on the map:
+click the unit (outside tag mode), then pick its color in the selection
+panel; pick it again or press Clear to remove it. Colored units are filled in
+their color while the Frio Units layer is on.
+
+On the **Frio Units** tab each color has a **TC risk** (defaults: green 100%,
+yellow 75%, red 50%). A tagged unit with a color runs at its color's factor
+through its slot's TC Risk input, so it scales production, not the wells
+drilled (that is the status). Changing a factor moves every slot of that
+color. A colored unit's TC risk follows its color; clear the color to set it
+by hand. A unit whose color is cleared goes back to 100%; a unit that never
+had a color keeps whatever TC risk it has (`ui/adapters/frioRisk.ts`,
+`applyRiskColors`).
+
+Colors are a view of the unit, not of one deal, so they are stored in the
+artifact's `db`, one document per unit in the `frio_risk` collection, and
+everyone who opens the page sees the same map. A copy of the page with no
+`db` keeps them in that browser's localStorage and says so. The factors, and
+the color each slot was last given, are saved with the working draft and
+archived deals.
 
 ## Acreage trade
 

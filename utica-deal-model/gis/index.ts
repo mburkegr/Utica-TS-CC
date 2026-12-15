@@ -7,7 +7,7 @@ export { loadLayer, indexCollection, resolveSourceUrl, LayerLoadError, type Fetc
 export { bboxOfCollection, bboxOfGeometry, unionBbox, padBbox, bboxWithin, labelAnchor, pointInGeometry, validateCollection, featureId, OHIO_REGION_BBOX, type Bbox, type ValidationIssue } from "./geo/geometry";
 export { hitTest, distanceToLines, pixelToleranceDeg, type Hit } from "./geo/hitTest";
 export { placeLabels, estimateLabelSize, type LabelCandidate, type Viewport } from "./geo/labels";
-export type { MapAdapter, MapAdapterEvents, MapAdapterFactory, MapView, Selection } from "./map/MapAdapter";
+export type { MapAdapter, MapAdapterEvents, MapAdapterFactory, MapView, Selection, TintGroup } from "./map/MapAdapter";
 export { createLeafletAdapter, LeafletAdapter, escapeHtml } from "./map/leafletAdapter";
 export { ensureLeaflet, LEAFLET_VERSION, LEAFLET_SCRIPT_URLS } from "./map/leafletLoader";
 export { legendFor, styleForFeature, classKey, cssTokenResolver, type LegendEntry, type TokenResolver } from "./map/style";

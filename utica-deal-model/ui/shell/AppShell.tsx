@@ -8,14 +8,18 @@ import { tcAreaCurveStats } from "../adapters/tcAreaCurves";
 import { ModuleNav } from "./ModuleNav";
 import { loadModuleChoice, saveModuleChoice, type ModuleKey } from "./moduleRegistry";
 import { GisModule, type GisModuleProps } from "../gis/GisModule";
+import { useFrioRiskValue } from "../state/frioRisk";
+import type { FrioRiskStore } from "../adapters/frioRisk";
 
 /**
  * Master shell. Both modules stay mounted; the inactive one is hidden so the
  * Deal Model keeps its reducer state (inputs, results, sensitivities) and the
  * GIS keeps its map instance and loaded layers across switches.
  */
-export function AppShell({ data, initial, restoreDraft = true, initialModule, gis }: {
+export function AppShell({ data, initial, restoreDraft = true, initialModule, gis, frioRiskStore }: {
   data: EngineData; initial?: AppState; restoreDraft?: boolean; initialModule?: ModuleKey; gis?: Partial<GisModuleProps>;
+  /** Test seam: where Frio risk colors are kept. Omitted, the page's db (or this browser's storage). */
+  frioRiskStore?: FrioRiskStore;
 }) {
   // The map's Type Curve Areas show the workbook's base lateral and EURs, from the same library the model runs on.
   React.useMemo(() => setTcCurveStats(tcAreaCurveStats(data.typeCurves)), [data.typeCurves]);
@@ -36,11 +40,13 @@ export function AppShell({ data, initial, restoreDraft = true, initialModule, gi
   const [frioToggle, setFrioToggle] = React.useState<{ unit: FrioUnitInfo; n: number } | null>(null);
   const toggleFrioUnit = React.useCallback((unit: FrioUnitInfo) => setFrioToggle((t) => ({ unit, n: (t?.n ?? 0) + 1 })), []);
   const openFrioUnits = () => { change("deal"); setFocusTab((f) => ({ tab: "frio", n: (f?.n ?? 0) + 1 })); };
+  // Frio risk colors: set on the map, applied to tagged units' slots in the model. Shared by both, so the shell holds the one subscription.
+  const frioRisk = useFrioRiskValue(frioRiskStore);
   const unitAnalysis = React.useMemo(() => ({ rows: unitRows, onRemove: (id: string) => setUnitIds((ids) => ids.filter((x) => x !== id)), onClear: () => setUnitIds([]) }), [unitRows]);
   return (
     <>
-      <App data={data} initial={initial} restoreDraft={restoreDraft} moduleNav={nav} hidden={module !== "deal"} unitAnalysis={unitAnalysis} focusTab={focusTab} frioToggle={frioToggle} onFrioUnitIds={setFrioIds} />
-      {gisOpened && <GisModule moduleNav={nav} hidden={module !== "gis"} selectedUnits={unitIds} onSelectedUnitsChange={setUnitIds} onUnitRows={setUnitRows} onOpenUnitAnalysis={openUnitAnalysis} frioTagged={frioIds} onToggleFrioUnit={toggleFrioUnit} onOpenFrioUnits={openFrioUnits} {...gis} />}
+      <App data={data} initial={initial} restoreDraft={restoreDraft} moduleNav={nav} hidden={module !== "deal"} unitAnalysis={unitAnalysis} focusTab={focusTab} frioToggle={frioToggle} onFrioUnitIds={setFrioIds} frioRisk={frioRisk} />
+      {gisOpened && <GisModule moduleNav={nav} hidden={module !== "gis"} selectedUnits={unitIds} onSelectedUnitsChange={setUnitIds} onUnitRows={setUnitRows} onOpenUnitAnalysis={openUnitAnalysis} frioTagged={frioIds} onToggleFrioUnit={toggleFrioUnit} onOpenFrioUnits={openFrioUnits} frioColors={frioRisk.colors} onSetFrioColor={frioRisk.set} frioColorsWhere={frioRisk.kind} frioColorsError={frioRisk.error} {...gis} />}
     </>
   );
 }

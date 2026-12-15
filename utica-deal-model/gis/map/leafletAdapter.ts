@@ -9,15 +9,17 @@ import type { LayerData, LayerDefinition } from "../layers/types";
 import type { Bbox } from "../geo/geometry";
 import { labelAnchor, bboxOfGeometry } from "../geo/geometry";
 import { placeLabels, estimateLabelSize, type LabelCandidate } from "../geo/labels";
-import type { MapAdapter, MapAdapterEvents, MapView, Selection } from "./MapAdapter";
+import type { MapAdapter, MapAdapterEvents, MapView, Selection, TintGroup } from "./MapAdapter";
 import { ensureLeaflet, type Leaflet } from "./leafletLoader";
 import { cssTokenResolver, styleForFeature, type TokenResolver } from "./style";
 
 const PANE_BASE = 400;       // Leaflet overlayPane
+const PANE_TINTED = 497;     // tinted groups (e.g. risk colors), under the marked outline
 const PANE_MARKED = 498;     // analysis selection, just under the click highlight
 const PANE_HIGHLIGHT = 499;
 const PANE_LABELS = 560;     // above overlays, below markerPane (600) and popups (700)
 const HIGHLIGHT_STYLE = { color: "--gis-highlight-line", weight: 3, fill: "--gis-highlight-fill", fillOpacity: 0.18 } as const;
+const TINT_STYLE = { weight: 2.2, fillOpacity: 0.55 } as const;
 const MARKED_STYLE = { color: "--gis-marked-line", weight: 2.6, fill: "--gis-marked-fill", fillOpacity: 0.35 } as const;
 
 interface LayerEntry { def: LayerDefinition; data: LayerData; layer: LT.GeoJSON }
@@ -32,6 +34,8 @@ export class LeafletAdapter implements MapAdapter {
   private highlight: LT.GeoJSON | null = null;
   private marked: LT.GeoJSON | null = null;
   private markedKey = "";
+  private tinted: LT.GeoJSON[] = [];
+  private tintedKey = "";
   private popup: LT.Popup | null = null;
   private events: MapAdapterEvents | null = null;
   private resolve: TokenResolver = cssTokenResolver();
@@ -45,6 +49,7 @@ export class LeafletAdapter implements MapAdapter {
     const map = L.map(container, { zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90, attributionControl: false, preferCanvas: false });
     map.setView([opts.view.center[1], opts.view.center[0]], opts.view.zoom);
     L.control.scale({ imperial: true, metric: false, position: "bottomright" }).addTo(map);
+    map.createPane("gis-tinted").style.zIndex = String(PANE_TINTED);
     map.createPane("gis-marked").style.zIndex = String(PANE_MARKED);
     map.createPane("gis-highlight").style.zIndex = String(PANE_HIGHLIGHT);
     map.createPane("gis-labels").style.zIndex = String(PANE_LABELS);
@@ -55,7 +60,7 @@ export class LeafletAdapter implements MapAdapter {
     opts.events.onReady();
   }
 
-  destroy(): void { this.themeCleanup?.(); this.themeCleanup = null; this.map?.remove(); this.map = null; this.layers.clear(); this.labels.clear(); this.highlight = null; this.marked = null; this.markedKey = ""; this.popup = null; }
+  destroy(): void { this.themeCleanup?.(); this.themeCleanup = null; this.map?.remove(); this.map = null; this.layers.clear(); this.labels.clear(); this.highlight = null; this.marked = null; this.markedKey = ""; this.tinted = []; this.tintedKey = ""; this.popup = null; }
   invalidateSize(): void { this.map?.invalidateSize({ animate: false }); }
 
   private paneFor(def: LayerDefinition): string {
@@ -140,6 +145,22 @@ export class LeafletAdapter implements MapAdapter {
     if (features.length === 0) return;
     this.marked = this.L.geoJSON({ type: "FeatureCollection", features } as any, { pane: "gis-marked", interactive: false, style: () => this.markedStyle() } as any).addTo(this.map);
   }
+  setTinted(groups: readonly TintGroup[]): void {
+    if (!this.map || !this.L) return;
+    const live = groups.filter((g) => g.features.length > 0);
+    const key = live.map((g) => `${g.tone}:${g.features.map((f) => f.id ?? JSON.stringify(f.properties)).join(",")}`).join("|");
+    if (key === this.tintedKey) return;
+    for (const l of this.tinted) this.map.removeLayer(l);
+    this.tinted = []; this.tintedKey = key;
+    for (const g of live) {
+      const layer = this.L.geoJSON({ type: "FeatureCollection", features: g.features } as any, { pane: "gis-tinted", interactive: false, style: () => this.tintStyle(g.tone) } as any).addTo(this.map);
+      (layer as any).__tone = g.tone;
+      this.tinted.push(layer);
+    }
+  }
+  private tintStyle(tone: string) {
+    return { pane: "gis-tinted", interactive: false, color: this.resolve(`--gis-tint-${tone}-line`), weight: TINT_STYLE.weight, fill: true, fillColor: this.resolve(`--gis-tint-${tone}-fill`), fillOpacity: TINT_STYLE.fillOpacity };
+  }
   private markedStyle() {
     return { pane: "gis-marked", interactive: false, color: this.resolve(MARKED_STYLE.color), weight: MARKED_STYLE.weight, fill: true, fillColor: this.resolve(MARKED_STYLE.fill), fillOpacity: MARKED_STYLE.fillOpacity };
   }
@@ -159,6 +180,7 @@ export class LeafletAdapter implements MapAdapter {
     this.resolve = cssTokenResolver();
     for (const e of this.layers.values()) { const pane = this.paneFor(e.def); e.layer.setStyle((f) => this.pathOptions(e.def, f as Feature, pane)); }
     this.marked?.setStyle(() => this.markedStyle());
+    for (const l of this.tinted) { const tone = (l as any).__tone as string; l.setStyle(() => this.tintStyle(tone)); }
   }
 
   private watchTheme(): void {

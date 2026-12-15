@@ -14,6 +14,8 @@ import { FeaturePanel, type ResolvedHit } from "./FeaturePanel";
 import { UnitSearch } from "./UnitSearch";
 import { UnitFilter } from "./UnitFilter";
 import { UticaMap } from "./UticaMap";
+import { RISK_COLORS, RISK_COLOR_LABELS, type RiskColorMap } from "../adapters/frioRisk";
+import type { FrioRiskColor } from "../state/types";
 
 /** The searchable layer. Search is scoped to units; see gis/search.ts. */
 const UNITS_LAYER = "opt.odnr_units";
@@ -49,6 +51,16 @@ export interface GisModuleProps {
   onToggleFrioUnit?: (unit: FrioUnitInfo) => void;
   /** Shown as "Open Frio units" when provided. */
   onOpenFrioUnits?: () => void;
+  /**
+   * Risk colors on Frio units, by UnitID, set from the selection panel and drawn
+   * on the Frio units layer. The shell keeps them (shared through the page's db);
+   * without these props the module keeps its own (standalone use and tests).
+   */
+  frioColors?: RiskColorMap;
+  onSetFrioColor?: (unitId: string, color: FrioRiskColor | null) => void;
+  /** Where the colors are kept: "local" adds a note that they stay in this browser. */
+  frioColorsWhere?: "db" | "local" | null;
+  frioColorsError?: string | null;
 }
 
 /** Center of the Utica-area reference geography; replaced by a data-driven fit once reference layers load. */
@@ -60,7 +72,7 @@ const unionAll = (bs: Bbox[]): Bbox | null => bs.reduce<Bbox | null>((acc, x) =>
  * GIS module. Framework-free logic (registry, store, hit test, popup HTML)
  * lives in gis/; this component wires it to React state and the MapAdapter.
  */
-export function GisModule({ moduleNav, hidden = false, adapterFactory = createLeafletAdapter, store: storeProp, defs = LAYER_REGISTRY, restorePrefs = true, selectedUnits, onSelectedUnitsChange, onUnitRows, onOpenUnitAnalysis, frioTagged, onToggleFrioUnit, onOpenFrioUnits }: GisModuleProps) {
+export function GisModule({ moduleNav, hidden = false, adapterFactory = createLeafletAdapter, store: storeProp, defs = LAYER_REGISTRY, restorePrefs = true, selectedUnits, onSelectedUnitsChange, onUnitRows, onOpenUnitAnalysis, frioTagged, onToggleFrioUnit, onOpenFrioUnits, frioColors, onSetFrioColor, frioColorsWhere = null, frioColorsError = null }: GisModuleProps) {
   const store = React.useMemo(() => storeProp ?? new LayerStore(defs, manifestJson as ManifestLike, defaultFetch), [storeProp, defs]);
   const adapter = React.useMemo(() => adapterFactory(), [adapterFactory]);
   const [state, dispatch] = React.useReducer(gisReducer, undefined, () => (restorePrefs ? loadGisState(defs) : initialGisState(defs)));
@@ -144,6 +156,18 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
     const { onToggle } = frioRef.current;
     if (onToggle) onToggle(info); else setLocalTags((t) => toggleUnitId(t, id));
   };
+  /** Risk colors, drawn as fills on the Frio units while that layer is on (and narrowed by its filters, like the layer). */
+  const [localColors, setLocalColors] = React.useState<RiskColorMap>({});
+  const colors = frioColors ?? localColors;
+  const setColor = (id: string, color: FrioRiskColor | null) => {
+    if (onSetFrioColor) onSetFrioColor(id, color);
+    else setLocalColors((c) => { const { [id]: _old, ...rest } = c; return color ? { ...rest, [id]: color } : rest; });
+  };
+  const frioShown = filteredViews.get(FRIO_UNITS) ?? frioRaw;
+  const tintGroups = React.useMemo(() => {
+    if (!state.visible[FRIO_UNITS] || !frioShown) return [];
+    return RISK_COLORS.map((tone) => ({ tone, features: Object.entries(colors).flatMap(([id, c]): Feature[] => { const f = c === tone ? frioShown.byId.get(id) : undefined; return f ? [f] : []; }) }));
+  }, [colors, frioShown, state.visible[FRIO_UNITS]]);
   const markedFeatures = React.useMemo(() => [
     ...picks.flatMap((id): Feature[] => { for (const d of unitData) { const f = d?.byId.get(id); if (f) return [f]; } return []; }),
     ...tags.flatMap((id): Feature[] => { const f = frioRaw?.byId.get(id); return f ? [f] : []; }),
@@ -175,6 +199,7 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
     const pdef = primary ? defs.find((d) => d.id === primary.layerId) ?? null : null;
     adapter.setHighlight(pdef, pdef ? dataFor(pdef.id) : null, primary ?? null);
     adapter.setMarked(markedFeatures);
+    adapter.setTinted(tintGroups);
     if (!sel) adapter.closePopup();
   });
 
@@ -327,9 +352,29 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
               {mapStatus.state === "ready" && errors.length > 0 && <Banner kind="warn">{errors.map((d) => `${d.name}: ${errorText(d.id)}`).join(" · ")}</Banner>}
             </div>
           )}
-          {state.selection && state.detailOpen && hits.length > 0 && <FeaturePanel selection={state.selection} hits={hits} dispatch={dispatch} onZoomFeature={zoomToFeature} />}
+          {state.selection && state.detailOpen && hits.length > 0 && <FeaturePanel selection={state.selection} hits={hits} dispatch={dispatch} onZoomFeature={zoomToFeature}
+            actions={(h) => h.def.id === FRIO_UNITS ? <RiskColorPicker unitId={h.featureId} color={colors[h.featureId] ?? null} onSet={(c) => setColor(h.featureId, c)} where={frioColorsWhere} error={frioColorsError} /> : null} />}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Risk color for the selected Frio unit: green, yellow or red, or none. */
+function RiskColorPicker({ unitId, color, onSet, where, error }: { unitId: string; color: FrioRiskColor | null; onSet: (c: FrioRiskColor | null) => void; where: "db" | "local" | null; error: string | null }) {
+  return (
+    <div className="gis-risk" data-testid="frio-risk-picker">
+      <div className="kicker">Risk color</div>
+      <div className="gis-risk-row" role="radiogroup" aria-label={`Risk color for ${unitId}`}>
+        {RISK_COLORS.map((c) => (
+          <button key={c} role="radio" aria-checked={color === c} className={`gis-risk-btn ${c}${color === c ? " on" : ""}`} onClick={() => onSet(color === c ? null : c)} data-testid={`frio-risk-${c}`}>
+            <span className="gis-risk-swatch" aria-hidden="true" />{RISK_COLOR_LABELS[c]}
+          </button>
+        ))}
+        <button className="btn secondary" disabled={color === null} onClick={() => onSet(null)} data-testid="frio-risk-clear">Clear</button>
+      </div>
+      <p className="muted">Tagged into the Deal Model, this unit runs at its color's TC risk (set on the Frio Units tab).{where === "local" ? " Colors are kept in this browser only: this copy of the page has no shared storage." : ""}</p>
+      {error && <p className="gis-risk-error" role="alert">{error}</p>}
     </div>
   );
 }

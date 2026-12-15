@@ -7,6 +7,7 @@ import { FRIO_STATUS_ORDER, FRIO_STATUS_LABELS, FRIO_STATUS_HELP, frioRows, frio
 import type { FrioStatus } from "../state/types";
 import { fmtNumber, fmtPct } from "../format/format";
 import { frioUnitsCsv, safeFileStem } from "../format/csv";
+import { RISK_COLORS, RISK_COLOR_LABELS } from "../adapters/frioRisk";
 
 const STATUS_OPTIONS = FRIO_STATUS_ORDER.map((s) => ({ value: s, label: FRIO_STATUS_LABELS[s] }));
 const wellMix = (r: FrioRow) => {
@@ -66,16 +67,30 @@ export function FrioUnits() {
           </tbody>
         </table></div>
       </Section>
+      <Section title="Risk colors"
+        note="Color Frio units green, yellow or red on the GIS map: select a unit, then pick its color in the selection panel. Each tagged unit with a color runs at that color's TC risk, a multiplier on its type curve (100% is the curve as is). The factor goes into the slot's TC Risk input, so it scales the slot's production like any TC risk; it does not change the wells drilled, which the status sets. A colored unit's TC risk follows its color: clear the color on the map to set the slot's TC risk by hand. A unit whose color is cleared goes back to 100%. Colors are kept with the page, so everyone who opens it sees the same map; the factors are saved with this deal.">
+        <div className="row" data-testid="frio-risk-factors">
+          {RISK_COLORS.map((c) => (
+            <div key={c} className={`frio-risk-factor ${c}`} data-frio-risk-factor={c}>
+              <NumberField label={`${RISK_COLOR_LABELS[c]} TC risk`} value={Math.round(state.ui.frio.riskFactors[c] * 1000) / 10}
+                onChange={(v) => dispatch({ type: "FRIO_SET_RISK_FACTOR", color: c, factor: v / 100 })} min={0} step={5} suffix="%" width={150} help={`TC risk for units colored ${c} on the map`} />
+            </div>
+          ))}
+        </div>
+        <div className="muted" data-testid="frio-risk-count">{RISK_COLORS.map((c) => `${rows.filter((r) => state.ui.frio.riskColors[r.info.id] === c).length} ${c}`).join(" · ")} · {rows.filter((r) => !state.ui.frio.riskColors[r.info.id]).length} without a color</div>
+      </Section>
       <Section title="Frio units in the model"
         note="One slot per unit, made from TenOaks' figures when the unit was tagged: gross acres as the unit acres and Point Pleasant net acres at 100% unitized (so WI is TenOaks' pooled WI), lease NRI (unit NRI over WI), the average lateral TenOaks files for the unit's undeveloped wells, and the type curve of the Type Curve Area under the unit's label point (none where no area covers it). Bid, costs, spud date and every other input start at the slot defaults; edit them on Development and the later tabs. Removing a unit here removes its slot. The CSV adds the unit's county, its well counts by category and the Frio lease net acres in it."
         right={<span className="row"><ExportButtons filename={`${safeFileStem(state.ui.opportunityName)}_Frio_Units.csv`} csv={() => frioUnitsCsv(rows)} /><ConfirmButton label="Remove all" confirmLabel="Remove all Frio slots" onConfirm={() => dispatch({ type: "FRIO_CLEAR" })} testId="frio-clear" /></span>}>
         <div className="table-wrap"><table className="mini" data-testid="frio-table">
-          <thead><tr><th>Slot</th><th>Unit</th><th>Status</th><th className="num">Gross acres</th><th className="num">Net acres</th><th className="num">WI</th><th className="num">Lease NRI</th><th>TenOaks wells</th><th className="num">Wells modeled</th><th className="num">Lateral (ft)</th><th>Type curve</th><th></th></tr></thead>
+          <thead><tr><th>Slot</th><th>Unit</th><th>Status</th><th>Risk color</th><th className="num">TC risk</th><th className="num">Gross acres</th><th className="num">Net acres</th><th className="num">WI</th><th className="num">Lease NRI</th><th>TenOaks wells</th><th className="num">Wells modeled</th><th className="num">Lateral (ft)</th><th>Type curve</th><th></th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.info.id} data-frio-unit={r.info.id}>
                 <td className="num">{r.slot.slotId}</td><td>{r.info.id}<div className="muted">{frioUnitTypeLabel(r.info.unitType)} · {r.info.operator || "operator not filed"}</div></td>
                 <td data-frio-status={r.info.id}><Select value={r.status} options={STATUS_OPTIONS} onChange={(v: FrioStatus) => dispatch({ type: "FRIO_SET_STATUS", unitId: r.info.id, status: v })} width={118} /></td>
+                <td data-frio-color={r.info.id}>{(() => { const c = state.ui.frio.riskColors[r.info.id]; return c ? <><span className={`risk-swatch ${c}`} aria-hidden="true" />{RISK_COLOR_LABELS[c]}</> : <span className="muted">none</span>; })()}</td>
+                <td className="num" data-frio-tcrisk={r.info.id}>{fmtPct(r.slot.tcRisk, 0)}</td>
                 <td className="num">{fmtNumber(r.slot.unitAcres, 2)}</td><td className="num">{fmtNumber(r.slot.netAcres, 4)}</td>
                 <td className="num">{fmtPct(r.wi, 3)}</td><td className="num">{fmtPct(r.slot.netRevenueInterest, 2)}</td>
                 <td className="muted">{wellMix(r)}</td>
