@@ -46,7 +46,22 @@ export interface FrioSetup {
   units: Record<string, FrioUnitInfo>;
 }
 /** A producing well on the PDP tab: monthly gross volumes from `start` (UI state; ui/adapters/pdp.ts turns it into engine input). */
-export interface PdpWellRow { id: string; name: string; wi: number; nri: number; start: string; oil: number[]; gas: number[] }
+export interface PdpWellRow {
+  id: string; name: string; wi: number; nri: number; start: string; oil: number[]; gas: number[];
+  /** One of the package's fee profiles; null or absent for the package's Default costs. */
+  feeProfileId?: string | null;
+  /** One of the deal's NGL profiles, PDP_NGL_DEAL_DEFAULT for the deal's Default components, or null or absent for the package's NGL profile. */
+  nglProfileId?: string | null;
+}
+/** A named set of PDP cost assumptions some wells use instead of the package's Default ones. */
+export interface PdpFeeProfile {
+  id: string; name: string;
+  oilDiff: number; gasDiff: number; nglYield: number;
+  oilOpexBbl: number; gasOpexMcf: number; nglOpex: number;
+  upstreamGpFee: number; gasTransportFee: number; fixedLoe: number;
+}
+/** A well's NGL profile choice meaning the deal's Default components, whatever the package uses. */
+export const PDP_NGL_DEAL_DEFAULT = "deal-default";
 /** PDP valuation setup. Pricing, taxes, the NGL profiles and the ethane switch come from the deal's inputs; everything else is here. */
 export interface PdpSetup {
   /** Package name (e.g. FRIO): the wells loaded here are one package, archived under this name. */
@@ -61,6 +76,8 @@ export interface PdpSetup {
   /** Split fees only (the deal's gas cost method): upstream G&P per wellhead Mcf, gas transportation per residue Mcf. */
   upstreamGpFee: number; gasTransportFee: number;
   applyEconomicLimit: boolean;
+  /** Fee profiles wells can be put on; the fields above are the package's Default. Absent in packages archived before them. */
+  feeProfiles?: PdpFeeProfile[];
   /** Discount rates for the PV table, whole percent. */
   rates: number[];
   /** Price case steps: each column moves oil and gas together by this much. */

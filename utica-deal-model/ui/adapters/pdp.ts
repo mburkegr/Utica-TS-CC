@@ -3,7 +3,7 @@
  * its tables. The calculation is engine/pdp.ts; this file only arranges it.
  */
 import { runPdp, pdpPv, pdpPvGrid, pdpIrrAtPrice, parseMonth, monthToIso, monthYear, daysInMonth, type DealInputs, type PriceDeck, type PdpAssumptions, type PdpWellInput, type PdpResult, type PdpPriceShift, type PdpMonth } from "../../engine/index";
-import type { PdpSetup, PdpWellRow } from "../state/types";
+import { PDP_NGL_DEAL_DEFAULT, type PdpSetup, type PdpWellRow, type PdpFeeProfile } from "../state/types";
 import type { PdpUploadWell } from "./pdpUpload";
 
 export const PDP_CASE_STEPS = [-2, -1, 0, 1, 2] as const;
@@ -21,8 +21,30 @@ export function pdpAssumptions(setup: PdpSetup, deal: DealInputs): PdpAssumption
     oilOpexBbl: setup.oilOpexBbl, gasOpexMcf: setup.gasOpexMcf, nglOpex: setup.nglOpex, fixedLoe: setup.fixedLoe,
     upstreamGpFee: setup.upstreamGpFee ?? 0, gasTransportFee: setup.gasTransportFee ?? 0, applyEconomicLimit: setup.applyEconomicLimit };
 }
-export function pdpWellInputs(wells: readonly PdpWellRow[]): PdpWellInput[] {
-  return wells.map((w) => ({ id: w.id, name: w.name, wi: w.wi, nri: w.nri, firstMonth: parseMonth(w.start), oil: w.oil, gas: w.gas }));
+/** The fee profile a well is on, or null for the package's Default (also when the profile is gone). */
+export function pdpWellFeeProfile(w: PdpWellRow, setup: PdpSetup): PdpFeeProfile | null {
+  return w.feeProfileId ? (setup.feeProfiles ?? []).find((p) => p.id === w.feeProfileId) ?? null : null;
+}
+/** A well's NGL choice as the engine takes it: an id the deal has, null for the deal Default, undefined for the package's (also when the profile is gone). */
+export function pdpWellNglProfileId(w: PdpWellRow, deal: DealInputs): string | null | undefined {
+  const id = w.nglProfileId ?? null;
+  if (id === null) return undefined;
+  if (id === PDP_NGL_DEAL_DEFAULT) return null;
+  return (deal.nglProfiles ?? []).some((p) => p.id === id) ? id : undefined;
+}
+/** Wells whose saved NGL profile is not in this deal (they fall back to the package's). */
+export function pdpWellsMissingNgl(setup: PdpSetup, deal: DealInputs): PdpWellRow[] {
+  return setup.wells.filter((w) => w.nglProfileId && w.nglProfileId !== PDP_NGL_DEAL_DEFAULT && pdpWellNglProfileId(w, deal) === undefined);
+}
+export function pdpWellInputs(wells: readonly PdpWellRow[], setup?: PdpSetup, deal?: DealInputs): PdpWellInput[] {
+  return wells.map((w) => {
+    const fee = setup ? pdpWellFeeProfile(w, setup) : null;
+    const ngl = deal ? pdpWellNglProfileId(w, deal) : undefined;
+    const input: PdpWellInput = { id: w.id, name: w.name, wi: w.wi, nri: w.nri, firstMonth: parseMonth(w.start), oil: w.oil, gas: w.gas };
+    if (fee) input.costs = { oilDiff: fee.oilDiff, gasDiff: fee.gasDiff, nglYield: fee.nglYield, oilOpexBbl: fee.oilOpexBbl, gasOpexMcf: fee.gasOpexMcf, nglOpex: fee.nglOpex, upstreamGpFee: fee.upstreamGpFee, gasTransportFee: fee.gasTransportFee, fixedLoe: fee.fixedLoe };
+    if (ngl !== undefined) input.nglProfileId = ngl;
+    return input;
+  });
 }
 
 /** Uploaded wells into rows, with each well's WI and NRI from the file; ids unique against `existing`. */
@@ -60,7 +82,7 @@ export interface PdpValuation {
 
 export function valuePdp(setup: PdpSetup, deal: DealInputs, deck: PriceDeck | null): PdpValuation {
   const a = pdpAssumptions(setup, deal);
-  const wells = pdpWellInputs(setup.wells);
+  const wells = pdpWellInputs(setup.wells, setup, deal);
   const base = runPdp(wells, a, deal, deck);
   const rate = setup.selectedRate / 100;
   const cases = pdpCases(setup);
@@ -113,8 +135,9 @@ export function pdpMonthlyCsv(v: PdpValuation): string {
 export function pdpAnnualCsv(years: PdpYear[], ratePct: number): string {
   return csv([["Year", ...MONTH_COLS, `Discounted at ${ratePct}%`, "Cumulative discounted"], ...years.map((y) => [y.year, ...monthVals(y.m), y.discounted, y.cumulative])]);
 }
-export function pdpWellsCsv(v: PdpValuation, ratePct: number): string {
-  return csv([["Well", "WI", "NRI", "First month", "Last month", "Shut-in month", "Net oil (bbl)", "Net residue gas (Mcf)", "Net NGL (bbl)", "Net BOE", "Operating cash flow", `PV-${ratePct}`],
-    ...v.base.wells.map((w, i) => [w.name, w.wi, w.nri, w.rows[0] ? monthToIso(w.rows[0].month) : "", w.rows.length ? monthToIso(w.rows[w.rows.length - 1].month) : "", w.shutInMonth === null ? "" : monthToIso(w.shutInMonth),
+export function pdpWellsCsv(v: PdpValuation, ratePct: number, setup?: PdpSetup): string {
+  const feeName = (i: number) => (setup && setup.wells[i] ? pdpWellFeeProfile(setup.wells[i], setup)?.name ?? "Default" : "Default");
+  return csv([["Well", "WI", "NRI", "Fee profile", "NGL profile", "First month", "Last month", "Shut-in month", "Net oil (bbl)", "Net residue gas (Mcf)", "Net NGL (bbl)", "Net BOE", "Operating cash flow", `PV-${ratePct}`],
+    ...v.base.wells.map((w, i) => [w.name, w.wi, w.nri, feeName(i), w.ngl.profileName, w.rows[0] ? monthToIso(w.rows[0].month) : "", w.rows.length ? monthToIso(w.rows[w.rows.length - 1].month) : "", w.shutInMonth === null ? "" : monthToIso(w.shutInMonth),
       w.totals.netOil, w.totals.netGas, w.totals.netNgl, w.totals.netBoe, w.totals.operatingCf, v.perWellPv[i]])]);
 }

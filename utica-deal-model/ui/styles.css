@@ -261,3 +261,5 @@ svg.tchart{width:100%;height:auto;max-height:340px;background:var(--chart-bg);bo
 .pdp-paste{display:block;width:100%;max-width:90ch;box-sizing:border-box;font-family:var(--font-mono,ui-monospace,monospace);font-size:12px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--card);color:var(--text);margin:6px 0}
 .pdp-msgs{margin:6px 0 4px;padding-left:20px}
 .stat.pdp-offer{background:var(--card);border-color:var(--line-strong)}.stat.pdp-offer span{color:var(--muted)}
+.section-body h4.subhead{margin:16px 0 6px;font-size:13px;font-weight:600}
+.pdp-fee-table .field{min-width:0}.pdp-fee-table td .field-input input{padding:4px 6px;min-width:0}.pdp-fee-table thead th{white-space:nowrap;vertical-align:bottom;line-height:1.25}

@@ -124,7 +124,10 @@ export function reducer(state: AppState, action: Action): AppState {
     case "REMOVE_NGL_PROFILE": {
       // Slots and the PDP package on the removed profile fall back to the deal default.
       const slots = state.inputs.slots.map((s) => (s.nglProfileId === action.id ? { ...s, nglProfileId: null } : s));
-      const ui = state.ui.pdp.nglProfileId === action.id ? { ...state.ui, pdp: { ...state.ui.pdp, nglProfileId: null } } : state.ui;
+      const pdp = state.ui.pdp;
+      const ui = pdp.nglProfileId === action.id || pdp.wells.some((w) => w.nglProfileId === action.id)
+        ? { ...state.ui, pdp: { ...pdp, nglProfileId: pdp.nglProfileId === action.id ? null : pdp.nglProfileId, wells: pdp.wells.map((w) => (w.nglProfileId === action.id ? { ...w, nglProfileId: null } : w)) } }
+        : state.ui;
       return { ...state, ui, inputs: { deal: { ...state.inputs.deal, nglProfiles: (state.inputs.deal.nglProfiles ?? []).filter((p) => p.id !== action.id) }, slots } };
     }
     case "ASSIGN_NGL_PROFILE": {

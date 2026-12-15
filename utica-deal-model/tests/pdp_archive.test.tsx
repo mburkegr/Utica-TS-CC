@@ -134,6 +134,14 @@ async function main() {
   const { nglProfileId: _drop, ...olderSetup } = withProf.header.setup;
   check("the package keeps its NGL profile; one archived before the choice existed opens on Default",
     unpackPdp({ ...withProf.header, id: "p" }, withProf.chunks).nglProfileId === "lean" && unpackPdp({ ...withProf.header, id: "p", setup: olderSetup }, withProf.chunks).nglProfileId === null);
+  const feeP = { id: "fee-1", name: "High G&P", oilDiff: -8, gasDiff: -0.9, nglYield: 5, oilOpexBbl: 2, gasOpexMcf: 0.1, nglOpex: 7, upstreamGpFee: 2.5, gasTransportFee: 0.6, fixedLoe: 4000 };
+  const perWell = packPdp("Q", { ...big, feeProfiles: [feeP], wells: big.wells.slice(0, 3).map((w, i) => (i === 0 ? { ...w, feeProfileId: "fee-1", nglProfileId: "lean" } : i === 1 ? { ...w, nglProfileId: "deal-default" } : w)) }, "s", new Date());
+  const backQ = unpackPdp({ ...perWell.header, id: "q" }, perWell.chunks);
+  check("fee profiles and each well's fee and NGL profile survive archiving; wells without them stay on the package's",
+    JSON.stringify(backQ.feeProfiles) === JSON.stringify([feeP]) && backQ.wells[0].feeProfileId === "fee-1" && backQ.wells[0].nglProfileId === "lean"
+    && (backQ.wells[1].feeProfileId ?? null) === null && backQ.wells[1].nglProfileId === "deal-default" && (backQ.wells[2].feeProfileId ?? null) === null && (backQ.wells[2].nglProfileId ?? null) === null);
+  const { feeProfiles: _f, ...noFees } = perWell.header.setup;
+  check("a package archived before fee profiles opens with none", (unpackPdp({ ...perWell.header, id: "q", setup: noFees, wells: perWell.header.wells.map(({ feeProfileId: _a, nglProfileId: _b, ...m }) => m) }, perWell.chunks).feeProfiles ?? []).length === 0);
 
   // ---- the tab ----
   const ui = fakeDb();
