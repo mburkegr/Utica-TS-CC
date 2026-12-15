@@ -11,6 +11,8 @@ import * as fs from "node:fs"; import * as path from "node:path";
 import React from "react";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { AppShell } from "../ui/shell/AppShell";
+import { App } from "../ui/App";
+import { fmtNumber } from "../ui/format/format";
 import { initialState, defaultSlot } from "../ui/state/defaults";
 import { reducer } from "../ui/state/reducer";
 import { inputSignature } from "../ui/state/signature";
@@ -141,6 +143,21 @@ async function main() {
   const sum = frioSummary(rows);
   check("one row per tagged unit, in slot order, with the slot's WI", rows.map((r) => r.slot.slotId).join() === "1,2,3" && near(rows[0].wi, o14197.wi, 1e-7));
   check("the summary lists every status and totals the slots", sum.byStatus.map((b) => `${b.status}:${b.units}`).join() === "standard:2,risked:1,no_value:0" && near(sum.total.netAcres, o14197.netAcres + noTc.netAcres + pdp.netAcres) && sum.total.wellsModeled === 1.5 + noTc.wellsToDrill);
+  const off = frioSummary(rows, { 2: false });
+  check("a unit whose Include box is off leaves the run totals and is totalled on its own",
+    off.total.units === 2 && near(off.total.netAcres, o14197.netAcres + pdp.netAcres) && off.excluded.units === 1 && near(off.excluded.netAcres, noTc.netAcres)
+    && near(off.total.netAcres + off.excluded.netAcres, sum.total.netAcres) && off.byStatus.map((b) => `${b.status}:${b.units}`).join() === "standard:1,risked:1,no_value:0" && sum.excluded.units === 0,
+    `${off.total.netAcres.toFixed(4)} in the run + ${off.excluded.netAcres.toFixed(4)} out`);
+  const offRun = prepareRun(s.inputs, { includeSlot: { 2: false } });
+  check("and the run's slots have the same net acres as the summary", near(offRun.slots.reduce((t, x) => t + x.netAcres, 0), off.total.netAcres));
+  const view = render(<App data={data} initial={{ ...s, ui: { ...s.ui, tab: "frio" as const, includeSlot: { 2: false } } }} restoreDraft={false} />);
+  await waitFor(() => screen.getByTestId("frio-summary-excluded"));
+  const cells = (id: string) => [...screen.getByTestId(id).querySelectorAll("td")].map((td) => td.textContent);
+  check("the tab shows the run's totals and a Not included line, and marks the unit's row",
+    cells("frio-summary-total")[0] === "Units in the run" && cells("frio-summary-total")[3] === fmtNumber(off.total.netAcres, 2) && cells("frio-summary-excluded")[3] === fmtNumber(off.excluded.netAcres, 2)
+    && document.querySelector(`[data-frio-unit='${noTc.id}']`)?.className === "excluded" && !!document.querySelector(`[data-frio-excluded='${noTc.id}']`) && !document.querySelector("[data-frio-excluded='O14197']"),
+    `${cells("frio-summary-total").join("|")} / ${cells("frio-summary-excluded").join("|")}`);
+  view.unmount();
   const csv = frioUnitsCsv(rows).split("\n");
   check("the CSV has a header and one line per unit with its status", csv.length === 5 && csv[0].startsWith("Slot,Unit ID,Unit Type") && /,Risked,/.test(csv[1]) && csv[1].startsWith("1,O14197,ASSUMED,EOG"), csv[1]);
 

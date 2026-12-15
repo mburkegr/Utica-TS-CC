@@ -82,7 +82,13 @@ const totalsOf = (rows: readonly FrioRow[]): FrioTotals => rows.reduce<FrioTotal
   wellsToDrill: t.wellsToDrill + r.info.wellsToDrill, wellsModeled: t.wellsModeled + r.slot.grossWells, netWells: t.netWells + r.wi * r.slot.grossWells,
 }), { units: 0, grossAcres: 0, netAcres: 0, wellsToDrill: 0, wellsModeled: 0, netWells: 0 });
 
-/** Totals per status (every status listed, even with no units) and over all units. Acres and wells are the slots' current inputs. */
-export function frioSummary(rows: readonly FrioRow[]): { byStatus: (FrioTotals & { status: FrioStatus })[]; total: FrioTotals } {
-  return { byStatus: FRIO_STATUS_ORDER.map((status) => ({ status, ...totalsOf(rows.filter((r) => r.status === status)) })), total: totalsOf(rows) };
+/**
+ * Totals per status (every status listed, even with no units) and over all units in the run: a unit whose slot's
+ * Include box is off is left out of both, as the run leaves it out, and totalled on its own in `excluded`.
+ * Acres and wells are the slots' current inputs.
+ */
+export function frioSummary(rows: readonly FrioRow[], includeSlot: Readonly<Record<number, boolean>> = {}): { byStatus: (FrioTotals & { status: FrioStatus })[]; total: FrioTotals; excluded: FrioTotals } {
+  const inRun = rows.filter((r) => includeSlot[r.slot.slotId] !== false);
+  return { byStatus: FRIO_STATUS_ORDER.map((status) => ({ status, ...totalsOf(inRun.filter((r) => r.status === status)) })), total: totalsOf(inRun),
+    excluded: totalsOf(rows.filter((r) => includeSlot[r.slot.slotId] === false)) };
 }
