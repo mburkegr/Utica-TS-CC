@@ -30,6 +30,12 @@ export async function saveCsv(ns: DownloadsNs, filename: string, csv: string): P
   catch (e: any) { return e && e.code === "declined" ? "declined" : "error"; }
 }
 
+/** Offer a binary file (e.g. an .xlsx workbook) to the viewer. */
+export async function saveBytes(ns: DownloadsNs, filename: string, bytes: Uint8Array, type: string): Promise<"saved" | "declined" | "error"> {
+  try { await ns.save({ filename, data: new Blob([bytes as Uint8Array<ArrayBuffer>], { type }) }); return "saved"; }
+  catch (e: any) { return e && e.code === "declined" ? "declined" : "error"; }
+}
+
 /** Offer any text file (e.g. an HTML report) to the viewer. */
 export async function saveText(ns: DownloadsNs, filename: string, text: string, type: string): Promise<"saved" | "declined" | "error"> {
   try { await ns.save({ filename, data: new Blob([text], { type }) }); return "saved"; }

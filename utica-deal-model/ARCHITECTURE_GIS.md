@@ -468,6 +468,17 @@ are geographic WGS 84. None of the sources is tracked; rebuild from them with
   tracked layers (run `units` after it); it is the one step that needs
   shapely. `Maj_UnitID`, and the lease filters on unit type and operator,
   still name the unit a tract mostly lies in.
+- The Frio Leases panel offers **Download lease-to-unit crosswalk (Excel)**
+  (`workbookDownload` on the layer: a label, a filename, the other layers it
+  `needs`, loaded on click, and a `sheets` builder). The workbook is built in
+  the page from the two layers, unfiltered (`gis/frioCrosswalk.ts`): Read Me,
+  Unit Summary (one row per unit, PDP first, then outside and a total), Lease
+  to Unit (one row per lease number and unit) and Tract Detail (one row per
+  schedule row and unit, `Sched Row` = `SOURCE_ROW` + 1). Values, not
+  formulas. `gis/xlsx.ts` writes it (stored zip, inline strings, Arial,
+  number and date formats, frozen header with a filter); no library is
+  added. `tests/gis_crosswalk.test.ts` checks the writer and that every
+  unit row equals the Frio Units layer's own fields.
 
 TenOaks' `TractIDs` (`L<lease>-R<row>`) are not used as a join: the lease
 numbers match, but the row numbers follow another version of the schedule

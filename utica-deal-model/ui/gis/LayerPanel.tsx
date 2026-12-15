@@ -1,7 +1,7 @@
 import React from "react";
 import type { LayerData, LayerDefinition, LayerFilter, LayerStatus, LegendEntry, Feature } from "../../gis/index";
-import { legendFor, attributesCsv, applyLayerFilters, filterOptions, optionLabel, activeFilterCount, layerTotals, formatTotal } from "../../gis/index";
-import { useDownloads, saveCsv } from "../adapters/downloads";
+import { legendFor, attributesCsv, applyLayerFilters, filterOptions, optionLabel, activeFilterCount, layerTotals, formatTotal, xlsxBytes, XLSX_MIME } from "../../gis/index";
+import { useDownloads, saveCsv, saveBytes } from "../adapters/downloads";
 import type { GisState, GisAction } from "./state/gisReducer";
 
 function Swatch({ e }: { e: LegendEntry }) {
@@ -28,6 +28,36 @@ function AttributeDownload({ def, status, view }: { def: LayerDefinition; status
       <button className="btn secondary" onClick={() => void go()} disabled={!dl} data-testid={`layer-download-${def.id}`}
         title={dl ? `All ${n.toLocaleString()} records with every attribute` : "Downloads are available in the published page"}>Download attributes (CSV)</button>
       {msg && <span className="gis-layer-meta"> {msg}</span>}
+    </div>
+  );
+}
+
+/** A workbook built from this layer and the layers it needs (`workbookDownload`), loading those on click. Unfiltered. */
+function WorkbookDownload({ def, status, loadLayer }: { def: LayerDefinition; status: LayerStatus; loadLayer: (id: string) => Promise<LayerData> }) {
+  const dl = useDownloads();
+  const [msg, setMsg] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const spec = def.workbookDownload;
+  if (!spec || status.state !== "ready") return null;
+  const go = async () => {
+    if (!dl) return;
+    setBusy(true); setMsg("");
+    try {
+      const ids = [def.id, ...spec.needs];
+      const loaded = await Promise.all(ids.map((id) => loadLayer(id)));
+      const data = Object.fromEntries(ids.map((id, i) => [id, loaded[i].collection.features.map((f) => (f.properties ?? {}) as Record<string, unknown>)]));
+      const asOf = new Date().toLocaleDateString("en-US");
+      const r = await saveBytes(dl, spec.filename, xlsxBytes(spec.sheets(data, asOf)), XLSX_MIME);
+      setMsg(r === "saved" ? "Saved." : r === "error" ? "Download failed." : "");
+    } catch (e: any) {
+      setMsg(`Could not build the workbook: ${e?.message ?? e}`);
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="gis-sub">
+      <button className="btn secondary" onClick={() => void go()} disabled={!dl || busy} data-testid={`layer-workbook-${def.id}`}
+        title={dl ? "Every record, whatever the filters, as an Excel workbook" : "Downloads are available in the published page"}>{busy ? "Building…" : spec.label}</button>
+      {msg && <span className="gis-layer-meta" data-testid={`layer-workbook-msg-${def.id}`}> {msg}</span>}
     </div>
   );
 }
@@ -97,7 +127,7 @@ function LayerFilters({ def, status, view, state, dispatch }: { def: LayerDefini
   );
 }
 
-function LayerRow({ def, status, view, state, dispatch, onZoom, onRetry }: { def: LayerDefinition; status: LayerStatus; view: LayerData | null; state: GisState; dispatch: React.Dispatch<GisAction>; onZoom: (id: string) => void; onRetry: (id: string) => void }) {
+function LayerRow({ def, status, view, state, dispatch, onZoom, onRetry, loadLayer }: { def: LayerDefinition; status: LayerStatus; view: LayerData | null; state: GisState; dispatch: React.Dispatch<GisAction>; onZoom: (id: string) => void; onRetry: (id: string) => void; loadLayer?: (id: string) => Promise<LayerData> }) {
   const visible = state.visible[def.id] ?? false;
   const legend = legendFor(def);
   const filtered = status.state === "ready" && view && view.featureCount !== status.data.featureCount;
@@ -124,6 +154,7 @@ function LayerRow({ def, status, view, state, dispatch, onZoom, onRetry }: { def
       )}
       {visible && <LayerFilters def={def} status={status} view={view} state={state} dispatch={dispatch} />}
       {visible && <AttributeDownload def={def} status={status} view={view} />}
+      {visible && loadLayer && <WorkbookDownload def={def} status={status} loadLayer={loadLayer} />}
       {visible && legend.length > 0 && (
         <div className="gis-legend" data-testid={`legend-${def.id}`}>
           {legend.map((e) => <div key={e.key} className="gis-legend-row"><Swatch e={e} /><span>{e.label}</span></div>)}
@@ -146,13 +177,13 @@ function LayerGroup({ name, children, anyVisible }: { name: string; children: Re
   );
 }
 
-export function LayerPanel({ defs, statusOf, viewOf = () => null, state, dispatch, onZoom, onRetry }: { defs: readonly LayerDefinition[]; statusOf: (id: string) => LayerStatus; viewOf?: (id: string) => LayerData | null; state: GisState; dispatch: React.Dispatch<GisAction>; onZoom: (id: string) => void; onRetry: (id: string) => void }) {
+export function LayerPanel({ defs, statusOf, viewOf = () => null, state, dispatch, onZoom, onRetry, loadLayer }: { defs: readonly LayerDefinition[]; statusOf: (id: string) => LayerStatus; viewOf?: (id: string) => LayerData | null; state: GisState; dispatch: React.Dispatch<GisAction>; onZoom: (id: string) => void; onRetry: (id: string) => void; loadLayer?: (id: string) => Promise<LayerData> }) {
   const reference = defs.filter((d) => d.tier === "reference"), optional = defs.filter((d) => d.tier === "optional");
   const loose = optional.filter((d) => !d.group);
   const groups = [...new Set(optional.flatMap((d) => (d.group ? [d.group] : [])))];
   // Panel lists counties first (the framework), then townships, then the phase overlay; draw order is the reverse.
   const byPanelOrder = (a: LayerDefinition, b: LayerDefinition) => b.zIndex - a.zIndex;
-  const row = (d: LayerDefinition) => <LayerRow key={d.id} def={d} status={statusOf(d.id)} view={viewOf(d.id)} state={state} dispatch={dispatch} onZoom={onZoom} onRetry={onRetry} />;
+  const row = (d: LayerDefinition) => <LayerRow key={d.id} def={d} status={statusOf(d.id)} view={viewOf(d.id)} state={state} dispatch={dispatch} onZoom={onZoom} onRetry={onRetry} loadLayer={loadLayer} />;
   return (
     <div className="gis-rail" data-testid="layer-panel">
       <h4>Reference layers</h4>

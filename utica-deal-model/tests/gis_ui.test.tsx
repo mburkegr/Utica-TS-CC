@@ -11,7 +11,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { AppShell } from "../ui/shell/AppShell";
 import { initialState } from "../ui/state/defaults";
 import { deck, lib } from "./adapters";
-import { LAYER_REGISTRY, LayerStore, labelAnchor, unitStatusLabel, type MapAdapter, type MapAdapterEvents, type LayerDefinition, type LayerData, type Selection, type Bbox, type Position } from "../gis/index";
+import { LAYER_REGISTRY, LayerStore, labelAnchor, unitStatusLabel, unzipStore, XLSX_MIME, type MapAdapter, type MapAdapterEvents, type LayerDefinition, type LayerData, type Selection, type Bbox, type Position } from "../gis/index";
 import manifest from "../gis-data/manifest.json";
 import { saveGisState, loadGisState, GIS_STORAGE_KEY } from "../ui/gis/state/gisPersistence";
 import { initialGisState, gisReducer } from "../ui/gis/state/gisReducer";
@@ -315,6 +315,16 @@ async function main() {
   check("Download attributes saves Frio_Lease_Schedule.csv: 61 columns, UNIT_SPLIT last, a header and 1,174 records", (saved as any).filename === "Frio_Lease_Schedule.csv" && header.length === 61 && header[60] === "UNIT_SPLIT" && header[0] === "FRIO_ID" && csvRows.length === 1175, `${header.length} cols, ${csvRows.length} lines`);
   const frioTotals = () => Object.fromEntries([...screen.getByTestId("totals-opt.frio_leases").querySelectorAll("dd")].map((d) => [d.getAttribute("data-total"), d.textContent]));
   check("lease totals for the whole schedule: 7,520.74 net acres", frioTotals().NET_AC === "7,520.74" && frioTotals().NRI_NET_AC === "6,016.60", JSON.stringify(frioTotals()));
+  // The lease-to-unit crosswalk workbook: loads Frio Units on click (it is not on yet) and saves an .xlsx.
+  const sheetRows = async (blob: Blob, n: number) => { const f = unzipStore(new Uint8Array(await blob.arrayBuffer())); return (new TextDecoder().decode(f[`xl/worksheets/sheet${n}.xml`]).match(/<row /g) ?? []).length; };
+  check("Frio Units is not loaded before the crosswalk is asked for", store.get("opt.frio_units").state === "idle", store.get("opt.frio_units").state);
+  saved = null; fireEvent.click(screen.getByTestId("layer-workbook-opt.frio_leases"));
+  await waitFor(() => { if (!saved) throw new Error("not saved"); }, { timeout: 8000 });
+  const wbBlob = (saved as any).data as Blob;
+  await waitFor(() => { if (screen.getByTestId("layer-workbook-msg-opt.frio_leases").textContent !== " Saved.") throw new Error("no message"); });
+  check("Download lease-to-unit crosswalk saves Frio_Lease_to_Unit_Crosswalk.xlsx as a spreadsheet, having loaded Frio Units, with 1,797 tract rows and 184 units + outside + total",
+    (saved as any).filename === "Frio_Lease_to_Unit_Crosswalk.xlsx" && wbBlob.type === XLSX_MIME && store.get("opt.frio_units").state === "ready" && (await sheetRows(wbBlob, 4)) === 1798 && (await sheetRows(wbBlob, 2)) === 187
+    && screen.getByTestId("layer-workbook-msg-opt.frio_leases").textContent === " Saved.", `${(saved as any).filename} ${store.get("opt.frio_units").state} ${await sheetRows(wbBlob, 4)} ${await sheetRows(wbBlob, 2)}`);
 
   // Filters: primary-term leases only, then only those in upside units.
   const longName = screen.getByTestId("filter-name-opt.frio_leases-unit_payment");
@@ -334,6 +344,9 @@ async function main() {
   fireEvent.click(upsideOpt);
   await waitFor(() => { if (adapter.layers.get("opt.frio_leases")?.featureCount !== upsideCount) throw new Error("not filtered"); });
   check("two filters combine: primary-term tracts in upside units only", adapter.layers.get("opt.frio_leases")!.collection.features.every((f) => f.properties!.LEASE_STAT === "PRM Term" && f.properties!.UNIT_TYPE === "ASSUMED"));
+  saved = null; fireEvent.click(screen.getByTestId("layer-workbook-opt.frio_leases"));
+  await waitFor(() => { if (!saved) throw new Error("not saved"); }, { timeout: 8000 });
+  check("the crosswalk ignores the filters: still every tract", (await sheetRows((saved as any).data, 4)) === 1798);
   saved = null; fireEvent.click(screen.getByTestId("layer-download-opt.frio_leases"));
   await waitFor(() => { if (!saved) throw new Error("not saved"); });
   const filteredCsv = (await (saved as any).data.text()).split(/\r\n(?=(?:[^"]*"[^"]*")*[^"]*$)/).filter((l: string) => l.length > 0);
