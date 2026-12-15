@@ -8,6 +8,7 @@
  * so the map follows the light/dark theme like the rest of the application.
  */
 import type { Feature, FeatureCollection, Geometry } from "./geojsonTypes";
+import type { XlsxSheet } from "../xlsx";
 
 export type LayerId = string;
 export type LayerTier = "reference" | "optional";
@@ -97,6 +98,12 @@ export interface LayerDefinition {
   attributeLabels?: Record<string, string>;
   /** Offer every feature's attributes as a CSV from the layer panel once the layer has loaded. */
   attributeDownload?: { filename: string };
+  /**
+   * Offer an Excel workbook built from this layer and the layers in `needs` (loaded on
+   * click if they are not yet), unfiltered. `sheets` gets each layer's feature
+   * properties by layer id, and today's date for the workbook to print.
+   */
+  workbookDownload?: { label: string; filename: string; needs: string[]; sheets: (data: Record<string, Record<string, unknown>[]>, asOf: string) => XlsxSheet[] };
   /** Layer panel section the layer is listed under (a collapsible group, e.g. "Frio"). Ungrouped layers list as before. */
   group?: string;
   /** Checkbox filters offered under the layer once it is on. Options and counts come from the loaded data. */

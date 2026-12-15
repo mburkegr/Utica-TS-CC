@@ -6,6 +6,9 @@
 import { tcBaseLateral, tcOilEur, tcGasEur, tcCurveName } from "../tcCurves";
 import type { LayerDefinition, LayerFilter, PathStyle, StyleToken } from "./types";
 import { yearOf } from "../filters";
+import { frioUnitSplit } from "../frioSplit";
+import { frioCrosswalk, crosswalkSheets } from "../frioCrosswalk";
+export { frioUnitSplit };
 
 const REGION_PREFIX = /^(Core|North|South)\s+/;
 /** "North Rich Condensate" → "Rich Condensate"; "Core Dry Gas East" → "Dry Gas". */
@@ -254,16 +257,6 @@ export function frioExpiryByYear(p: Record<string, unknown>): string {
 /** PDP if the unit has a producing well, else not: the Frio Units PDP filter. */
 export function frioPdpOption(p: Record<string, unknown>): string { return typeof p.WELLS_PDP === "number" && p.WELLS_PDP > 0 ? "PDP" : "NOT_PDP"; }
 export function frioPdpLabel(v: string): string { return v === "PDP" ? "Has producing wells (PDP)" : v === "NOT_PDP" ? "No producing wells" : v; }
-
-/**
- * A Frio tract's UNIT_SPLIT ("O14130=0.693353;O14131=0.138810;OUTSIDE=0.1"), as
- * written by gis-data/scripts/build_frio.py (unit_split): the share of the tract's
- * mapped area in each unit, largest first, OUTSIDE for the part in no unit.
- */
-export function frioUnitSplit(value: unknown): { unit: string; share: number }[] {
-  if (typeof value !== "string" || !value) return [];
-  return value.split(";").flatMap((part) => { const i = part.lastIndexOf("="); const share = Number(part.slice(i + 1)); return i > 0 && Number.isFinite(share) ? [{ unit: part.slice(0, i), share }] : []; });
-}
 
 const pct1 = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 /** "O14130: 7.77 ac (69.3%) · O14131: 1.55 ac (13.9%) · outside any unit: ..." over the tract's net acres. */
@@ -533,6 +526,10 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
     },
     attributeLabels: FRIO_ATTRIBUTE_LABELS,
     attributeDownload: { filename: "Frio_Lease_Schedule.csv" },
+    workbookDownload: {
+      label: "Download lease-to-unit crosswalk (Excel)", filename: "Frio_Lease_to_Unit_Crosswalk.xlsx", needs: ["opt.frio_units"],
+      sheets: (d, asOf) => crosswalkSheets(frioCrosswalk(d["opt.frio_leases"] ?? [], d["opt.frio_units"] ?? []), asOf),
+    },
   },
   {
     // Frio wells and locations, one lateral each, joined to the TenOaks Unit

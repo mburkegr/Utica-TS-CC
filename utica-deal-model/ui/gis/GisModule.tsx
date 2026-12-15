@@ -316,7 +316,7 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
           onToggle={(operator) => { dispatch({ type: "TOGGLE_UNIT_OPERATOR", operator }); dispatch({ type: "SET_VISIBLE", id: UNITS_LAYER, visible: true }); }}
           onClear={() => dispatch({ type: "SET_UNIT_OPERATORS", operators: [] })}
         />
-        <LayerPanel defs={defs} statusOf={statusOf} viewOf={dataFor} state={state} dispatch={dispatch} onZoom={zoomToLayer} onRetry={(id) => void store.retry(id).catch(() => undefined)} />
+        <LayerPanel defs={defs} statusOf={statusOf} viewOf={dataFor} state={state} dispatch={dispatch} onZoom={zoomToLayer} onRetry={(id) => void store.retry(id).catch(() => undefined)} loadLayer={(id) => store.load(id)} />
         <div className="rail-foot">EPSG:4326 GeoJSON, vector only. Click the map to identify the township, county and phase window at that point.</div>
       </aside>
       <div className="main">

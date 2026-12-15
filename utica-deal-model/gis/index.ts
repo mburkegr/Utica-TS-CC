@@ -17,3 +17,5 @@ export { buildUnitIndex, searchUnits, normalizeQuery, operatorOptions, filterUni
 export { setTcCurveStats, tcCurveStats, curveForTcNumber, type TcCurveStats } from "./tcCurves";
 export { filterValue, filterOptions, optionLabel, applyLayerFilters, activeFilterCount, layerTotals, formatTotal, yearOf, type FilterSelection, type FilterOption } from "./filters";
 export { frioUnitInfo, type FrioUnitInfo, type FrioWellCounts } from "./frioUnits";
+export { frioCrosswalk, crosswalkSheets, crosswalkParts, CROSSWALK_OUTSIDE, type Crosswalk, type CrosswalkPart, type CrosswalkUnitRow, type CrosswalkLeaseRow } from "./frioCrosswalk";
+export { xlsxBytes, xlsxParts, zipStore, unzipStore, crc32, columnName, dateSerial, XLSX_MIME, type XlsxSheet, type XlsxColumn, type CellValue, type CellFormat } from "./xlsx";
