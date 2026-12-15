@@ -204,6 +204,23 @@ reference behaviour the Python fixtures check is untouched:
   acres, which left the table flat at every carry level.
   `tests/sensitivity_nri_carry.test.ts` reproduces the flat table and checks
   that a table cell equals the same carry entered on the deal by hand.
+- **Each slot's own carry type (`carrySensType: "own"`, the app's default
+  from 2026-12-15, owner request).** A single structure for every slot made
+  the table disagree with Run Model on a deal mixing cost and WI-given-up
+  carries (the owner's 28% vs 23%). "own" applies the table's carry the way
+  Run Model applies the deal's: only to slots with carry on, each at its own
+  carry type (every slot, if none has carry on, so a new deal's table is not
+  flat); slots with carry off are not carried; a cost slot with no seller net
+  acres uses the multiple. It sets each slot's carry directly rather than the
+  deal-level override, which would switch carry on for every slot. The carry
+  value tables follow: each carried slot's own stream (seller-carry D&C or
+  operating cash flow), summed by month. `tests/carry_value.test.ts`: on a
+  deal of one cost slot, one WI-given-up slot and one with carry off, the
+  table at 30% gives Run Model's IRR at $1/acre exactly (24.87%; WI given up
+  on every slot gives 19.69%); the value stream x 20% is what a real 20% run
+  costs month by month; and it is the two carried slots' streams added.
+  Carrying every slot, or ignoring slot types, or valuing the carry-off slot,
+  each fails a check.
 
 ## 12. Carry value per net acre (added 2026-12-03)
 

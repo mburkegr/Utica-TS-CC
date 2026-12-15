@@ -79,7 +79,8 @@ export interface UiState {
   useDcPctSteps: boolean;
   carryStartPct: number; carryStepPct: number; bidStart: number | null; bidStep: number;
   /** Carry structure the Carry vs. D&C table uses on its own, and the seller's retained acres as a multiple of ours (cost carry). */
-  carrySensType: CarryType; carrySensSellerMultiple: number;
+  /** Carry structure for the carry tables; "own" (the default) uses each slot's own carry type, as Run Model does. */
+  carrySensType: CarryType | "own"; carrySensSellerMultiple: number;
   /** Carry value tables: first discount rate and step (whole %), and the $/acre to match (null = the deal's bid). */
   carryPvStartPct: number; carryPvStepPct: number; carryPvMatchBid: number | null;
   productionView: "stacked" | "split";

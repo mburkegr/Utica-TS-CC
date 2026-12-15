@@ -8,6 +8,7 @@ import { computeBases, buildStandardSpecs, buildCarryEntrySpecs, runTwoWaySensit
 import type { SensitivitySpec } from "../../engine/index";
 import { prepareRun } from "../adapters/prepareRun";
 import { sensitivityToggles, specSignature } from "../adapters/sensitivityState";
+import { carryValueStructureNote } from "../adapters/carryValueTables";
 import { equivalentBids } from "../adapters/equivalentBid";
 import { carryValueBasis, carryValuePerAcre, carryForValue, carryValueRates } from "../../engine/index";
 import { fmtNumber, fmtPct } from "../format/format";
@@ -124,12 +125,12 @@ export function Sensitivities() {
       <GroupDivider title="Carry and entry sensitivities" />
       <Section title="Carry / entry sensitivities" note="Seven user-defined carry or $/acre levels. Carry vs D&C forces acquisition to $1/acre and applies its own carry to every slot, so it works without any carry set on the deal; $/acre vs D&C forces carry off on every slot. Generate both to see the bid each carry is worth.">
         <Row>
-          <Select label="Carry structure for this table" value={state.ui.carrySensType ?? "cost"} width={300}
-            options={[{ value: "cost", label: "Cost carry: keep WI, pay seller's D&C" }, { value: "wi_given_up", label: "WI given up (earning / farmout)" }]}
+          <Select label="Carry structure for this table" value={state.ui.carrySensType ?? "own"} width={300}
+            options={[{ value: "own", label: "Each slot's own carry type (as Run Model)" }, { value: "cost", label: "Cost carry: keep WI, pay seller's D&C" }, { value: "wi_given_up", label: "WI given up (earning / farmout)" }]}
             onChange={(v) => dispatch({ type: "SET_UI", patch: { carrySensType: v } })} />
-          {(state.ui.carrySensType ?? "cost") === "cost" &&
+          {(state.ui.carrySensType ?? "own") !== "wi_given_up" &&
             <NumberField label="Seller keeps (x our net acres)" value={state.ui.carrySensSellerMultiple ?? 1.0} step={0.25} min={0} decimals={2} suffix="x" width={190}
-              help="The seller's retained acres, whose D&C we carry, as a multiple of our net acres. 1.00x: the seller keeps as many acres as it sells us (sells 80 of 160). A slot with seller net acres entered on Carry & Dale uses those instead."
+              help="The seller's retained acres, whose D&C we carry, as a multiple of our net acres, for cost-carry slots. 1.00x: the seller keeps as many acres as it sells us (sells 80 of 160). A slot with seller net acres entered on Carry & Dale uses those instead."
               onChange={(v) => dispatch({ type: "SET_UI", patch: { carrySensSellerMultiple: v } })} />}
         </Row>
         <Row>
@@ -206,11 +207,8 @@ function CarryValueTables() {
   const rates: (number | null)[] = [null, ...carryValueRates(start, step)];
   const rateLabel = (r: number | null) => (r === null ? "Undiscounted" : `PV ${fmtNumber(r * 100, Math.round(r * 1000) % 10 ? 1 : 0)}%`);
   const levels = bases.carrySensValues;
-  const isCost = (toggles.carrySensType ?? "cost") === "cost";
   return (
-    <Section title="Carry value per net acre" note={`What a carry is worth as a $/acre bid, at the discount rates below, discounted to the effective date the way Excel's XNPV does. ${isCost
-      ? "Cost carry: the present value of the D&C we pay on the seller's share (seller's acres per the carry setup above)."
-      : "WI given up: the present value of the operating cash flow (revenue less taxes and LOE, no capex) on the WI the carried party gets from first production, as in a PV Offer."} Per net acre on the deal's ${fmtNumber(basis?.netAcres ?? 0, 1)} net acres. Uses the carry structure and carry levels set above; no carry is needed on the deal.`}>
+    <Section title="Carry value per net acre" note={`What a carry is worth as a $/acre bid, at the discount rates below, discounted to the effective date the way Excel's XNPV does. ${carryValueStructureNote(toggles.carrySensType, toggles.carrySensSellerMultiple)} Per net acre on the deal's ${fmtNumber(basis?.netAcres ?? 0, 1)} net acres. Uses the carry structure and carry levels set above; no carry % is needed on the deal.`}>
       <Row>
         <NumberField label="First discount rate (%)" value={start} step={0.5} min={0} decimals={1} suffix="%" onChange={(v) => dispatch({ type: "SET_UI", patch: { carryPvStartPct: v } })} />
         <NumberField label="Discount rate step (%)" value={step} step={0.5} min={0.1} decimals={1} suffix="%" onChange={(v) => dispatch({ type: "SET_UI", patch: { carryPvStepPct: v } })} />

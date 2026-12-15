@@ -45,8 +45,8 @@ async function main() {
   await waitFor(() => screen.getByTestId("irr"), { timeout: 5000 });
   fireEvent.click(screen.getByText("Sensitivities"));
   check("the NRI vs. $/Acre Bid card is on the page with its own Generate control", !!document.querySelector('[data-generate="nri_main"]') && (document.body.textContent ?? "").includes("NRI vs. $/Acre Bid Sensitivity"));
-  check("the carry table has its own structure control, cost carry by default, with the seller multiple",
-    (screen.getByLabelText("Carry structure for this table") as HTMLSelectElement).value === "cost" && (screen.getByLabelText(/^Seller keeps /) as HTMLInputElement).value === "1.00");
+  check("the carry table has its own structure control, each slot's own carry type by default, with the seller multiple",
+    (screen.getByLabelText("Carry structure for this table") as HTMLSelectElement).value === "own" && (screen.getByLabelText(/^Seller keeps /) as HTMLInputElement).value === "1.00");
   check("before generating, the equivalent-bid table asks for both tables", !!screen.getByTestId("equiv-bid-empty"));
 
   fireEvent.click(document.querySelector('[data-generate="nri_main"]')!); await waitIdle();
