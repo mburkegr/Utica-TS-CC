@@ -67,8 +67,38 @@ check("Unit Summary: 184 units, outside and a total row under the header; the Re
 const td = dec.decode(files["xl/worksheets/sheet4.xml"]);
 check("Tract Detail: 1,797 rows under the header", (td.match(/<row /g) ?? []).length === 1798);
 const def = getLayer("opt.frio_leases");
+// ---- the tagged-units-only workbook
+const picked = ["O14572", "O14209", "NOT_A_UNIT"];
+const subSheets = crosswalkSheets(cw, "12/16/2026", { ids: picked, colors: { O14572: "green", O14209: "yellow" } });
+const [subReadMe, subUnits, subLeases, subTracts] = subSheets;
+const col = (s: typeof subUnits, h: string) => s.columns.findIndex((c) => c.header === h);
+const cellNum = (v: unknown) => (typeof v === "number" ? v : 0);
+const keptUnits = subUnits.rows.slice(0, -1).map((r) => r[0]);
+check("subset: Unit Summary has just the two units that exist, in the full workbook's order, then their total; no outside row",
+  keptUnits.join() === cw.units.filter((r) => r.unit === "O14572" || r.unit === "O14209").map((r) => r.unit).join() && keptUnits.length === 2
+  && JSON.stringify(subUnits.rows[2][0]).includes("Total (tagged units)"), keptUnits.join());
+check("subset: a Risk Color column after Unit on every unit tab, Green / Yellow", col(subUnits, "Risk Color") === 1 && col(subLeases, "Risk Color") === 3 && col(subTracts, "Risk Color") === 14
+  && subUnits.rows.slice(0, 2).map((r) => `${r[0]}:${r[1]}`).sort().join() === "O14209:Yellow,O14572:Green");
+const full2 = cw.units.filter((r) => picked.includes(r.unit));
+const extCol = col(subUnits, "Primary-Term Ext. Payments ($)"), netCol = col(subUnits, "Frio Net Acres in Unit");
+check("subset: the total row is the two units' sum, and matches the full workbook's rows for them",
+  Math.abs(cellNum(subUnits.rows[2][extCol]) - full2.reduce((a, r) => a + r.primaryTermExtPmt, 0)) < 1e-6 && Math.abs(cellNum(subUnits.rows[2][netCol]) - full2.reduce((a, r) => a + r.netAcres, 0)) < 1e-9
+  && full2.reduce((a, r) => a + r.primaryTermExtPmt, 0) > 0, String(subUnits.rows[2][extCol]));
+const unitColL = col(subLeases, "Unit"), unitColT = col(subTracts, "Unit");
+check("subset: Lease to Unit and Tract Detail keep exactly those units' rows (lease 41 keeps only O14572, not its outside part)",
+  subLeases.rows.length === cw.leases.filter((r) => picked.includes(r.unit)).length && subLeases.rows.every((r) => picked.includes(String(r[unitColL])))
+  && subTracts.rows.length === cw.parts.filter((p) => picked.includes(p.unit)).length && subTracts.rows.every((r) => picked.includes(String(r[unitColT])))
+  && subLeases.rows.filter((r) => r[0] === 41).map((r) => r[unitColL]).join() === "O14572", `${subLeases.rows.length} ${subTracts.rows.length}`);
+const tractExt = subTracts.rows.reduce((a, r) => a + cellNum(r[col(subTracts, "Primary-Term Ext. Payment in Unit ($)")]), 0);
+check("subset: Tract Detail's in-unit extension payments add back to the total row", Math.abs(tractExt - cellNum(subUnits.rows[2][extCol])) < 1e-6, String(tractExt));
+const readMeText = subReadMe.rows.map((r) => (typeof r[0] === "object" && r[0] ? (r[0] as any).value : r[0])).join("\n");
+check("subset: the Read Me says tagged units only, how many, and still gives the whole position's acreage", /tagged units only/.test(readMeText) && /Only the 2 Frio units tagged/.test(readMeText) && /All Frio units hold 7,466\.20 net acres/.test(readMeText), readMeText.slice(0, 300));
+check("without a subset the workbook has no Risk Color column", sheets.every((s) => s.columns.every((c) => c.header !== "Risk Color")));
 check("the Frio Leases layer offers it, needing Frio Units, as Frio_Lease_to_Unit_Crosswalk.xlsx", def.workbookDownload?.filename === "Frio_Lease_to_Unit_Crosswalk.xlsx" && def.workbookDownload.needs.join() === "opt.frio_units"
   && def.workbookDownload.sheets({ "opt.frio_leases": leases, "opt.frio_units": units }, "d").length === 4);
+check("and a tagged-units-only version of Frio Units, as Frio_Lease_to_Unit_Crosswalk_Tagged.xlsx, that the registry passes the subset to",
+  def.workbookDownload?.subset?.of === "opt.frio_units" && def.workbookDownload.subset.filename === "Frio_Lease_to_Unit_Crosswalk_Tagged.xlsx"
+  && def.workbookDownload.sheets({ "opt.frio_leases": leases, "opt.frio_units": units }, "d", { ids: ["O14572"] })[1].rows.length === 2);
 
 if (failures) { console.log(`\n${failures} crosswalk check(s) FAILED`); process.exit(1); }
 console.log("\nFrio crosswalk: all checks passed");
