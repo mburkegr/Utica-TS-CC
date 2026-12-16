@@ -175,13 +175,17 @@ const testManifest = { layers: Object.fromEntries(Object.entries((manifest as an
 const fetchImpl = async (url: string) => { const key = url.replace("/_blob/", ""); return { ok: true, status: 200, text: async () => fs.readFileSync(path.join(root, testManifest.layers[key].file), "utf8") }; };
 
 class FakeAdapter implements MapAdapter {
-  layers = new Map<string, LayerData | null>(); popup: string | null = null; events!: MapAdapterEvents; mounted = false; marked: string[] = [];
+  layers = new Map<string, LayerData | null>(); popup: string | null = null; events!: MapAdapterEvents; mounted = false; marked: string[] = []; outlineOnly: string[] = [];
   tinted: Record<string, string[]> = {};
   async mount(_c: HTMLElement, opts: { events: MapAdapterEvents }) { this.events = opts.events; this.mounted = true; setTimeout(() => opts.events.onReady(), 0); }
   destroy() { this.mounted = false; } invalidateSize() {}
   setLayer(def: LayerDefinition, d: LayerData | null) { this.layers.set(def.id, d); }
   setLabels() {} setHighlight(_d: LayerDefinition | null, _x: LayerData | null, _s: Selection | null) {}
-  setMarked(features: readonly { properties?: Record<string, unknown> | null }[]) { this.marked = features.map((f) => String(f.properties?.UnitID)); }
+  setMarked(features: readonly { properties?: Record<string, unknown> | null }[], outlineOnly: readonly { properties?: Record<string, unknown> | null }[] = []) {
+    this.marked = features.map((f) => String(f.properties?.UnitID));
+    // Only a feature that is itself marked can be drawn without the fill.
+    this.outlineOnly = outlineOnly.filter((f) => features.includes(f)).map((f) => String(f.properties?.UnitID));
+  }
   setTinted(groups: readonly TintGroup[]) { this.tinted = Object.fromEntries(groups.filter((g) => g.features.length).map((g) => [g.tone, g.features.map((f) => String(f.properties?.UnitID))])); }
   fitBbox(_b: Bbox) {} getView() { return null; }
   openPopup(_p: Position, html: string) { this.popup = html; } closePopup() { this.popup = null; } refreshTheme() {}
@@ -208,6 +212,7 @@ async function shellFlow() {
   act(() => adapter.click(anchor("O14197")));
   await waitFor(() => { if (!/1 Frio unit in the model/.test(screen.queryByTestId("frio-tag-count")?.textContent ?? "")) throw new Error("not tagged"); });
   check("in tag mode a click tags and shows no selection panel", screen.queryByTestId("frio-risk-picker") === null);
+  check("a tagged unit with no color keeps the pink fill", adapter.marked.join() === "O14197" && adapter.outlineOnly.length === 0, adapter.outlineOnly.join());
   fireEvent.click(screen.getByTestId("tag-frio"));
 
   // Out of tag mode a click selects; the panel offers the colors.
@@ -219,11 +224,14 @@ async function shellFlow() {
   await waitFor(() => { if (pressed() !== "red") throw new Error(pressed()); });
   check("Red saves the unit's color to the page's db and draws it", db.docs.get(FRIO_RISK_COLLECTION)?.get("o14197")?.color === "red" && JSON.stringify(adapter.tinted.red) === '["O14197"]', tinted());
   check("the colored unit is still outlined as tagged", adapter.marked.join() === "O14197");
+  await waitFor(() => { if (adapter.outlineOnly.join() !== "O14197") throw new Error(adapter.outlineOnly.join()); }).catch(() => {});
+  check("a tagged unit with a color is outlined only, so its color shows through the pink", adapter.outlineOnly.join() === "O14197", adapter.outlineOnly.join());
   const frioToggle = () => document.querySelector('[data-testid="layer-toggle-opt.frio_units"]') as HTMLInputElement | null;
   if (!frioToggle()) fireEvent.click(document.querySelector('[data-testid^="layer-group-toggle-"][data-testid*="Frio"]')!);
   fireEvent.click(frioToggle()!);
   await waitFor(() => { if (adapter.layers.get("opt.frio_units") != null) throw new Error("still on"); });
   check("turning the Frio units layer off takes its colors off the map", tinted() === "{}", tinted());
+  check("with its color off the map, the tagged unit gets its pink fill back", adapter.marked.join() === "O14197" && adapter.outlineOnly.length === 0, adapter.outlineOnly.join());
   fireEvent.click(frioToggle()!);
   await waitFor(() => { if (!adapter.tinted.red) throw new Error(tinted()); });
 

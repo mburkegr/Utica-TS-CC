@@ -135,15 +135,16 @@ export class LeafletAdapter implements MapAdapter {
     this.highlight = this.L.geoJSON(f as any, { pane: "gis-highlight", interactive: false, style: () => ({ pane: "gis-highlight", interactive: false, color: this.resolve(HIGHLIGHT_STYLE.color), weight: def.geometry === "line" ? HIGHLIGHT_STYLE.weight + 2 : HIGHLIGHT_STYLE.weight, fill: def.geometry !== "line", fillColor: this.resolve(HIGHLIGHT_STYLE.fill), fillOpacity: HIGHLIGHT_STYLE.fillOpacity }) } as any).addTo(this.map);
   }
 
-  setMarked(features: readonly Feature[]): void {
+  setMarked(features: readonly Feature[], outlineOnly: readonly Feature[] = []): void {
     if (!this.map || !this.L) return;
+    const bare = new Set(outlineOnly);
     // Rebuilt only when the set changes: the reconcile loop calls this on every render.
-    const key = features.map((f) => f.id ?? JSON.stringify(f.properties)).join("|");
+    const key = features.map((f) => `${bare.has(f) ? "o:" : ""}${f.id ?? JSON.stringify(f.properties)}`).join("|");
     if (key === this.markedKey && (this.marked !== null) === (features.length > 0)) return;
     if (this.marked) { this.map.removeLayer(this.marked); this.marked = null; }
     this.markedKey = key;
     if (features.length === 0) return;
-    this.marked = this.L.geoJSON({ type: "FeatureCollection", features } as any, { pane: "gis-marked", interactive: false, style: () => this.markedStyle() } as any).addTo(this.map);
+    this.marked = this.L.geoJSON({ type: "FeatureCollection", features } as any, { pane: "gis-marked", interactive: false, style: (f: Feature) => this.markedStyle(bare.has(f)) } as any).addTo(this.map);
   }
   setTinted(groups: readonly TintGroup[]): void {
     if (!this.map || !this.L) return;
@@ -161,8 +162,8 @@ export class LeafletAdapter implements MapAdapter {
   private tintStyle(tone: string) {
     return { pane: "gis-tinted", interactive: false, color: this.resolve(`--gis-tint-${tone}-line`), weight: TINT_STYLE.weight, fill: true, fillColor: this.resolve(`--gis-tint-${tone}-fill`), fillOpacity: TINT_STYLE.fillOpacity };
   }
-  private markedStyle() {
-    return { pane: "gis-marked", interactive: false, color: this.resolve(MARKED_STYLE.color), weight: MARKED_STYLE.weight, fill: true, fillColor: this.resolve(MARKED_STYLE.fill), fillOpacity: MARKED_STYLE.fillOpacity };
+  private markedStyle(outlineOnly = false) {
+    return { pane: "gis-marked", interactive: false, color: this.resolve(MARKED_STYLE.color), weight: MARKED_STYLE.weight, fill: !outlineOnly, fillColor: this.resolve(MARKED_STYLE.fill), fillOpacity: MARKED_STYLE.fillOpacity };
   }
 
   fitBbox(b: Bbox, paddingPx = 16): void { this.map?.fitBounds([[b[1], b[0]], [b[3], b[2]]], { padding: [paddingPx, paddingPx], animate: false }); }
