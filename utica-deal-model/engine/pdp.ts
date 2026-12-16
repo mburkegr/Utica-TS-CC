@@ -161,7 +161,9 @@ function pdpNglComponents(id: string | null, deal: DealInputs) {
 }
 
 export function runPdp(wells: PdpWellInput[], a: PdpAssumptions, deal: DealInputs, deck: PriceDeck | null, shift: PdpPriceShift = { oil: 0, gas: 0 }): PdpResult {
-  const g0 = prepareGlobalAssumptions(deal);
+  // The deck's strip as filed, then the flat price: the base prices are the flat prices, as the
+  // development run sets them (ui/adapters/prepareRun.ts). A deal's stored base prices must not move the strip.
+  const g0 = prepareGlobalAssumptions({ ...deal, baseOilPrice: deal.oilPrice, baseGasPrice: deal.gasPrice });
   // A parallel shift of the whole strip and the terminal flat price, as the engine's price sensitivities do.
   const g = { ...g0, oilPrice: g0.oilPrice + shift.oil, gasPrice: g0.gasPrice + shift.gas };
   const bases = new Map<string, PdpNglBasis>();
