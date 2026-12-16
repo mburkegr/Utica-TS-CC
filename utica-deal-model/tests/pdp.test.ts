@@ -191,5 +191,23 @@ check("a well's NGL profile: an id values it on that profile, null on the deal D
 const gridMixed = pdpPvGrid([{ ...wA, costs: costsOf(richA) }, wB], pkgA, profDeal, null, [0.1], [{ oil: 0, gas: 0 }]);
 check("the PV grid carries the per-well costs", near(gridMixed[0][0], pdpPv(mixed.rows, jan, 0.1)));
 
+// Strip pricing: the deck as filed through the switch month, then the flat price, whatever flat price is set. A deal's
+// stored base prices ($70 / $3.75 by default) must not shift the strip when the flat price differs from them.
+{
+  const fileDeal: DealInputs = { ...defaultDeal(deck), effectiveDate: "2027-01-01", oilFlatStartDate: "2031-01-01", gasFlatStartDate: "2031-01-01", oilPrice: 65, gasPrice: 3.25, baseOilPrice: 70, baseGasPrice: 3.75, useSevTaxPct: true, oilSevTax: 0, gasSevTax: 0, adValTax: 0 };
+  const sA: PdpAssumptions = { ...A, oilDiff: 0, gasDiff: 0, nglYield: 0, oilOpexBbl: 0, gasOpexMcf: 0, fixedLoe: 0, applyEconomicLimit: false };
+  const sw: PdpWellInput = { id: "s", name: "Strip", wi: 1, nri: 1, firstMonth: jan, oil: Array(50).fill(1000), gas: Array(50).fill(10000) };
+  const px = (sh = { oil: 0, gas: 0 }) => runPdp([sw], sA, fileDeal, deck, sh).wells[0].rows.map((r) => ({ month: r.month, oil: r.oilRevenue / r.netOil, gas: r.gasRevenue / r.netGas }));
+  const p = px();
+  const deckAt = (m: number) => deck!.rows.find((r) => r.month === m)!;
+  const sw31 = parseMonth("2031-01-01");
+  const stripOk = p.filter((r) => r.month < sw31).every((r) => Math.abs(r.oil - deckAt(r.month).oilPrice) < 1e-9 && Math.abs(r.gas - deckAt(r.month).gasPrice) < 1e-9);
+  const flatOk = p.filter((r) => r.month >= sw31).every((r) => Math.abs(r.oil - 65) < 1e-9 && Math.abs(r.gas - 3.25) < 1e-9);
+  check("strip pricing: the deck as filed for the 48 strip months, then the flat $65 / $3.25 (stored $70 / $3.75 base prices do not shift the strip)",
+    p.length === 50 && stripOk && flatOk && p.filter((r) => r.month < sw31).length === 48, `Jan 2027 oil ${p[0].oil.toFixed(3)} vs deck ${deckAt(jan).oilPrice}`);
+  const up = px({ oil: 5, gas: 0.5 });
+  check("a price case still moves the strip and the flat price together", up.every((r, i) => Math.abs(r.oil - p[i].oil - 5) < 1e-9 && Math.abs(r.gas - p[i].gas - 0.5) < 1e-9));
+}
+
 if (failures) { console.log(`\n${failures} PDP check(s) failed.`); process.exit(1); }
 console.log("\nPDP valuation: all checks passed.");
