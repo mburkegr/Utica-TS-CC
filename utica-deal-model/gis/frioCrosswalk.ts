@@ -4,6 +4,7 @@
  * tract's UNIT_SPLIT, its net acres split by share of area. Framework-free.
  *
  * Tabs: Read Me, Unit Summary (one row per unit, then outside, then a total),
+ * or, for a subset of units (the ones tagged into the model), those units and their total only,
  * Lease to Unit (one row per lease number and unit) and Tract Detail (one row
  * per schedule row and unit). Values only: every figure is computed here.
  */
@@ -80,27 +81,42 @@ export function frioCrosswalk(tracts: readonly Props[], units: readonly Props[])
   return { years, parts, units: pdpFirst.map(unitRow), outside: unitRow(CROSSWALK_OUTSIDE), leases };
 }
 
-/** The crosswalk as workbook sheets. `asOf` (e.g. "12/15/2026") is printed on the Read Me tab. */
-export function crosswalkSheets(cw: Crosswalk, asOf: string): XlsxSheet[] {
-  const totalOf = (k: (r: CrosswalkUnitRow) => number) => [...cw.units, cw.outside].reduce((a, r) => a + k(r), 0);
+/** Units to keep (by UnitID) and, optionally, each one's risk color for a column of its own. */
+export interface CrosswalkSubset { ids: readonly string[]; colors?: Readonly<Record<string, string>> }
+
+/**
+ * The crosswalk as workbook sheets. `asOf` (e.g. "12/15/2026") is printed on the Read Me tab.
+ * With `subset`, only those units' rows are kept on every tab, the part of a lease outside them
+ * (in other units or in none) is left out, and each row says the unit's risk color.
+ */
+export function crosswalkSheets(full: Crosswalk, asOf: string, subset?: CrosswalkSubset): XlsxSheet[] {
+  const keep = subset ? new Set(subset.ids) : null;
+  const cw: Crosswalk = keep ? { ...full, units: full.units.filter((r) => keep.has(r.unit)), parts: full.parts.filter((p) => keep.has(p.unit)), leases: full.leases.filter((r) => keep.has(r.unit)) } : full;
+  const rowsOf: CrosswalkUnitRow[] = keep ? cw.units : [...cw.units, cw.outside];
+  const colorName = (unit: string) => { const c = subset?.colors?.[unit]; return c ? c[0].toUpperCase() + c.slice(1) : ""; };
+  const colorOf = (unit: string): CellValue[] => (keep ? [colorName(unit)] : []);
+  const colorCol = keep ? [{ header: "Risk Color", width: 9 }] : [];
+  const totalOf = (k: (r: CrosswalkUnitRow) => number) => rowsOf.reduce((a, r) => a + k(r), 0);
   const unitCells = (r: CrosswalkUnitRow): CellValue[] => [
-    r.unit, r.unitType, r.operator, r.county, r.pdpWells, r.pdpWells === null ? "" : r.pdpWells > 0 ? "PDP" : "Non-PDP",
+    r.unit, ...colorOf(r.unit), r.unitType, r.operator, r.county, r.pdpWells, r.pdpWells === null ? "" : r.pdpWells > 0 ? "PDP" : "Non-PDP",
     r.netAcres, r.nriNetAcres, r.held, r.notHeld, ...cw.years.map((y) => r.byYear[y]),
     r.tracts, r.leases, r.earliestExpiration, r.primaryTermExtPmt, r.leaseNumbers,
   ];
   const bold = (v: string): CellValue => ({ value: v, format: "bold" });
-  const net = [...cw.units, cw.outside].reduce((a, r) => a + r.netAcres, 0), inUnits = cw.units.reduce((a, r) => a + r.netAcres, 0);
+  const net = [...full.units, full.outside].reduce((a, r) => a + r.netAcres, 0), inUnits = full.units.reduce((a, r) => a + r.netAcres, 0);
+  const fmt = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const readMe: string[] = [
-    "Lease to unit crosswalk, Frio II position",
+    keep ? "Lease to unit crosswalk, Frio II position: tagged units only" : "Lease to unit crosswalk, Frio II position",
     `Built from the Master Utica Artifact's map data on ${asOf}.`,
+    ...(keep ? [`Only the ${cw.units.length} Frio units tagged into the model when this was downloaded. They hold ${fmt(totalOf((r) => r.netAcres))} net acres and $${Math.round(totalOf((r) => r.primaryTermExtPmt)).toLocaleString("en-US")} of primary-term extension payments. The part of a lease in any other unit, or in no unit, is left out; 'Lease Net Acres (all units)' still shows the whole lease.`] : []),
     "",
     "What this is",
-    `Every row of the Frio Lease Schedule (${new Set(cw.parts.map((p) => p.tract.FRIO_ID)).size.toLocaleString("en-US")} tract rows on ${new Set(cw.parts.map((p) => str(p.tract.LEASE_NO))).size} lease numbers) tied to the Frio units on the map, with each tract's net acres split across the units it lies in.`,
+    `${keep ? "The rows of the Frio Lease Schedule with any part in those units" : "Every row of the Frio Lease Schedule"} (${new Set(cw.parts.map((p) => p.tract.FRIO_ID)).size.toLocaleString("en-US")} tract rows on ${new Set(cw.parts.map((p) => str(p.tract.LEASE_NO))).size} lease numbers) tied to the Frio units on the map, with each tract's net acres split across the units it lies in.`,
     "",
     "How the link is made",
     "Each tract's outline is overlaid on the unit outlines. 'Share of Tract in Unit' is the fraction of the tract's mapped area inside that unit (the Frio Leases layer's UNIT_SPLIT). Net acres in unit = tract net acres x share. The part inside no unit is 'Outside any Frio unit'.",
     "Where unit outlines overlap, shares are scaled so a tract counts once; a part under 1% of a tract (a sliver where the two shapefiles disagree) goes to the tract's largest unit.",
-    `The map's Frio Units totals use this same split. Units hold ${inUnits.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} net acres; with the part outside every unit, that is ${net.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`,
+    `The map's Frio Units totals use this same split. ${keep ? "All Frio units hold" : "Units hold"} ${fmt(inUnits)} net acres; with the part outside every unit, that is ${fmt(net)}.`,
     "'Majority Unit (map)' is the unit a tract mostly lies in; the map's lease filters on unit type and operator use it.",
     "",
     "Things to know before bidding",
@@ -115,7 +131,7 @@ export function crosswalkSheets(cw: Crosswalk, asOf: string): XlsxSheet[] {
     {
       name: "Unit Summary",
       columns: [
-        { header: "Unit", width: 26 }, { header: "Unit Type", width: 11 }, { header: "Operator", width: 24 }, { header: "County", width: 12 },
+        { header: "Unit", width: 26 }, ...colorCol, { header: "Unit Type", width: 11 }, { header: "Operator", width: 24 }, { header: "County", width: 12 },
         { header: "PDP Wells", width: 8, format: "integer" }, { header: "PDP?", width: 8 },
         { header: "Frio Net Acres in Unit", width: 13, format: "acres" }, { header: "Frio NRI Net Acres", width: 13, format: "acres" },
         { header: "Held by Production", width: 13, format: "acres" }, { header: "Not Held", width: 13, format: "acres" },
@@ -125,21 +141,21 @@ export function crosswalkSheets(cw: Crosswalk, asOf: string): XlsxSheet[] {
         { header: "Lease Numbers", width: 60 },
       ],
       rows: [
-        ...cw.units.map(unitCells), unitCells(cw.outside),
-        [bold("Total (units + outside)"), "", "", "", "", "", totalOf((r) => r.netAcres), totalOf((r) => r.nriNetAcres), totalOf((r) => r.held), totalOf((r) => r.notHeld),
+        ...rowsOf.map(unitCells),
+        [bold(keep ? "Total (tagged units)" : "Total (units + outside)"), ...colorOf(""), "", "", "", "", "", totalOf((r) => r.netAcres), totalOf((r) => r.nriNetAcres), totalOf((r) => r.held), totalOf((r) => r.notHeld),
           ...cw.years.map((y) => totalOf((r) => r.byYear[y])), "", "", "", totalOf((r) => r.primaryTermExtPmt), ""],
       ],
     },
     {
       name: "Lease to Unit",
       columns: [
-        { header: "Lease #", width: 8 }, { header: "Lessor (first row)", width: 34 }, { header: "Unit", width: 26 }, { header: "Unit Type", width: 11 },
+        { header: "Lease #", width: 8 }, { header: "Lessor (first row)", width: 34 }, { header: "Unit", width: 26 }, ...colorCol, { header: "Unit Type", width: 11 },
         { header: "Operator", width: 24 }, { header: "PDP Wells in Unit", width: 9, format: "integer" }, { header: "Tracts", width: 8, format: "integer" },
         { header: "Net Acres in Unit", width: 13, format: "acres" }, { header: "NRI Net Acres in Unit", width: 13, format: "acres" },
         { header: "Lease Net Acres (all units)", width: 13, format: "acres" }, { header: "% of Lease in Unit", width: 10, format: "share" },
         { header: "Earliest OGL Expiration (not held)", width: 14, format: "date" }, { header: "Held by Production?", width: 12 },
       ],
-      rows: cw.leases.map((r) => [r.lease, r.lessor, r.unit, r.unitType, r.operator, r.pdpWells, r.tracts, r.netAcres, r.nriNetAcres, r.leaseNetAcres, r.shareOfLease, r.earliestExpiration, r.held]),
+      rows: cw.leases.map((r) => [r.lease, r.lessor, r.unit, ...colorOf(r.unit), r.unitType, r.operator, r.pdpWells, r.tracts, r.netAcres, r.nriNetAcres, r.leaseNetAcres, r.shareOfLease, r.earliestExpiration, r.held]),
     },
     {
       name: "Tract Detail",
@@ -147,14 +163,14 @@ export function crosswalkSheets(cw: Crosswalk, asOf: string): XlsxSheet[] {
         { header: "Sched Row", width: 9, format: "integer" }, { header: "Lease #", width: 8 }, { header: "Tract ID (map)", width: 11 }, { header: "Lessor", width: 34 },
         { header: "Lessee", width: 26 }, { header: "County", width: 11 }, { header: "Township", width: 13 }, { header: "Tax Parcel", width: 16 },
         { header: "Lease Status", width: 11 }, { header: "OGL Expiration", width: 12, format: "date" }, { header: "Tract Net Acres", width: 12, format: "acres" },
-        { header: "Tract NRI Net Acres", width: 12, format: "acres" }, { header: "Majority Unit (map)", width: 24 }, { header: "Unit", width: 24 },
+        { header: "Tract NRI Net Acres", width: 12, format: "acres" }, { header: "Majority Unit (map)", width: 24 }, { header: "Unit", width: 24 }, ...colorCol,
         { header: "Share of Tract in Unit", width: 11, format: "share" }, { header: "Net Acres in Unit", width: 13, format: "acres" },
         { header: "NRI Net Acres in Unit", width: 13, format: "acres" }, { header: "Extension Payment ($)", width: 13, format: "usd" },
         { header: "Primary-Term Ext. Payment in Unit ($)", width: 14, format: "usd" },
       ],
       rows: cw.parts.map(({ tract: t, unit, share }) => [
         n(t.SOURCE_ROW) + 1, t.LEASE_NO as string | number, str(t.FRIO_ID), str(t.LESSOR), str(t.LESSEE), str(t.COUNTY), str(t.TOWNSHIP), str(t.TAX_PARCEL),
-        str(t.LEASE_STAT), isoDate(t.EXP_DATE), t.NET_AC as number | null, t.NRI_NET_AC as number | null, str(t.Maj_UnitID), unit, share,
+        str(t.LEASE_STAT), isoDate(t.EXP_DATE), t.NET_AC as number | null, t.NRI_NET_AC as number | null, str(t.Maj_UnitID), unit, ...colorOf(unit), share,
         n(t.NET_AC) * share, n(t.NRI_NET_AC) * share, t.EXT_PMT as number | null, t.LEASE_STAT === "PRM Term" ? n(t.EXT_PMT) * share : 0,
       ]),
     },

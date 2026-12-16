@@ -318,6 +318,7 @@ async function main() {
   // The lease-to-unit crosswalk workbook: loads Frio Units on click (it is not on yet) and saves an .xlsx.
   const sheetRows = async (blob: Blob, n: number) => { const f = unzipStore(new Uint8Array(await blob.arrayBuffer())); return (new TextDecoder().decode(f[`xl/worksheets/sheet${n}.xml`]).match(/<row /g) ?? []).length; };
   check("Frio Units is not loaded before the crosswalk is asked for", store.get("opt.frio_units").state === "idle", store.get("opt.frio_units").state);
+  check("with no Frio unit tagged there is no tagged-units-only crosswalk button", screen.queryByTestId("layer-workbook-subset-opt.frio_leases") === null);
   saved = null; fireEvent.click(screen.getByTestId("layer-workbook-opt.frio_leases"));
   await waitFor(() => { if (!saved) throw new Error("not saved"); }, { timeout: 8000 });
   const wbBlob = (saved as any).data as Blob;

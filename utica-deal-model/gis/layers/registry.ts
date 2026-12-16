@@ -528,7 +528,8 @@ export const OPTIONAL_LAYERS: LayerDefinition[] = [
     attributeDownload: { filename: "Frio_Lease_Schedule.csv" },
     workbookDownload: {
       label: "Download lease-to-unit crosswalk (Excel)", filename: "Frio_Lease_to_Unit_Crosswalk.xlsx", needs: ["opt.frio_units"],
-      sheets: (d, asOf) => crosswalkSheets(frioCrosswalk(d["opt.frio_leases"] ?? [], d["opt.frio_units"] ?? []), asOf),
+      subset: { of: "opt.frio_units", label: "Download crosswalk, tagged units only (Excel)", filename: "Frio_Lease_to_Unit_Crosswalk_Tagged.xlsx" },
+      sheets: (d, asOf, subset) => crosswalkSheets(frioCrosswalk(d["opt.frio_leases"] ?? [], d["opt.frio_units"] ?? []), asOf, subset),
     },
   },
   {

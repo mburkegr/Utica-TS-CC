@@ -69,6 +69,9 @@ export interface LabelSpec {
   paddingPx?: number;
 }
 
+/** Feature ids the page picked on layer `of` of a `workbookDownload.subset`, with optional per-feature color names. */
+export interface WorkbookSubset { ids: readonly string[]; colors?: Readonly<Record<string, string>> }
+
 export interface LayerDefinition {
   id: LayerId;
   name: string;
@@ -103,7 +106,15 @@ export interface LayerDefinition {
    * click if they are not yet), unfiltered. `sheets` gets each layer's feature
    * properties by layer id, and today's date for the workbook to print.
    */
-  workbookDownload?: { label: string; filename: string; needs: string[]; sheets: (data: Record<string, Record<string, unknown>[]>, asOf: string) => XlsxSheet[] };
+  workbookDownload?: {
+    label: string; filename: string; needs: string[];
+    /**
+     * A second button for a subset of another layer's features (e.g. the Frio units tagged into the model), shown while
+     * the page supplies a non-empty subset for layer `of`; `sheets` then receives it.
+     */
+    subset?: { of: string; label: string; filename: string };
+    sheets: (data: Record<string, Record<string, unknown>[]>, asOf: string, subset?: WorkbookSubset) => XlsxSheet[];
+  };
   /** Layer panel section the layer is listed under (a collapsible group, e.g. "Frio"). Ungrouped layers list as before. */
   group?: string;
   /** Checkbox filters offered under the layer once it is on. Options and counts come from the loaded data. */

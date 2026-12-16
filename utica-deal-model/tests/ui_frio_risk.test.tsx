@@ -23,7 +23,7 @@ import { makeArchivedDeal, frioFromArchive } from "../ui/adapters/archive";
 import { applyRiskColors, dbFrioRiskStore, localFrioRiskStore, FRIO_RISK_COLLECTION, FRIO_RISK_LOCAL_KEY, type FrioRiskStore, type RiskColorMap } from "../ui/adapters/frioRisk";
 import type { AppState, FrioRiskColor } from "../ui/state/types";
 import { runDeal, loadTypeCurveLibrary } from "../engine/index";
-import { LAYER_REGISTRY, LayerStore, getLayer, indexCollection, labelAnchor, setTcCurveStats, frioUnitInfo, type FeatureCollection, type MapAdapter, type MapAdapterEvents, type LayerDefinition, type LayerData, type Selection, type Bbox, type Position, type TintGroup } from "../gis/index";
+import { LAYER_REGISTRY, LayerStore, getLayer, indexCollection, labelAnchor, setTcCurveStats, frioUnitInfo, unzipStore, type FeatureCollection, type MapAdapter, type MapAdapterEvents, type LayerDefinition, type LayerData, type Selection, type Bbox, type Position, type TintGroup } from "../gis/index";
 import manifest from "../gis-data/manifest.json";
 import liveJson from "../data/type_curve_library.json";
 import { deck } from "./adapters";
@@ -234,6 +234,27 @@ async function shellFlow() {
   check("with its color off the map, the tagged unit gets its pink fill back", adapter.marked.join() === "O14197" && adapter.outlineOnly.length === 0, adapter.outlineOnly.join());
   fireEvent.click(frioToggle()!);
   await waitFor(() => { if (!adapter.tinted.red) throw new Error(tinted()); });
+
+  // The crosswalk for just the tagged units, from under the Frio Leases layer.
+  let saved: { filename: string; data: Blob } | null = null;
+  (globalThis as any).claude = { use: (cap: string) => (cap === "downloads" ? { save: async (req: any) => { saved = req; return { status: "ok" }; } } : null) };
+  fireEvent.click(screen.getByTestId("layer-toggle-opt.frio_leases"));
+  const subBtn = await waitFor(() => screen.getByTestId("layer-workbook-subset-opt.frio_leases"));
+  check("with one unit tagged, Frio Leases offers the crosswalk for the tagged units only, with the count", subBtn.textContent === "Download crosswalk, tagged units only (Excel) (1)" && !!screen.getByTestId("layer-workbook-opt.frio_leases"), subBtn.textContent ?? "");
+  fireEvent.click(subBtn);
+  await waitFor(() => { if (!saved) throw new Error("not saved"); }, { timeout: 8000 });
+  const xf = unzipStore(new Uint8Array(await (saved as any).data.arrayBuffer()));
+  const sheetXml = (n: number) => new TextDecoder().decode(xf[`xl/worksheets/sheet${n}.xml`]);
+  const unitsIn = (xml: string) => [...new Set([...xml.matchAll(/<t xml:space="preserve">(O1\d{4}|Outside any Frio unit)<\/t>/g)].map((m) => m[1]))].sort().join();
+  const rowCount = (xml: string) => (xml.match(/<row /g) ?? []).length;
+  await waitFor(() => { if (screen.getByTestId("layer-workbook-subset-msg-opt.frio_leases").textContent !== " Saved.") throw new Error("no message"); });
+  check("it saves Frio_Lease_to_Unit_Crosswalk_Tagged.xlsx: Unit Summary is O14197 and its total, marked Red",
+    (saved as any).filename === "Frio_Lease_to_Unit_Crosswalk_Tagged.xlsx" && rowCount(sheetXml(2)) === 3 && sheetXml(2).includes(">Red<") && sheetXml(2).includes("Total (tagged units)") && !sheetXml(2).includes("Outside any Frio unit"),
+    `${(saved as any).filename} ${rowCount(sheetXml(2))}`);
+  check("Lease to Unit and Tract Detail hold only O14197's rows", unitsIn(sheetXml(3)).split(",").every((u) => u === "O14197") && rowCount(sheetXml(3)) > 1 && rowCount(sheetXml(4)) > 1
+    && [...sheetXml(4).matchAll(/<row r="(\d+)"/g)].length === rowCount(sheetXml(4)), `${unitsIn(sheetXml(3))} / ${rowCount(sheetXml(3))} / ${rowCount(sheetXml(4))}`);
+  delete (globalThis as any).claude;
+  fireEvent.click(screen.getByTestId("layer-toggle-opt.frio_leases"));
 
   // The model: the tagged unit's slot now runs at red's 50%.
   fireEvent.click(screen.getByTestId("open-frio-units"));
