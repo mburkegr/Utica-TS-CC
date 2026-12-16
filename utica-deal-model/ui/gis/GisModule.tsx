@@ -172,6 +172,11 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
     ...picks.flatMap((id): Feature[] => { for (const d of unitData) { const f = d?.byId.get(id); if (f) return [f]; } return []; }),
     ...tags.flatMap((id): Feature[] => { const f = frioRaw?.byId.get(id); return f ? [f] : []; }),
   ], [picks, tags, frioRaw, ...unitData]);
+  // A tagged Frio unit with a risk color on the map is outlined only, so its color shows through the pink.
+  const outlineOnly = React.useMemo(() => {
+    const tinted = new Set(tintGroups.flatMap((g) => g.features));
+    return tags.flatMap((id): Feature[] => { const f = frioRaw?.byId.get(id); return f && tinted.has(frioShown?.byId.get(id) as Feature) ? [f] : []; });
+  }, [tags, frioRaw, frioShown, tintGroups]);
   // Sent only when the rows' content changes. A layer finishing its load rebuilds
   // the rows, and with nothing picked that is an empty list each time; passing it
   // up anyway re-rendered the shell for nothing, and that render's stale map
@@ -198,7 +203,7 @@ export function GisModule({ moduleNav, hidden = false, adapterFactory = createLe
     const sel = state.selection; const primary = sel?.hits[sel.primary];
     const pdef = primary ? defs.find((d) => d.id === primary.layerId) ?? null : null;
     adapter.setHighlight(pdef, pdef ? dataFor(pdef.id) : null, primary ?? null);
-    adapter.setMarked(markedFeatures);
+    adapter.setMarked(markedFeatures, outlineOnly);
     adapter.setTinted(tintGroups);
     if (!sel) adapter.closePopup();
   });

@@ -31,8 +31,11 @@ export interface MapAdapter {
   /** Show or hide feature labels for a layer that has a LabelSpec. Idempotent. */
   setLabels(def: LayerDefinition, data: LayerData | null): void;
   setHighlight(def: LayerDefinition | null, data: LayerData | null, sel: Selection | null): void;
-  /** Outline a set of features picked for analysis (independent of the single click highlight); empty clears. Idempotent. */
-  setMarked(features: readonly Feature[]): void;
+  /**
+   * Outline a set of features picked for analysis (independent of the single click highlight); empty clears. Idempotent.
+   * Those also in `outlineOnly` get the outline without the fill, so a tint drawn under them (`setTinted`) shows through.
+   */
+  setMarked(features: readonly Feature[], outlineOnly?: readonly Feature[]): void;
   /**
    * Fill groups of features in a named tone, drawn under the marked outline and
    * the click highlight. Each tone reads the tokens `--gis-tint-<tone>-line` and
