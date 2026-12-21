@@ -93,7 +93,7 @@ export interface SensitivityBases {
   basePctUnitized: number;
   /** % unitized axis (decimal): 60% to 100% in 5% steps; above 100% is not meaningful. */
   pctUnitizedValues: number[];
-  /** Net-acre-weighted lease NRI (decimal) and its axis: base -10% to +10% in 2.5% steps, held to 0-100%. */
+  /** Net-acre-weighted lease NRI (decimal) and its axis: base -4% to +4% in 1% steps, held to 0-100%. */
   baseNri: number; nriValues: number[];
   /**
    * How the Carry vs. D&C table applies its carry. null (the default, and what the
@@ -152,7 +152,7 @@ export function computeBases(slots: SlotInput[], inputs: DealInputs, t: Sensitiv
   for (let i = 8; i >= 0; i--) pctUnitizedValues.push(round10(1.0 - 0.05 * i));
   const baseNri = weightedAvgByNetAcres(slots, "netRevenueInterest");
   const nriValues: number[] = [];
-  for (let i = -4; i <= 4; i++) nriValues.push(round10(Math.max(0.0, Math.min(1.0, baseNri + 0.025 * i))));
+  for (let i = -4; i <= 4; i++) nriValues.push(round10(Math.max(0.0, Math.min(1.0, baseNri + 0.01 * i))));
   const carrySensSetup: CarrySensSetup | null = t.carrySensType
     ? { type: t.carrySensType === "own" ? "own" : t.carrySensType === "cost" ? "cost" : "wi_given_up", sellerMultiple: Math.max(0.0, Number(t.carrySensSellerMultiple ?? 1.0)) }
     : null;
@@ -206,7 +206,7 @@ export function buildStandardSpecs(b: SensitivityBases, inputs: DealInputs, t: S
     { ...M("unitized_main", "% Unitized", b.pctUnitizedValues, "pct_unitized", "% Unitized", "percent", b.basePctUnitized),
       caption: "Each column sets every slot's % unitized to that value, from 60% up to 100% in 5% steps. Working interest scales with % unitized; the acquisition cost does not." },
     { ...M("nri_main", "NRI", b.nriValues, "nri", "NRI (8/8ths)", "percent1", b.baseNri),
-      caption: "Lease NRI (8/8ths) from 10% below to 10% above the deal's net-acre-weighted NRI in 2.5% steps. Each column adds the same change to every slot's own NRI, so differences between slots are kept; revenue scales with NRI, costs do not." },
+      caption: "Lease NRI (8/8ths) from 4% below to 4% above the deal's net-acre-weighted NRI in 1% steps. Each column adds the same change to every slot's own NRI, so differences between slots are kept; revenue scales with NRI, costs do not." },
   ];
 }
 
