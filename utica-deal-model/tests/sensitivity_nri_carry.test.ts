@@ -1,6 +1,6 @@
 /**
  * Two sensitivity changes (2026-12-02):
- *  - NRI vs. $/Acre Bid: lease NRI from base -4% to +4% in 1% steps, each
+ *  - NRI vs. $/Acre Bid: lease NRI from base -5% to +5% in 1% steps, each
  *    column adding the same change to every slot's own NRI.
  *  - Carry vs. D&C on its own: the table can set its own carry structure, so it
  *    works on a deal with no carry. Before this, a new slot (cost carry, no
@@ -32,9 +32,9 @@ const spec = buildStandardSpecs(b, deal, {}).find((s) => s.key === "nri_main")!;
 const w = slots.reduce((a, s) => a + s.netAcres * s.netRevenueInterest, 0) / slots.reduce((a, s) => a + s.netAcres, 0);
 check("NRI vs. $/Acre Bid exists, formatted like the others (bid rows, NRI columns, base marked)",
   !!spec && spec.title === "NRI vs. $/Acre Bid Sensitivity" && spec.yVariable === "bid" && spec.yValues.join() === b.bidValues.join() && spec.xVariable === "nri" && spec.xFormat === "percent1" && spec.baseX === b.baseNri, spec?.title);
-check("the axis runs base -4% to +4% in even 1% steps around the net-acre-weighted NRI, base in the middle",
-  Math.abs(b.baseNri - w) < 1e-12 && spec.xValues.length === 9 && spec.xValues.every((x, i) => Math.abs((x as number) - (w + 0.01 * (i - 4))) < 1e-9) && Math.abs((spec.xValues[4] as number) - b.baseNri) < 1e-9
-  && spec.caption!.includes("4% below to 4% above") && spec.caption!.includes("1% steps"), spec.xValues.map((x) => pct(x as number)).join(" "));
+check("the axis runs base -5% to +5% in even 1% steps around the net-acre-weighted NRI (11 columns), base in the middle",
+  Math.abs(b.baseNri - w) < 1e-12 && spec.xValues.length === 11 && spec.xValues.every((x, i) => Math.abs((x as number) - (w + 0.01 * (i - 5))) < 1e-9) && Math.abs((spec.xValues[5] as number) - b.baseNri) < 1e-9
+  && spec.caption!.includes("5% below to 5% above") && spec.caption!.includes("1% steps"), spec.xValues.map((x) => pct(x as number)).join(" "));
 const up = applySensitivityValue({ slots, inputs: deal }, "nri", b.baseNri + 0.05, b);
 check("a column adds the same change to every slot's NRI (differences kept), inputs untouched",
   up.slots.every((s, i) => Math.abs(s.netRevenueInterest - (slots[i].netRevenueInterest + 0.05)) < 1e-12) && slots[0].netRevenueInterest === 0.80);
@@ -43,7 +43,8 @@ const grid = runTwoWaySensitivity({ slots, inputs: deal }, spec, b, data);
 check("IRR rises with NRI in every row", grid.irr.every((row) => row.every((v, i) => i === 0 || (v !== null && row[i - 1] !== null && v > row[i - 1]!))), grid.irr[4].map(pct).join(" "));
 const mid = Math.floor(spec.yValues.length / 2);
 const atBase = runDealMetrics(slots, { ...deal, useBidOverride: true, bidOverride: spec.yValues[mid] as number }, data);
-check("the base column equals a run that changes only the bid", grid.irr[mid][4] === atBase.irr, `${pct(grid.irr[mid][4])} vs ${pct(atBase.irr)}`);
+const baseCol = Math.floor(spec.xValues.length / 2);
+check("the base column (the middle one) equals a run that changes only the bid", Math.abs((spec.xValues[baseCol] as number) - b.baseNri) < 1e-9 && grid.irr[mid][baseCol] === atBase.irr, `${pct(grid.irr[mid][baseCol])} vs ${pct(atBase.irr)}`);
 
 // ---- carry on its own ----
 // A deal like a new one in the app: cost-carry slots, no carry on, no seller acres.
