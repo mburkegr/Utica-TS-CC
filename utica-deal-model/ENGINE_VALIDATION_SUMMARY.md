@@ -191,7 +191,8 @@ reference behaviour the Python fixtures check is untouched:
 `reconcile_sensitivities` still passes every case.
 
 - **NRI vs. $/Acre Bid** (`nri_main`), listed after % Unitized. Columns run
-  from the deal's net-acre-weighted lease NRI -10% to +10% in 2.5% steps,
+  from the deal's net-acre-weighted lease NRI -4% to +4% in 1% steps (NRI
+  points; -10% to +10% in 2.5% steps until 2026-12-21, owner request),
   each adding the same change to every slot's own NRI (held to 0-100%), the
   same delta rule as TC risk and NGL yield. No Python counterpart.
 - **Carry vs. D&C on its own.** The table can carry its own structure

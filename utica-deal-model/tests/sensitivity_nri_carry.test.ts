@@ -1,6 +1,6 @@
 /**
  * Two sensitivity changes (2026-12-02):
- *  - NRI vs. $/Acre Bid: lease NRI from base -10% to +10% in 2.5% steps, each
+ *  - NRI vs. $/Acre Bid: lease NRI from base -4% to +4% in 1% steps, each
  *    column adding the same change to every slot's own NRI.
  *  - Carry vs. D&C on its own: the table can set its own carry structure, so it
  *    works on a deal with no carry. Before this, a new slot (cost carry, no
@@ -32,8 +32,9 @@ const spec = buildStandardSpecs(b, deal, {}).find((s) => s.key === "nri_main")!;
 const w = slots.reduce((a, s) => a + s.netAcres * s.netRevenueInterest, 0) / slots.reduce((a, s) => a + s.netAcres, 0);
 check("NRI vs. $/Acre Bid exists, formatted like the others (bid rows, NRI columns, base marked)",
   !!spec && spec.title === "NRI vs. $/Acre Bid Sensitivity" && spec.yVariable === "bid" && spec.yValues.join() === b.bidValues.join() && spec.xVariable === "nri" && spec.xFormat === "percent1" && spec.baseX === b.baseNri, spec?.title);
-check("the axis runs base -10% to +10% in 2.5% steps around the net-acre-weighted NRI",
-  Math.abs(b.baseNri - w) < 1e-12 && spec.xValues.length === 9 && spec.xValues.every((x, i) => Math.abs((x as number) - (w + 0.025 * (i - 4))) < 1e-9), spec.xValues.map((x) => pct(x as number)).join(" "));
+check("the axis runs base -4% to +4% in even 1% steps around the net-acre-weighted NRI, base in the middle",
+  Math.abs(b.baseNri - w) < 1e-12 && spec.xValues.length === 9 && spec.xValues.every((x, i) => Math.abs((x as number) - (w + 0.01 * (i - 4))) < 1e-9) && Math.abs((spec.xValues[4] as number) - b.baseNri) < 1e-9
+  && spec.caption!.includes("4% below to 4% above") && spec.caption!.includes("1% steps"), spec.xValues.map((x) => pct(x as number)).join(" "));
 const up = applySensitivityValue({ slots, inputs: deal }, "nri", b.baseNri + 0.05, b);
 check("a column adds the same change to every slot's NRI (differences kept), inputs untouched",
   up.slots.every((s, i) => Math.abs(s.netRevenueInterest - (slots[i].netRevenueInterest + 0.05)) < 1e-12) && slots[0].netRevenueInterest === 0.80);
