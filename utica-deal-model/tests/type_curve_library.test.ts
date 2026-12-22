@@ -41,7 +41,8 @@ const liveJson = JSON.parse(read("data/type_curve_library.json"));
 // non-finite volumes and a bad base lateral, so reaching the next line is itself the assertion.
 const live = loadTypeCurveLibrary(liveJson);
 const curves = [...live.values()];
-check("live library loads under the engine rules", live.size === 40, `${live.size} curves`);
+check("live library loads under the engine rules", live.size === 41, `${live.size} curves`);
+check("wendell_se is in the live library at a 15,000 ft base lateral", live.get("wendell_se")?.baseLateral === 15000, String(live.get("wendell_se")?.baseLateral));
 check("every live curve runs 360 months", curves.every((c) => c.months.length === 360));
 check("live library records the source workbook", /^[0-9a-f]{64}$/.test(String(liveJson.source_sha256 ?? "")), String(liveJson.source_sha256 ?? "").slice(0, 16));
 check("live library carries its units", /^bbl\/month/.test(liveJson.units?.oil ?? "") && /^Mcf\/month raw wellhead gas/.test(liveJson.units?.gas ?? ""));
